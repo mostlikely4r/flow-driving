@@ -43,4 +43,15 @@ dry, one or two don't. Flip Rain off and on a few times: the traffic spreads out
 several seconds, not in a jump. (Dev: `?rain=1&scenario=elephant` puts you behind lorries straight
 away.) Also look at the wipers and the drops, the overcast sky, and a wet drive at night.
 
+## P-5 · Driver rules: read the audit, then watch a car edge over
+- from: Q-20
+- plan: docs/specs/F-53-driver-rules.md
+- added: 2026-11-28
+
+Open `docs/specs/F-53-audit.md` and read the verdict table top to bottom (a few minutes): every rule
+you described in the talk should be there, with "conforms" only where you'd agree from driving. Then
+read step 5 and, to see the jerk it explains, `npm run dev` with `?scenario=wave` (or free play at
+traffic 12+) and watch a car in the middle lane a few lengths ahead from the cockpit: it slides 10 cm
+toward the line at one speed, stops dead, sometimes slides back. Then pick the slices to spec.
+
 ## Passed

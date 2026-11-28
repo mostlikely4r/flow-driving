@@ -866,7 +866,7 @@ frames. Done: `slipAngle` in `util.js` caps the drawn slip at 8.6° and both vie
 `castStage`) use it. Render only; the traffic numbers do not move.
 
 ## F-53 · Driver rules: what a sane driver does
-- status: specced
+- status: built
 - priority: P1
 - value: 5
 - effort: M
@@ -886,6 +886,13 @@ R1–R30 from the Q-13 talk, each with its source, how common it is and a check;
 jam regimes and an attention state; personas as deviations, with two new ones, the Cruiser (your own
 style, which `jij` starts from) and the middle-lane cruiser. The audit of the AI against the rules
 is Q-20; its slices come back to you to pick.
+
+Audited 2026-11-28 ([docs/specs/F-53-audit.md](docs/specs/F-53-audit.md)): speeds, margins, exits, rain
+and keep-right conform; the jerk you saw is the pre-move drift starting and stopping at 0.3 m/s in one
+frame (with a nose snap), and 30% of wishes drift out and back without a signal; every car is
+gap-first all the time (R5); 74% of returns right go in front of a slower car within 300 m (R12);
+closing cars don't block lane changes (R17); holding styles, attention, early making room and the
+night 100 group are missing. Seven candidate slices, ranked, wait for you to pick.
 
 ## F-54 · Draw calls: one mesh per vehicle
 - status: built

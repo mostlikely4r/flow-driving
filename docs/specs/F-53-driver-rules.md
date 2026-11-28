@@ -1,6 +1,6 @@
 # F-53: driver rules, and the audit of the AI against them (spec)
 
-Status: ready to build (the audit). Written 2026-11-27. BACKLOG item **F-53** (Driver rules: what a
+Status: built (the audit, 2026-11-28: [F-53-audit.md](F-53-audit.md)). Written 2026-11-27. BACKLOG item **F-53** (Driver rules: what a
 sane driver does); the talk was QUEUE entry Q-13, the audit is the build entry that follows it.
 
 *Decided* marks the user's own calls. *Proposal* marks the planner's. Each rule says where it comes
@@ -342,10 +342,10 @@ change and intent code, the lateral step around :1720–1745, `flashFrom`), `src
 `docs/specs/F-20-slice-3-making-room.md` (step 3), `docs/specs/F-22-calibration.md` and
 `docs/specs/F-24-rain.md` (what Q-19 and Q-14 change).
 
-**Step 1: map each rule to code.** For R1–R30 and the signalling rule: the file:line and knobs that
+**Step 1: map each rule to code.** *Built.* For R1–R30 and the signalling rule: the file:line and knobs that
 implement it, or "nothing". One line per rule.
 
-**Step 2: measure.** With the existing tools, one run each where they apply: `npm run speeds`,
+**Step 2: measure.** *Built.* With the existing tools, one run each where they apply: `npm run speeds`,
 `npm run signals` (over an AI playtest run and over every journal in `playtests/human/`, read-only),
 `npm run onrampsuite`, `npm run exitsuite`, `node tools/closure.js`, `node tools/wave.js`,
 `npm run moments`, and one `npm run playtest -- driver=forens min=10 seeds=3` (in the background,
@@ -354,20 +354,20 @@ lane-time share, signal-to-move times; they are the user's calibration set (neve
 them). Where a rule's **Check** needs a probe, write a throwaway one if it takes under an hour;
 otherwise name it.
 
-**Step 3: verdict per rule.** A table: rule · verdict (**conforms**, **tune** (exists, wrong numbers),
+**Step 3: verdict per rule.** *Built.* A table: rule · verdict (**conforms**, **tune** (exists, wrong numbers),
 **missing**, **can't check yet**) · evidence (numbers, file:line) · what a fix would touch. Rules
 whose code Q-19 or Q-14 is changing (R6, R7, R29, spray) are judged on the tree as it is and marked
 "re-check after Q-19" / "after Q-14" if those are not built yet.
 
-**Step 4: personas.** For every archetype, the hogger flag and the two new personas: which base rules
+**Step 4: personas.** *Built.* For every archetype, the hogger flag and the two new personas: which base rules
 it breaks in the code today, against section 5. Flag a persona that breaks a rule it shouldn't, or
 fails to break one it should.
 
-**Step 5: the jerky drift.** Find what makes the sideways movement the user saw before a car signals
+**Step 5: the jerky drift.** *Built.* Find what makes the sideways movement the user saw before a car signals
 and after a flash (R27): reproduce it in a scenario or probe, name the cause in file:line terms, and
 say what the fix would be. This is the one finding the user saw in play, so it gets a direct answer.
 
-**Step 6: candidate slices.** A short list, each with value / effort / risk as in
+**Step 6: candidate slices.** *Built.* A short list, each with value / effort / risk as in
 `docs/vision.md`, the rules it serves, the files it touches, and the check that would close it. At
 least these four, ranked by the audit's evidence:
 1. **Early making room at on-ramps, without lifting off** (R20): move over when ramp traffic is
@@ -381,7 +381,7 @@ least these four, ranked by the audit's evidence:
 Plus the two new personas (Cruiser, middle-lane cruiser with foreign plates) as one slice, and any
 slice the audit's "missing" rows call for.
 
-**Step 7: write it down.** The audit goes into `docs/specs/F-53-audit.md` (steps 1–6). In BACKLOG,
+**Step 7: write it down.** *Built.* The audit goes into `docs/specs/F-53-audit.md` (steps 1–6). In BACKLOG,
 F-53 gets one line on what the audit found and a link to it; the candidate slices are **not** queued:
 they come back to the user to pick in a pair session.
 
@@ -410,6 +410,21 @@ they come back to the user to pick in a pair session.
   human journals are in `playtests/human/` (local, git-ignored).
 - Q-19 (jams calibration) and Q-14 (rain) may or may not be built when the audit runs; step 3 says
   how to handle either.
+
+## Built (2026-11-28)
+
+Steps 1–7 are in [F-53-audit.md](F-53-audit.md). Changes from the plan:
+
+- The tools ran once each as asked; `npm run report` was **not** run on the human journals, because
+  it writes a `.report.md` next to each journal. Their numbers come from read-only probes instead.
+- Only two of the 14 journals are real drives (14.8 and 5.5 min), so the human numbers are thin.
+  Your signal → lane change came out at p50 2.1 s (not ~1.4 s); a following-gap number from the
+  journals disagreed with everything else and is not used.
+- Throwaway probes (outside the repo) covered R4, R5, R8, R9, R12, R13, R14, R15, R17, R22, R23,
+  R24, R25, R27 and the flash. R13 and R19 stayed "can't check yet": R13's probe found too few
+  moments with the right lane free, R19 needs a two-merger setup.
+- The phantom-brake rate (11 per 10 min in the forens run) was traced to the detector's 40 m look
+  rather than to drivers; noted under "Not in this audit".
 
 ## Not in this build
 
