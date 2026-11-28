@@ -29,6 +29,19 @@ Stop for the user to drive it.
 
 Tier strong: replaces the single road and the global lane count that 14 files read; every tool baseline must hold.
 
+## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
+- state: queued
+- who: strong
+- after: Q-21
+- backlog: F-30
+- plan: docs/specs/F-30-splits.md
+- added: 2026-11-27
+
+Steps 2 and 3: the destination roll and early lane choice, the bot's route choice, `npm run splits`
+with the pocket run, then oncoming traffic over the flyover with its lane drops.
+
+Tier strong: changes the lane-change decision and the spawner in the core traffic step.
+
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -56,19 +69,6 @@ The parallel road with cyclists and tractors, roundabouts that lead back onto a 
 on roundabouts, `npm run nroads` with the pocket run.
 
 Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
-
-## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
-- state: queued
-- who: strong
-- after: Q-21
-- backlog: F-30
-- plan: docs/specs/F-30-splits.md
-- added: 2026-11-27
-
-Steps 2 and 3: the destination roll and early lane choice, the bot's route choice, `npm run splits`
-with the pocket run, then oncoming traffic over the flyover with its lane drops.
-
-Tier strong: changes the lane-change decision and the spawner in the core traffic step.
 
 ## Q-16 · Toekomstflitsen slice 1b: the guideway as drawn · build
 - state: queued
