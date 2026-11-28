@@ -4,7 +4,18 @@ import { CONFIG } from './config.js';
 import { hash01, mulberry32, clamp } from './util.js';
 import { innerEdge, outerEdgeLine, pavementEdge, guardrailLat, laneLat } from './layout.js';
 import * as TX from './textures.js';
-import { futureMaterials, futureNight, buildSpine, Cabins } from './futureScenery.js';
+import {
+  futureMaterials,
+  futureNight,
+  buildTrack,
+  buildBranches,
+  parapetLamp,
+  nearBridge,
+  trackOn,
+  Convoys,
+  FUTURE_RECEIVE,
+  FUTURE_CAST,
+} from './futureScenery.js';
 import {
   junctionsNear,
   junctionAtEstateBlock,
@@ -16,6 +27,8 @@ import {
   BRIDGE_PLATEAU_M,
   DECK_Y,
   BRIDGE_UNDER,
+  overpassSkew,
+  crossRoadY,
   DUTCH_PLACES as DUTCH_PLACES_J,
   ROUTES as ROUTES_J,
 } from './junctions.js';
@@ -141,8 +154,8 @@ export class Scenery {
     this.sPlayer = 0;
     this.time = 0;
     this.makeMaterials();
-    this.cabins = new Cabins(scene, road, this.M);
-    this.cabins.setWorld(this.world);
+    this.convoys = new Convoys(road);
+    this.convoys.setWorld(this.world);
   }
 
   makeMaterials() {
@@ -246,6 +259,24 @@ export class Scenery {
     return hash01(Math.floor(s / 1600), 4) < LIT_SHARE || junctionLitAt(s);
   }
 
+  /** F-48: the promised world's guideway is over the median here (3+ lanes). */
+  promisedTrack() {
+    return this.world === 'promised' && trackOn();
+  }
+
+  /**
+   * Is there a street lamp at s (a multiple of LAMP_EVERY)? In the promised
+   * world the posts stand on the guideway's parapets, so none at a bridge deck.
+   */
+  lampAt(s) {
+    return this.litAt(s) && !(this.promisedTrack() && nearBridge(s, 4));
+  }
+
+  /** F-48 slice 1b: the convoys, written into the traffic view's batches. */
+  drawConvoys(view, night, cam, pose, glow, mirror) {
+    this.convoys.draw(view, this.time, this.sPlayer, night, cam, pose, glow, mirror);
+  }
+
   /**
    * F-24: a wet road: darker, slightly glossier asphalt and markings. A material
    * tweak only; real reflections of lights are slice 2.
@@ -290,7 +321,7 @@ export class Scenery {
   setWorld(w, sPlayer = null) {
     if (w === this.world) return;
     this.world = w;
-    this.cabins.setWorld(w);
+    this.convoys.setWorld(w);
     if (this.mode) this.setNight(this.mode);
     if (sPlayer != null) this.rebuild(sPlayer);
   }
@@ -363,7 +394,6 @@ export class Scenery {
 
   animate(dt) {
     this.time += dt;
-    this.cabins.update(dt, this.sPlayer);
     for (const r of this.rotors) r.mesh.rotation.z += r.speed * dt;
     const blink = Math.floor(this.time / 1.0) % 2 === 0;
     this.M.aviation.emissiveIntensity = this.night ? (blink ? 6 : 0.3) : 0;
@@ -491,9 +521,9 @@ export class Scenery {
     const barrierProfile = [[-0.3, 0], [-0.24, 0.08], [-0.1, 0.3], [-0.085, 0.85], [0.085, 0.85], [0.1, 0.3], [0.24, 0.08], [0.3, 0]];
     sweep(bucket('concrete'), barrierProfile, (R, l, y) => [R.s / 4, y * 1.5]);
 
-    // ---- the promised world (F-48): the guideway spine over the median, with
-    // its decks and the cabins that run on them. Same chunk group, same buckets.
-    if (this.world === 'promised') buildSpine({ s0, s1, bucket, sweep, mat, rows, local, road, ox, oz });
+    // ---- the promised world (F-48): the guideway over the median and the left
+    // lanes, on Y-pillars in the barrier. Same chunk group, same buckets.
+    if (this.world === 'promised') buildTrack({ s0, s1, bucket, mat, road, ox, oz });
 
     // ---- verges, ditches, fields, guardrails on both sides
     const vergeR = [[E, 0], [E + 1.5, -0.08], [E + 5, -0.35], [E + 8.5, -1.2], [E + 11, -1.25], [E + 14.5, -0.35], [E + 16, -0.3]];
@@ -577,7 +607,7 @@ export class Scenery {
       const inChunk = (s) => s >= s0 && s < s1;
       const sOver = overpassS(K);
       // a junction brings its own bridge; no random viaduct on top of it
-      if (sOver != null && inChunk(sOver)) this.overpass(sOver, local, bucket, ox, oz, K);
+      if (sOver != null && inChunk(sOver)) this.overpass(sOver, local, bucket, ox, oz, K, { noMedian: this.promisedTrack() });
       // matrix signs every 500 m (see msi.js for what they show)
       for (const sMatrix of [K * 1000 + 160, K * 1000 + 660]) if (inChunk(sMatrix)) this.matrixGantry(sMatrix, group, ch, ox, oz, bucket, K);
       const sAnwb = K * 1000 + 860;
@@ -589,20 +619,27 @@ export class Scenery {
     // ---- junctions (F-20 slice 2): bridge, crossing road, ramp and exit roads,
     // markings and signs. Each piece is built in the chunk that holds its s.
     for (const j of junc) this.junctionPieces(j, s0, s1, { local, bucket, group, ch, ox, oz, road, rows, sweep });
+    // the promised world's branches off the guideway at some junctions
+    if (this.world === 'promised') for (const j of junc) buildBranches(j, s0, s1, { bucket, mat, road, ox, oz });
 
     // ---- lighting (lit stretches)
     if (this.litAt(s0)) {
       const pool = bucket('pool');
       const lamps = bucket('lampHead');
+      const onParapet = this.promisedTrack();
       for (let s = Math.ceil(s0 / LAMP_EVERY) * LAMP_EVERY; s < s1; s += LAMP_EVERY) {
+        if (!this.lampAt(s)) continue;
         const p = road.sample(s, {});
         const x = p.x - ox, z = p.z - oz;
-        posts.addGeo(new THREE.CylinderGeometry(0.1, 0.14, 12, 8), mat(x, 6, z, p.h));
+        if (onParapet) parapetLamp(posts, lamps, mat, p, x, z, s);
+        else posts.addGeo(new THREE.CylinderGeometry(0.1, 0.14, 12, 8), mat(x, 6, z, p.h));
         for (const sg of [1, -1]) {
           const al = sg * 1.4;
-          posts.addGeo(new THREE.BoxGeometry(2.8, 0.1, 0.1), mat(x + p.nx * al, 12, z + p.nz * al, p.h + Math.PI / 2));
           const ll = sg * 2.9;
-          lamps.addGeo(new THREE.BoxGeometry(0.35, 0.12, 0.7), mat(x + p.nx * ll, 11.92, z + p.nz * ll, p.h));
+          if (!onParapet) {
+            posts.addGeo(new THREE.BoxGeometry(2.8, 0.1, 0.1), mat(x + p.nx * al, 12, z + p.nz * al, p.h + Math.PI / 2));
+            lamps.addGeo(new THREE.BoxGeometry(0.35, 0.12, 0.7), mat(x + p.nx * ll, 11.92, z + p.nz * ll, p.h));
+          }
           // light pool on the carriageway
           const c = sg * (ie + CONFIG.lanes * CONFIG.laneWidth * 0.42);
           const hw = (CONFIG.lanes * CONFIG.laneWidth) / 2 + 2.5;
@@ -688,8 +725,8 @@ export class Scenery {
     for (const [name, b] of Object.entries(B)) {
       if (b.empty) continue;
       const mesh = new THREE.Mesh(b.build(), this.M[name]);
-      mesh.receiveShadow = ['asphalt', 'grass', 'concrete', 'fields', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', 'futDeck', 'futDeckUnder', 'futDeckTop', 'futSpine', 'futRail', 'futEnd'].includes(name);
-      mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', 'futDeck', 'futDeckUnder', 'futDeckTop', 'futSpine', 'futEnd'].includes(name);
+      mesh.receiveShadow = ['asphalt', 'grass', 'concrete', 'fields', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE].includes(name);
+      mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', ...FUTURE_CAST].includes(name);
       if (name === 'pool' || name === 'poolWhite') mesh.renderOrder = 4;
       group.add(mesh);
     }
@@ -714,21 +751,14 @@ export class Scenery {
 
   /** The bridge over the motorway and the crossing road on top of it. */
   junctionBridge(j, { bucket, ox, oz, road }) {
-    this.overpass(j.sBridge, null, bucket, ox, oz, j.b, { skew: 0, plateau: BRIDGE_PLATEAU_M });
+    this.overpass(j.sBridge, null, bucket, ox, oz, j.b, { skew: 0, plateau: BRIDGE_PLATEAU_M, noMedian: this.promisedTrack() });
     const p = road.sample(j.sBridge, {});
     const x = p.x - ox, z = p.z - oz;
     const G = guardrailLat();
     // the crossing road runs along the deck's long axis, its width along the motorway
     const rx = -Math.cos(p.h), rz = Math.sin(p.h);
     const wx = p.tx, wz = p.tz;
-    const top = DECK_Y + 0.1;
-    const flatEnd = G + 7 + BRIDGE_PLATEAU_M;
-    const yAt = (t) => {
-      if (t <= G + 7) return top;
-      if (t <= flatEnd) return DECK_Y + 0.06;
-      if (t <= flatEnd + 50) return DECK_Y + 0.06 + (-0.24 - DECK_Y) * ((t - flatEnd) / 50);
-      return -0.24;
-    };
+    const yAt = crossRoadY;
     const halfW = 3.5;
     const asph = bucket('asphalt');
     const mk = bucket('marking');
@@ -1113,7 +1143,7 @@ export class Scenery {
     const G = guardrailLat();
     const conc = bucket('concrete');
     const span = 2 * (G + 7);
-    const skew = opts.skew != null ? opts.skew : (hash01(K, 9) - 0.5) * 0.5;
+    const skew = opts.skew != null ? opts.skew : overpassSkew(K);
     // junctions get a flat embankment top for the ramp road to start on
     const plateau = opts.plateau || 0;
     const yaw = p.h + skew;
@@ -1167,11 +1197,15 @@ export class Scenery {
     const x = p.x - ox, z = p.z - oz;
     const G = guardrailLat();
     const g = bucket('gantry');
-    for (const lat of [0, G + 0.6]) {
+    // in the promised world the median is the guideway's: one portal over the
+    // whole road, a leg beyond each guardrail (F-48 slice 1b)
+    const portal = this.promisedTrack();
+    for (const lat of portal ? [-(G + 0.6), G + 0.6] : [0, G + 0.6]) {
       g.addGeo(new THREE.BoxGeometry(0.4, height + 0.6, 0.4), mat(x + p.nx * lat, (height + 0.6) / 2, z + p.nz * lat, p.h));
     }
-    const c = (G + 0.6) / 2;
-    g.addGeo(new THREE.BoxGeometry(G + 1.2, 0.8, 0.8), mat(x + p.nx * c, height, z + p.nz * c, p.h));
+    const c = portal ? 0 : (G + 0.6) / 2;
+    const w = portal ? 2 * (G + 0.6) + 0.4 : G + 1.2;
+    g.addGeo(new THREE.BoxGeometry(w, 0.8, 0.8), mat(x + p.nx * c, height, z + p.nz * c, p.h));
     return p;
   }
 
@@ -1205,6 +1239,8 @@ export class Scenery {
     const mats = [];
     this.msiSigns.set(Math.round((s - 160) / 500), { ch, mats, s });
     for (let i = 0; i < CONFIG.lanes; i++) {
+      // the promised world's left lane has no face: the cars' own displays took over
+      if (this.promisedTrack() && i === CONFIG.lanes - 1) continue;
       const lat = laneLat(i);
       const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
       dark.addGeo(new THREE.BoxGeometry(1.5, 1.5, 0.3), mat(x, 6.1, z, p.h));
@@ -1224,9 +1260,11 @@ export class Scenery {
     const p = this.gantryFrame(s, ox, oz, bucket, 8.6);
     const places = DUTCH_PLACES[Math.floor(hash01(K, 13) * DUTCH_PLACES.length)];
     const route = ROUTES[Math.floor(hash01(K, 14) * ROUTES.length)];
-    const w = CONFIG.lanes * CONFIG.laneWidth + 0.6;
+    // in the promised world the board spans only the lanes not under the guideway
+    const nl = this.promisedTrack() ? CONFIG.lanes - 1 : CONFIG.lanes;
+    const w = nl * CONFIG.laneWidth + 0.6;
     const h = 3.3;
-    const lat = innerEdge() + (CONFIG.lanes * CONFIG.laneWidth) / 2;
+    const lat = innerEdge() + (CONFIG.lanes - nl) * CONFIG.laneWidth + (nl * CONFIG.laneWidth) / 2;
     const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
     const t = TX.anwbTexture(places, route, w, h);
     bucket('signBack').addGeo(new THREE.BoxGeometry(w, h, 0.15), mat(x, 7.0, z, p.h));

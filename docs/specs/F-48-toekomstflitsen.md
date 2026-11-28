@@ -369,40 +369,97 @@ pavement and crossing road with it (their profiles scale from `DECK_Y`). Look at
 plateau. View only; the sim reads no heights. Its own commit: "Bridges at a real 4.8 m clearance
 (F-48)".
 
-**1b.2 Remove the interim spine.** In `src/futureScenery.js`: the 7.8 m deck, spine wall, end
+**1b.2 Remove the interim spine.** *Built* (2026-11-28). In `src/futureScenery.js`: the 7.8 m deck, spine wall, end
 blocks, junction and viaduct gaps (`JUNCTION_CLEAR`, `spineGapCuts`), the edge-track cabins and
 their schedule. `CONFIG.future` (`deckReachLanes`, `spineEveryKm`, `spineGapKm`) is replaced by
 the knobs in 1b.3. Keep `futureMaterials` / `futureNight` and the world plumbing.
 
-**1b.3 The profile, as a pure function.** `trackUnder(s)` in `futureScenery.js`: the underside
+**1b.3 The profile, as a pure function.** *Built* (2026-11-28; plus `lowSpans` / `underFrom` so a
+chunk asks for the bridges once). `trackUnder(s)` in `futureScenery.js`: the underside
 height at `s`, from `junctionsNear` and `overpassS` (read-only), with the low parts, curves and the
 "stay low when close" rule; `trackSlope(s)` for pitching cars. No state, so any chunk and
 `worldtest` can ask it. Knobs in `CONFIG.future` *(proposal)*: `lowUnder 2.6`, `highUnder 4.3`,
 `curveR 5000`, `lowMarginM 15`, `deckT 0.4`.
 
-**1b.4 The track.** Built per 200 m chunk in `buildChunk` when the world is promised and
+**1b.4 The track.** *Built* (2026-11-28, `buildTrack`). Built per 200 m chunk in `buildChunk` when the world is promised and
 `CONFIG.lanes >= 3`, swept along the road with the existing `sweep` / `mat` helpers and sampled
 densely enough (*proposal:* every 4 m) that the curves read smooth. **All of it goes into the
 chunk's existing material buckets** (merged geometry: a handful of draw calls per chunk, not one
 per piece): deck, riding surfaces, charging strips, divider, parapets, guardrails, Y-pillars,
 underside, lamps. Shadows as in slice 1.
 
-**1b.5 Promised-world furniture.** Only where the track is (promised, 3+ lanes): gantry portals
+**1b.5 Promised-world furniture.** *Built* (2026-11-28). Only where the track is (promised, 3+ lanes): gantry portals
 without the median leg and no matrix face over the leftmost lane (`gantryFrame`, `matrixGantry`,
 `anwbGantry`); ANWB boards over the uncovered lanes only; street lamps on the parapets; bridge
 median pillars dropped. `updateMatrixSigns` in `main.js` must cope with a missing face.
 
-**1b.6 Convoys.** Instanced and clock-driven, per direction on its lane centre at
+**1b.6 Convoys.** *Built* (2026-11-28, `Convoys` / `convoyCars`). Instanced and clock-driven, per direction on its lane centre at
 `trackUnder(s) + deckT`, pitched by `trackSlope(s)`, updated in `Scenery.animate(dt)` (or a small
 `Convoys` class in `futureScenery.js`). Night: head and tail lamps through the existing
 `GlowSystem`.
 
-**1b.7 Splits and joins.** The branch geometry per selected junction (a piece in `junctionPieces`,
+**1b.7 Splits and joins.** *Built* (2026-11-28, `branchPlan` / `branchOf` / `buildBranches`). The branch geometry per selected junction (a piece in `junctionPieces`,
 promised world only, merged into the chunk buckets) and the cars that use it, both deterministic
 from the junction and the clock. Cars roll with the bank in the curves.
 
 **1b.8 Checks** (section 8), then commit each step as in the history ("Toekomstflitsen slice 1b
-P3: ... (F-48)").
+P3: ... (F-48)"). *Built* (2026-11-28): 1b.1 is its own commit; 1b.2–1b.7 share one, because they
+rewrite the same file and none stands without the others.
+
+#### Slice 1b: what changed from the plan (and why)
+
+1. **Which junctions branch.** The plan said "about 1 in 3, always including junctions with a
+   distribution centre", but four junctions in five have one (`ESTATE_SHARE` 0.8), so "always"
+   would make branches common. Instead: 42 % of estate junctions, 15 % of the others (about one
+   in three overall, mostly at an estate), plus the first junction of free play, so the Try it
+   below meets one within a minute.
+2. **The car that splits off is the rear car that came down the previous join.** A convoy is a
+   pure function of the clock, so "drop the last car" needs no history only if the rear slot is
+   filled between one branch junction's join and the next one's split. A join car comes down the
+   branch timed to merge exactly into its slot behind a convoy (no docking animation, as decided);
+   it leaves on the next branch junction's split. A third of convoys carry one. The plan's lone
+   join car and its "no convoy within 150 m" rule are not needed and not built.
+3. **Branch layout.** The S over the carriageway is 170 m long (an eased S, tightest radius about
+   250 m), placed where no gantry stands within 14 m: the split's S ends 300–760 m before the
+   bridge, the join's starts 380–760 m after it, because the ramp road runs under the branch's
+   straight run until about 330 m past the bridge. Between the S and the turn the branch runs
+   5.5 m beyond the guardrail (clear of the noise walls), climbing to the plateau on the same
+   5000 m curves. The turn is 40 m of eased arc (tightest radius about 17 m) onto the crossing
+   road's lane at 1.75 m from its centre line; the car runs out along the crossing road and is gone
+   150 m out. A junction branches on a side only if both its S windows fit.
+4. **Bank.** Full lean in the slow turn (up to 35°), a railway-like lean on the fast S (up to 8°;
+   the full value there would be 30° at 140 km/h). The deck leans about its lower bottom corner, so
+   nothing ever comes below the unleaned underside: the 4.3 m holds in the curves.
+5. **The parapet is a 0.35 m kerb with the guardrail band at 0.48–0.66 m.** Thinner at the edge.
+6. **Convoys every 12–32 s**, not 15–40, and drawn through the traffic's own instanced batches
+   (F-54): a convoy car is an instance in a batch the traffic already draws, so no new draw calls.
+   **Fewer materials than the plan listed:** the structure is the scenery's own `concrete`, the
+   charging strips are vertex colour on the red riding surface, the lamps under the edges are
+   street-lamp heads and the parapet reflectors guardrail reflectors; only the riding surface and
+   the pale underside are new. With seven new buckets per chunk the promised world cost 201 draw
+   calls a frame over `now`; now (`npm run perf -- dense`, density 25): 1209 against 1141 calls
+   (+68, main +30, mirrors +39), median frame 11.5 against 11.3 ms (+2 %), p95 17.1 against 14.1.
+7. **No street lamp at a bridge deck** in the promised world: a post on the parapet would pierce
+   the bridge. `Scenery.lampAt(s)` decides, and `main.js` asks it for the lamp glows and lights.
+8. **Own sweep for the track.** The scenery's `sweep` takes a fixed profile height; the track's
+   height changes along s, so `buildTrack` sweeps its own rows (still into the chunk buckets).
+   The branches are built from `buildChunk` right after `junctionPieces`, not inside it.
+9. **Seen from the driver's seat, the convoys on the deck are hidden** (see the finding below).
+
+**Finding: the convoys cannot be seen from a car below.** A car on the deck sits 2.7 m in from the
+deck's edge with its wheels at 4.7 m. From the right lane, a 1.2 m eye sees past that edge only
+things higher than about 7 m above the road, whatever the distance (the ratio is lateral, so
+distance does not help), and from under the deck nothing of the top shows at all. With the parapet
+gone it is the same. The same held for slice 1 (its cabins moved to an edge track for it). What
+shows from the road: the branch decks over your lanes and beside them, the banked turn, the low
+ceiling at a bridge. The cars themselves show from a lorry cab, from the air, or when lifted
+(checked by rendering them 3 m higher). Options are for the user (see the build report).
+
+Checks: `npm run build`, `simtest`, `personas`, `moments`, `bottest` and `worldtest` all pass;
+`simtest`, `personas` and `bottest` print byte-identical output to before the slice and `moments`
+differs only in the timings it prints. The full check takes about 30 s. `worldtest` walks 23 km
+of track every metre, 10 bridges, 12 branches over 20 km and 163 moments of convoys; it was checked
+to fail when the knobs break the rules (high 4.0 m, low 2.3 m, a 1500 m curve, a 0.9 m deck).
 
 ### Slice 2: wedge bodies
 
@@ -529,12 +586,15 @@ Per slice:
   voice.
 
 **Try it** (slice 1b). `npm run dev`, free play, day, 3 lanes. Drive a minute, press **F9**: a
-flash, then the grey guideway runs over the middle of the road with red lanes on top, and
-convoys of cars pass overhead faster than you. Stay in the left lane up to the next junction: the
+flash, then the grey guideway runs over the middle of the road on Y-pillars, its lamps under the
+edges and the lamp posts on its parapets (the convoys on top are out of sight from your seat, see
+the finding above). Stay in the left lane up to the next junction: the
 track sinks gently (no kink) until you pass under a low, lit ceiling beside the bridge, then rises
 again. Nothing clips: no sign through the deck, no lamp post through it, the gantries span the
-whole road and the left lane has no matrix face. At a junction that has a distribution centre,
-watch a single car leave its convoy on a banked branch over your lanes onto the bridge. Press F9
+whole road and the left lane has no matrix face. At the first junction (2.5 km), move to the right
+lane: a branch leaves the guideway in an S over your lanes, runs beside the road at 6 m and turns,
+banked, onto the crossing road at the bridge; after the bridge the join comes back the same way.
+Press F9
 again: the bridges are as low as in the promised world, and the traffic did not change. Repeat at
 night.
 
@@ -569,6 +629,10 @@ night.
 
 ## Not in this build
 
+- **Left over from slice 1b, built:** the convoys on the deck are out of sight from a car below (the
+  finding under slice 1b): what to do about that is the user's call. Lone join cars riding on
+  alone (the join fills a convoy's rear slot instead). The street lamp arms in the present world
+  run along the road instead of across it (`buildChunk`, `p.h + Math.PI / 2`): noticed, not touched.
 - **Left over from slice 1b:** the junction lane lights from the book (a small A5 sign in the
   middle of the road and per lane a square green / orange / red light for the upper lane and the
   two normal lanes beside it, maybe with a line of text) as the promised stand-in for matrix

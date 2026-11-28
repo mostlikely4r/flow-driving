@@ -186,7 +186,8 @@ export class TrafficView {
     }
   }
 
-  update(traffics, sPlayer, cam, night, time) {
+  /** `extra(view)`: more instances to write this frame (F-48's convoys), before the batches close. */
+  update(traffics, sPlayer, cam, night, time, extra = null) {
     const road = this.road;
     const beams = this.beams;
     const inst = this.inst;
@@ -272,6 +273,7 @@ export class TrafficView {
         }
       }
     }
+    if (inst && extra) extra(this);
     if (inst) inst.end();
   }
 }

@@ -58,6 +58,21 @@ metres. Watch the zip at the end of the closed lane: one car each way. The closu
 jams more than a real one (also at Traffic 9): that is Q-25. Free play at Traffic 20+ is busier
 than before, as the spawner now reaches the setting.
 
+## P-7 · The guideway as drawn: the squeeze at a bridge, a branch over your lanes
+- from: Q-16
+- plan: docs/specs/F-48-toekomstflitsen.md
+- added: 2026-11-28
+
+`npm run dev`, free play, day, 3 lanes. Press **F9**: a flash, then the grey guideway over the
+middle of the road on Y-pillars, lamp posts on its parapets. Stay in the left lane to the first
+junction (2.5 km): the track sinks gently until you pass under a low, lit ceiling beside the
+bridge, then rises. Nothing clips: no sign or lamp post through the deck, the gantries span the
+whole road, the left lane has no matrix face. Then the right lane: a branch leaves in an S over
+your lanes, runs beside the road and turns, banked, onto the bridge; the join comes back after it.
+F9 again: the bridges are as low in the present world, the traffic unchanged. Repeat at night.
+And the open question: the convoys on the deck can't be seen from your seat (plan, slice 1b
+finding) — say what you want there.
+
 ## Passed
 
 ## P-2 · Busy traffic at 60 fps, cars still look the same

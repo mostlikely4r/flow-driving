@@ -829,6 +829,19 @@ at bridges and above lorry height between them with gentle 5000 m curves, convoy
 150 km/h, banked splits over the carriageway at some junctions, portal gantries and no matrix face
 over the left lane. No track on 2-lane roads; the sim stays untouched. Builds after F-54.
 
+Built 2026-11-28, slice 1b: bridges now leave a real 4.8 m in both worlds. The promised world's
+track is a grey slab over the median and both left lanes on Y-pillars in the barrier, red lanes
+with a charging strip, a low kerb with a guardrail, lamps flush under the edges; it dips to 2.6 m
+under every bridge and viaduct and rises to 4.3 m between them on 5000 m curves. Gantries become
+portals with no left-lane matrix face, ANWB boards span the open lanes, street lamps stand on the
+parapets, bridges lose their median pillars. Convoys of 1–4 cars ride at 150 km/h through the
+traffic's own instanced batches; at about one junction in three a convoy's rear car leaves on a
+banked S over your lanes, runs beside the road at 6 m and turns onto the crossing road, and a car
+comes down the join after the bridge into a convoy's rear slot. `worldtest` walks 23 km of track,
+12 branches and 163 moments of convoys against the clearance and curve rules. Finding: from a car
+below, the convoys on the deck are out of sight (the deck edge hides anything under about 7 m);
+what to do about it is open.
+
 ## F-49 · Rail line beside the motorway
 - status: parked
 - pillar: Authentic

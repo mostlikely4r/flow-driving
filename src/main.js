@@ -15,7 +15,7 @@ import { innerEdge } from './layout.js';
 import { Environment } from './environment.js';
 import { GlowSystem, BeamSystem } from './fx.js';
 import { TrafficView } from './trafficView.js';
-import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR } from './vehicleInstances.js';
+import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
 import { createVehicleVisual, initVehicleMaterials, setVehicleNight, setLayerRecursive } from './vehicles.js';
 import { setMaxAnisotropy, matrixTexture } from './textures.js';
 import { MSI, gantryS } from './msi.js';
@@ -175,7 +175,7 @@ function updateStreetLamps(night, dusk) {
     const d = sl - s; // -50..100
     const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const w = d >= 0 ? 1 - sm(2 * LAMP_EVERY * 0.4, 2 * LAMP_EVERY, d) : 1 - sm(LAMP_EVERY * 0.2, LAMP_EVERY, -d);
-    if (!on || !scenery.litAt(sl)) {
+    if (!on || !scenery.lampAt(sl)) {
       l.intensity = 0;
       continue;
     }
@@ -191,7 +191,7 @@ function updateStreetLamps(night, dusk) {
   const k = night ? 1 : 0.4;
   const lampCol = CONFIG.world === 'promised' ? COOL : SODIUM;
   for (let sl = base - 4 * LAMP_EVERY; sl < s + 1600; sl += LAMP_EVERY) {
-    if (!scenery.litAt(sl)) continue;
+    if (!scenery.lampAt(sl)) continue;
     const p = road.sample(sl);
     for (const sg of [1, -1]) {
       glow.add(p.x + p.nx * sg * 2.9, 11.85, p.z + p.nz * sg * 2.9, lampCol[0] * 2.2 * k, lampCol[1] * 2.2 * k, lampCol[2] * 2.2 * k, 0.9);
@@ -1128,7 +1128,9 @@ function frame(now) {
 
   glow.begin(camWorld);
   beams.begin(camWorld);
-  view.update([traffic, oncoming], player.s, camWorld, night, time);
+  // the promised world's convoys go into the same batches as the traffic (F-48)
+  view.update([traffic, oncoming], player.s, camWorld, night, time, (v) =>
+    scenery.drawConvoys(v, night, camWorld, TrafficView.pose, TrafficView.glowPart, inMirrorRange));
   spray.update([traffic, oncoming], road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
   wipers.update(paused ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
   updateStreetLamps(mode === 'night', mode === 'dusk');

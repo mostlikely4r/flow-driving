@@ -37,7 +37,7 @@ export const DUTCH_PLACES = [
 export const ROUTES = ['A1', 'A2', 'A12', 'A27', 'A28', 'A15', 'A4', 'A50', 'A16', 'A58'];
 
 /** Distance from s to the nearest matrix or ANWB gantry (m). */
-function nearestGantry(s) {
+export function nearestGantry(s) {
   const K = Math.floor(s / 1000);
   let best = Infinity;
   for (let k = K - 1; k <= K + 1; k++) {
@@ -72,6 +72,24 @@ export function overpassS(K) {
   const s = K * 1000 + 520;
   for (const j of junctionsNear(s - 1000, s + 1000)) if (Math.abs(j.sBridge - s) < 1000) return null;
   return s;
+}
+
+/** The skew of the random viaduct in km block K (radians off square to the road). */
+export const overpassSkew = (K) => (hash01(K, 9) - 0.5) * 0.5;
+
+/**
+ * Height of the crossing road's surface at `t` metres out from the motorway's
+ * centre line (either side): the bridge deck, the flat embankment top, then the
+ * slope down into the fields.
+ */
+export function crossRoadY(t) {
+  const G = guardrailLat();
+  const flatEnd = G + 7 + BRIDGE_PLATEAU_M;
+  t = Math.abs(t);
+  if (t <= G + 7) return DECK_Y + 0.1;
+  if (t <= flatEnd) return DECK_Y + 0.06;
+  if (t <= flatEnd + 50) return DECK_Y + 0.06 + (-0.24 - DECK_Y) * ((t - flatEnd) / 50);
+  return -0.24;
 }
 
 /**

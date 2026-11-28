@@ -1,38 +1,60 @@
-// F-48 Toekomstflitsen: two things must hold however the promised world grows.
+// F-48 Toekomstflitsen: what must hold however the promised world grows.
 //
 //  1. The sim never knows. No sim module may reach a future module through its
 //     imports, and none may read CONFIG.world or CONFIG.future.
-//  2. The promise stays out of the way. The guideway spine stops for every
-//     junction bridge and viaduct, and nothing that stands below 4.6 m goes
-//     outside the median barrier's footprint (rule 4 in the spec).
+//  2. The guideway stays out of the way (slice 1b, rule 4 in the spec): below
+//     2.6 m only inside the barrier's footprint, 2.6 m over the left lane, 4.3 m
+//     over every lane a lorry may use; at a bridge the track top leaves 1.8 m;
+//     the profile changes slowly; no track on a 2-lane road.
+//  3. The branches keep 4.3 m over every road surface they cross, stay clear of
+//     the gantries, and change slope as slowly as the main track.
+//  4. The convoys ride their lane centre at 150 km/h, docked no closer than the gap.
 //
 // Usage: node tools/worldtest.js
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
-import { innerEdge } from '../src/layout.js';
-import { junctionsNear, overpassS } from '../src/junctions.js';
+import { Road } from '../src/road.js';
+import { innerEdge, pavementEdge, guardrailLat } from '../src/layout.js';
+import { junctionsNear, junction, nearestGantry, roadSegments, BRIDGE_UNDER, DECK_Y } from '../src/junctions.js';
+import { VARIANTS } from '../src/variants.js';
 import {
-  CABIN_WIDTH,
-  JUNCTION_CLEAR,
-  REQUIRED_CLEARANCE,
-  cabinLat,
-  clearanceBlocks,
-  deckOuter,
-  spineAt,
-  spineSpans,
+  BRANCH_HALF,
+  CONVOY_SPEED,
+  DOCK_GAP,
+  HEADROOM,
+  LANE_C,
+  LORRY_CLEAR,
+  branchOf,
+  branchPlan,
+  bridgesNear,
+  buildTrack,
+  convoyCars,
+  deckHalf,
+  leanPoint,
+  pillarShape,
+  trackOn,
+  trackPieces,
+  trackSlope,
+  trackUnder,
 } from '../src/futureScenery.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => relative(ROOT, p).split(sep).join('/');
 const failures = [];
+const fail = (m) => failures.length < 200 && failures.push(m);
+const TOL = 1e-6;
+const deg = (r) => (r * 180) / Math.PI;
+CONFIG.lanes = 3;
+const F = CONFIG.future;
+// the rule itself, not the knob: a 2.5 m van passes under the track (spec rule 4)
+const VAN_CLEAR = 2.6;
 
 // ------------------------------------------------------------------ 1. the sim
 // The modules the drivers live in: they see the road and the rules, never a world.
 const SIM = ['traffic.js', 'player.js', 'msi.js', 'session.js', 'perception.js', 'botDriver.js', 'variants.js'];
 const IMPORTS = /import\s+(?:[^'"]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
-
 const seen = new Set();
 const queue = SIM.map((f) => `src/${f}`);
 const reached = [];
@@ -44,16 +66,16 @@ while (queue.length) {
   try {
     code = readFileSync(resolve(ROOT, file), 'utf8');
   } catch {
-    failures.push(`sim import graph: cannot read ${file}`);
+    fail(`sim import graph: cannot read ${file}`);
     continue;
   }
-  if (/CONFIG\.(world|future)\b/.test(code)) failures.push(`${file} reads CONFIG.world / CONFIG.future`);
+  if (/CONFIG\.(world|future)\b/.test(code)) fail(`${file} reads CONFIG.world / CONFIG.future`);
   for (const m of code.matchAll(IMPORTS)) {
     const spec = m[1];
     if (!spec.startsWith('.')) continue;
     const target = rel(resolve(ROOT, dirname(file), spec));
     if (/^src\/future/.test(target)) {
-      failures.push(`${file} imports ${target}`);
+      fail(`${file} imports ${target}`);
       continue;
     }
     if (!seen.has(target)) queue.push(target);
@@ -61,68 +83,211 @@ while (queue.length) {
   reached.push(file);
 }
 
-// ------------------------------------------------------------------ 2. the spine
-// A spine that reaches a bridge or a viaduct would grow through it, so walk
-// past every one of them on 20 km of road.
-const bridges = [];
-for (const j of junctionsNear(-1500, 21500)) bridges.push([j.sBridge, 'junction']);
-for (let K = Math.floor(-1500 / 1000); K <= Math.floor(21500 / 1000); K++) {
-  const so = overpassS(K);
-  if (so != null) bridges.push([so, 'viaduct']);
+// ------------------------------------------------------------------ 2. the track
+const S0 = -1500, S1 = 21500;
+const D = deckHalf();
+const leftLaneOuter = innerEdge() + CONFIG.laneWidth; // the line to the middle lane
+if (D > leftLaneOuter - 0.3 + TOL) fail(`the deck reaches ${D.toFixed(2)} m: it must stay 0.3 m inside the middle lane's line at ${leftLaneOuter}`);
+
+// the profile, every metre of 20 km
+let highM = 0;
+let prevA = null;
+const ang = [];
+for (let s = S0; s <= S1; s += 1) {
+  const u = trackUnder(s);
+  if (u < VAN_CLEAR - TOL) fail(`track underside ${u.toFixed(3)} m at s=${s}: below the ${VAN_CLEAR} m a van needs`);
+  if (u > F.highUnder + TOL) fail(`track underside ${u.toFixed(3)} m at s=${s}: above its high ${F.highUnder} m`);
+  if (Math.abs(u - F.highUnder) < 1e-6) highM++;
+  const a = Math.atan(trackSlope(s));
+  if (Math.abs(deg(a)) > 3) fail(`track slope ${deg(a).toFixed(2)} deg at s=${s}`);
+  ang.push(a);
+  prevA = a;
 }
-let onSpine = 0;
-for (const [s, kind] of bridges) {
-  // the spine ends exactly at the edge, so walk the open interval
-  for (let x = s - JUNCTION_CLEAR + 0.5; x < s + JUNCTION_CLEAR; x += 5) {
-    if (spineAt(x)) failures.push(`spine runs through the ${kind} at ${Math.round(s)} m (s=${x})`);
+for (let i = 10; i < ang.length; i++) {
+  const d = Math.abs(deg(ang[i] - ang[i - 10]));
+  if (d > 0.2 + 1e-9) fail(`track slope changes ${d.toFixed(3)} deg in 10 m at s=${S0 + i}`);
+}
+if (highM < 0.3 * (S1 - S0)) fail(`the track is high on only ${highM} m of ${S1 - S0}: a lorry would rarely see room under it`);
+
+// at every bridge: the track top leaves the headroom under the bridge deck
+const bridges = bridgesNear(S0, S1).filter((b) => b.s > S0 + 500 && b.s < S1 - 500);
+for (const br of bridges) {
+  for (let s = br.s - br.half; s <= br.s + br.half; s += 0.5) {
+    const top = trackUnder(s) + F.deckT;
+    if (top > BRIDGE_UNDER - HEADROOM + TOL) fail(`${br.kind} at ${Math.round(br.s)}: track top ${top.toFixed(2)} m leaves under ${HEADROOM} m to the bridge at s=${s}`);
   }
-  if (spineAt(s - JUNCTION_CLEAR - 200) && spineAt(s + JUNCTION_CLEAR + 200)) onSpine++;
 }
-if (!onSpine) failures.push('the spine never exists between the bridges: nothing would be visible');
+if (!bridges.some((b) => b.kind === 'viaduct')) fail('no viaduct in 20 km: the skewed bridge case went unchecked');
 
-// A span is the stretch one chunk builds, so it must sit inside the spine.
-for (const [a, b] of spineSpans(0, 2000)) {
-  for (let s = a + 0.5; s < b; s += 5) if (!spineAt(s)) failures.push(`spine span ${Math.round(a)}..${Math.round(b)} crosses a gap at ${s}`);
+// the cross-section: below 2.6 m only inside |lat| <= 0.3; 4.3 m over the lanes lorries use
+const pillarLow = (shape, lat) => {
+  // the lowest solid point of the outline straight over `lat`
+  let low = Infinity;
+  for (let i = 0; i < shape.length; i++) {
+    const [x0, y0] = shape[i], [x1, y1] = shape[(i + 1) % shape.length];
+    if ((lat < Math.min(x0, x1) - TOL) || (lat > Math.max(x0, x1) + TOL)) continue;
+    const y = Math.abs(x1 - x0) < 1e-9 ? Math.min(y0, y1) : y0 + ((y1 - y0) * (lat - x0)) / (x1 - x0);
+    low = Math.min(low, y);
+  }
+  return low;
+};
+for (let under = F.lowUnder; under <= F.highUnder + 1e-9; under += 0.05) {
+  const shape = pillarShape(under);
+  for (let lat = -2.5; lat <= 2.5 + 1e-9; lat += 0.01) {
+    const y = pillarLow(shape, lat);
+    if (y === Infinity) continue;
+    if (Math.abs(lat) > 0.3 + 1e-9 && y < VAN_CLEAR - TOL) fail(`pillar at underside ${under.toFixed(2)}: ${y.toFixed(2)} m at lat ${lat.toFixed(2)}, outside the barrier`);
+  }
+  for (const [l0, l1, y] of trackPieces(under)) {
+    const wide = Math.max(Math.abs(l0), Math.abs(l1));
+    if (wide > 0.3 && y < VAN_CLEAR - 0.01) fail(`a track piece at ${y.toFixed(3)} m reaches lat ${wide.toFixed(2)}`);
+    if (wide > leftLaneOuter && y < LORRY_CLEAR - TOL) fail(`a track piece at ${y.toFixed(3)} m reaches over the middle lane`);
+  }
 }
 
-// ------------------------------------------------------------------ 3. clearance
-const check = () => {
-  for (const [latMin, latMax, yMin, yMax] of clearanceBlocks()) {
-    const wide = Math.max(Math.abs(latMin), Math.abs(latMax));
-    if (yMin < REQUIRED_CLEARANCE && wide > 0.3) {
-      failures.push(`a piece at ${yMin}..${yMax} m reaches lat ${wide.toFixed(2)}: below ${REQUIRED_CLEARANCE} m must stay within |lat| <= 0.3`);
+// a 2-lane road gets no track, and no convoys
+{
+  const stub = { addGeo() { this.n++; }, quad() { this.n++; }, n: 0 };
+  const road = new Road(CONFIG.seed);
+  const fake = { s0: 1000, s1: 1200, bucket: () => stub, mat: () => null, road, ox: 0, oz: 0 };
+  CONFIG.lanes = 2;
+  if (trackOn() || buildTrack(fake) !== 0 || stub.n !== 0) fail('a track was built on a 2-lane road');
+  if (convoyCars(road, 50, 0, 3000).length) fail('convoys ride a 2-lane road');
+  for (const j of junctionsNear(0, 20000)) if (branchPlan(j, 1) || branchPlan(j, -1)) fail(`a branch at junction ${j.b} on a 2-lane road`);
+  CONFIG.lanes = 3;
+  if (buildTrack(fake) === 0 || stub.n === 0) fail('no track built on 3 lanes');
+}
+
+// ------------------------------------------------------------------ 3. the branches
+// The road surfaces, from the junction geometry itself (independent of the
+// scenery's helper): pavement, exit lane and strip, ramp and exit roads.
+function surfaceY(s, lat) {
+  const l = Math.abs(lat);
+  const sg = lat >= 0 ? 1 : -1;
+  let y = l <= pavementEdge() ? 0 : -Infinity;
+  for (const j of junctionsNear(s, s)) {
+    const m = (x) => (sg > 0 ? x : 2 * j.sBridge - x);
+    for (const [a, b] of [[j.exitStart, j.exitGore], [j.s0 - 60, j.s1 + 80]]) {
+      if (s >= Math.min(m(a), m(b)) && s <= Math.max(m(a), m(b)) && l <= j.stripOuter + 0.5) y = Math.max(y, 0);
+    }
+    for (const seg of roadSegments(j, sg)) {
+      const sA = seg.sA - (seg.at(seg.sA).y > 5 ? 15 : 0);
+      const sB = seg.sB + (seg.at(seg.sB).y > 5 ? 15 : 0);
+      if (s < sA || s > sB) continue;
+      const q = seg.at(Math.min(Math.max(s, seg.sA), seg.sB));
+      const hw = CONFIG.laneWidth / 2 + 1.25 * Math.min(1, Math.max(0, q.y / DECK_Y));
+      if (Math.abs(l - Math.abs(q.lat)) <= hw + 0.5) y = Math.max(y, q.y);
     }
   }
-};
-check();
-const saved = CONFIG.future.deckReachLanes;
-for (const reach of [1, 0]) {
-  CONFIG.future.deckReachLanes = reach;
-  check();
-  if (reach > 0) {
-    const need = innerEdge() + reach * CONFIG.laneWidth;
-    if (deckOuter() + 1e-6 < need) failures.push(`deckReachLanes ${reach} reaches ${deckOuter().toFixed(2)} m, short of the left lane at ${need.toFixed(2)} m`);
+  return y;
+}
+const road = new Road(CONFIG.seed);
+const G = guardrailLat();
+let nBranches = 0;
+let estateMissed = 0;
+const plans = [];
+for (const j of junctionsNear(0, 20000)) {
+  if (j.sBridge < 0 || j.sBridge > 20000) continue;
+  for (const sg of [1, -1]) {
+    const plan = branchPlan(j, sg);
+    if (!plan) continue;
+    plans.push(plan);
+    for (const kind of ['split', 'join']) {
+      const br = branchOf(plan, kind, road);
+      nBranches++;
+      const pts = br.pts;
+      const where = `junction ${j.b} ${sg > 0 ? 'your side' : 'other side'} ${kind}`;
+      // ends on the track lane, at the track's height
+      const onTrack = kind === 'split' ? pts[0] : pts[pts.length - 1];
+      if (Math.abs(onTrack.l - LANE_C) > 1e-6) fail(`${where}: meets the track at l ${onTrack.l.toFixed(2)}, not its lane centre`);
+      if (Math.abs(onTrack.y - (trackUnder(onTrack.s) + F.deckT) - 0.015) > 0.002) fail(`${where}: meets the track ${onTrack.y.toFixed(2)} m high, the track is at ${(trackUnder(onTrack.s) + F.deckT).toFixed(2)}`);
+      if (Math.abs(onTrack.v - CONVOY_SPEED) > 0.01) fail(`${where}: ${(onTrack.v * 3.6).toFixed(0)} km/h where it meets the track`);
+      let prev = null;
+      const slopes = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (!p.deck) continue;
+        // slope along the arc
+        if (prev) {
+          const ds = p.sigma - prev.sigma;
+          if (ds > 0.2) slopes.push([p.sigma, Math.atan((p.y - prev.y) / ds)]);
+        }
+        prev = p;
+        // clearance over road surfaces, across the leaned deck
+        for (let o = -BRANCH_HALF; o <= BRANCH_HALF + 1e-9; o += 0.5) {
+          const [x, yo] = leanPoint(o, -F.deckT, p.bank);
+          const su = p.u - x * Math.sin(p.psi);
+          const lu = p.l + x * Math.cos(p.psi);
+          const s = j.sBridge + sg * su;
+          const lat = sg * lu;
+          if (Math.abs(lat) < D + 0.05) continue; // still on the main deck
+          const surf = surfaceY(s, lat);
+          if (surf === -Infinity) continue;
+          const gap = p.y + yo - surf;
+          if (gap < LORRY_CLEAR - 1e-6) fail(`${where}: ${gap.toFixed(2)} m over a road at s=${s.toFixed(0)} lat=${lat.toFixed(1)}`);
+        }
+        // the gantries' legs and beams
+        const latC = Math.abs(p.lat);
+        if (latC - BRANCH_HALF < G + 1.2 && nearestGantry(p.s) < 12) fail(`${where}: passes a gantry at s=${p.s.toFixed(0)}`);
+        if (Math.abs(p.bank) > (36 * Math.PI) / 180) fail(`${where}: banked ${deg(p.bank).toFixed(0)} deg`);
+      }
+      for (const [sig, a] of slopes) if (Math.abs(deg(a)) > 3) fail(`${where}: slope ${deg(a).toFixed(2)} deg at ${sig.toFixed(0)} m along it`);
+      for (let i = 0, k = 0; i < slopes.length; i++) {
+        while (k < i && slopes[i][0] - slopes[k][0] > 10) k++;
+        const d = Math.abs(deg(slopes[i][1] - slopes[k][1]));
+        if (d > 0.2 + 1e-9) {
+          fail(`${where}: slope changes ${d.toFixed(3)} deg in 10 m at ${slopes[i][0].toFixed(0)} m along it`);
+          break;
+        }
+      }
+    }
   }
 }
-CONFIG.future.deckReachLanes = saved;
+if (!nBranches) fail('no branch on 20 km of road: the splits never show');
+if (!branchPlan(junction(0), 1)) fail('the first junction of free play has no branches on your side');
 
-// The platoons must pass where a driver below can see them: their track hangs
-// off the deck edge, because anything standing on the deck top is hidden by the
-// deck itself (the driver is always under that surface).
-for (const reach of [1, 0]) {
-  CONFIG.future.deckReachLanes = reach;
-  const inner = cabinLat() - CABIN_WIDTH / 2;
-  if (inner < deckOuter() - 1e-9) failures.push(`with deckReachLanes ${reach} the cabins at ${cabinLat().toFixed(2)} m sit over the deck, where nobody below can see them`);
+// ------------------------------------------------------------------ 4. the convoys
+let checkedCars = 0, docked = 0, branchCars = 0;
+const tSamples = [];
+for (let t = 0; t < 600; t += 3.7) tSamples.push(t);
+for (const t of tSamples) {
+  const a = convoyCars(road, t, 0, 20000);
+  const b = new Map(convoyCars(road, t + 0.1, 0, 20000).map((c) => [c.id, c]));
+  const bySide = { 1: [], '-1': [] };
+  for (const c of a) {
+    if (c.branch) {
+      branchCars++;
+      continue;
+    }
+    checkedCars++;
+    if (c.id.includes(':d')) docked++;
+    if (Math.abs(c.lat - c.side * LANE_C) > 1e-9) fail(`convoy car ${c.id} at lat ${c.lat}`);
+    const n = b.get(c.id);
+    if (n && !n.branch) {
+      const v = Math.abs(n.s - c.s) / 0.1;
+      if (Math.abs(v - CONVOY_SPEED) > 0.01) fail(`convoy car ${c.id} at ${(v * 3.6).toFixed(1)} km/h`);
+    }
+    bySide[c.side].push(c);
+  }
+  for (const side of [1, -1]) {
+    const list = bySide[side].sort((p, q) => p.s - q.s);
+    for (let i = 1; i < list.length; i++) {
+      const gap = list[i].s - list[i - 1].s - (VARIANTS[list[i].variant].len + VARIANTS[list[i - 1].variant].len) / 2;
+      if (gap < DOCK_GAP - 1e-6) fail(`convoy cars ${list[i - 1].id} and ${list[i].id} ${gap.toFixed(2)} m apart at t=${t}`);
+    }
+  }
 }
-CONFIG.future.deckReachLanes = saved;
+if (!docked) fail('no car ever docked from a join');
+if (!branchCars) fail('no car ever rode a branch');
 
 // ------------------------------------------------------------------ report
 console.log(`sim modules walked: ${reached.length} (${reached.filter((f) => f.startsWith('src/')).length} in src/)`);
-console.log(`bridges and viaducts checked: ${bridges.length} over 20 km`);
-console.log(`clearance: ${clearanceBlocks().length} blocks, ${REQUIRED_CLEARANCE} m, barrier footprint |lat| <= 0.3`);
+console.log(`track: ${S1 - S0} m walked, high on ${highM} m; ${bridges.length} bridges checked for ${HEADROOM} m headroom`);
+console.log(`branches: ${nBranches} on ${plans.length} junction sides over 20 km`);
+console.log(`convoys: ${checkedCars} car-poses on the track (${docked} docked from a join), ${branchCars} on branches, ${tSamples.length} moments`);
 if (failures.length) {
   console.log(`\n${failures.length} problem(s):`);
-  for (const f of failures.slice(0, 20)) console.log(`  - ${f}`);
+  for (const f of failures.slice(0, 25)) console.log(`  - ${f}`);
   process.exit(1);
 }
 console.log('the sim never knows; the promise stays out of the way');

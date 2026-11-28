@@ -32,12 +32,16 @@ export const DEFAULTS = {
 
   // --- F-48 Toekomstflitsen: the promised world ---
   // 'now' is the A12 as it is; 'promised' is the same road as 1990 drew the
-  // future: a guideway spine over the median with cabins on top. View only.
+  // future: a guideway over the median and the left lanes, low enough at a
+  // bridge for cars and vans to pass under, high enough for a lorry in between.
+  // View only.
   world: 'now', // 'now' | 'promised'
   future: {
-    deckReachLanes: 1, // 1 = the deck covers the left lane; 0 = median-only spine
-    spineEveryKm: 0, // 0 = the spine is continuous ...
-    spineGapKm: 0, // ... otherwise each stretch is this much shorter than its spacing
+    lowUnder: 2.6, // m, underside of the deck at a bridge (a 2.5 m van fits under)
+    highUnder: 4.3, // m, underside between bridges (a 4.0 m lorry + 0.3)
+    curveR: 5000, // m, vertical curve radius of the rise and fall
+    lowMarginM: 15, // m of low track either side of a bridge's footprint
+    deckT: 0.4, // m, deck thickness
   },
   speedLimitDay: 100,
   speedLimitNight: 130,

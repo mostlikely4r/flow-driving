@@ -58,19 +58,6 @@ on roundabouts, `npm run nroads` with the pocket run.
 
 Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
 
-## Q-16 · Toekomstflitsen slice 1b: the guideway as drawn · build
-- state: queued
-- who: strong
-- after: Q-15
-- backlog: F-48
-- plan: docs/specs/F-48-toekomstflitsen.md
-- added: 2026-11-26
-
-Slice 1b only (steps 1b.1–1b.8): bridges at 4.8 m, the profiled track, furniture, instanced
-convoys, splits and joins. The sim output must not change.
-
-Tier strong: new curved geometry with hard clearance rules, and it must stay within the draw-call budget.
-
 ## Q-25 · Closure: a rolling zip that lets ~50 veh/min through · spec
 - state: queued
 - who: pair
@@ -100,6 +87,20 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-16 · Toekomstflitsen slice 1b: the guideway as drawn · build
+- state: done
+- who: strong
+- after: Q-15
+- backlog: F-48
+- plan: docs/specs/F-48-toekomstflitsen.md
+- added: 2026-11-26
+- done: 2026-11-28
+
+Slice 1b only (steps 1b.1–1b.8): bridges at 4.8 m, the profiled track, furniture, instanced
+convoys, splits and joins. The sim output must not change.
+
+Tier strong: new curved geometry with hard clearance rules, and it must stay within the draw-call budget.
 
 ## Q-19 · Jams calibrated: measuring tool, lorries, pull-away, spawner · build
 - state: done
