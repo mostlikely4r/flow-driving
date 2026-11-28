@@ -20,7 +20,11 @@ import { guardrailLat, laneLat } from './layout.js';
 // `junctionEveryKm` apart (3–6 km for [3, 6]).
 const blockM = () => (((CONFIG.junctionEveryKm[0] + CONFIG.junctionEveryKm[1]) / 2) * 1000);
 export const BRIDGE_PLATEAU_M = 63; // flat embankment top beside the deck (the ramp starts on it)
-export const DECK_Y = 6.9; // height of the crossing road over the motorway
+// A Dutch motorway bridge leaves about 4.5-4.6 m; ours leave 4.8, which is
+// what a van under the promised world's guideway plus the track's own stack
+// needs (F-48 slice 1b). The slab is 1.3 m; the crossing road lies on top.
+export const BRIDGE_UNDER = 4.8; // underside of a bridge deck over the motorway
+export const DECK_Y = BRIDGE_UNDER + 1.25; // height of the crossing road over the motorway (6.05)
 export const RAMP_TOP_LAT = () => guardrailLat() + 45; // where cars join the ramp road, on the embankment
 
 // Exit sides: a made-up route number, and the places you would be heading for.
@@ -61,7 +65,7 @@ const cache = new Map();
 /**
  * The random viaduct in km block K: its s, or null if that block has none. A
  * junction brings its own bridge, so no viaduct is put on top of one. The
- * scenery draws these, and F-48's guideway spine stops for them.
+ * scenery draws these, and F-48's guideway dips under them.
  */
 export function overpassS(K) {
   if (!(hash01(K, 1) < 0.24)) return null;

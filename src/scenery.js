@@ -15,6 +15,7 @@ import {
   overpassS,
   BRIDGE_PLATEAU_M,
   DECK_Y,
+  BRIDGE_UNDER,
   DUTCH_PLACES as DUTCH_PLACES_J,
   ROUTES as ROUTES_J,
 } from './junctions.js';
@@ -1116,17 +1117,22 @@ export class Scenery {
     // junctions get a flat embankment top for the ramp road to start on
     const plateau = opts.plateau || 0;
     const yaw = p.h + skew;
-    // deck
-    conc.addGeo(new THREE.BoxGeometry(span, 1.3, 12), mat(x, 6.3, z, yaw));
-    conc.addGeo(new THREE.BoxGeometry(span, 0.9, 0.35), mat(x + Math.sin(yaw) * 5.8, 7.4, z + Math.cos(yaw) * 5.8, yaw));
-    conc.addGeo(new THREE.BoxGeometry(span, 0.9, 0.35), mat(x - Math.sin(yaw) * 5.8, 7.4, z - Math.cos(yaw) * 5.8, yaw));
-    // pillars (median and outside guardrails)
+    // deck: a real Dutch clearance of 4.8 m under the slab (F-48 slice 1b), the
+    // crossing road on top at DECK_Y
+    const under = BRIDGE_UNDER;
+    const top = under + 1.3;
+    conc.addGeo(new THREE.BoxGeometry(span, 1.3, 12), mat(x, under + 0.65, z, yaw));
+    conc.addGeo(new THREE.BoxGeometry(span, 0.9, 0.35), mat(x + Math.sin(yaw) * 5.8, top + 0.45, z + Math.cos(yaw) * 5.8, yaw));
+    conc.addGeo(new THREE.BoxGeometry(span, 0.9, 0.35), mat(x - Math.sin(yaw) * 5.8, top + 0.45, z - Math.cos(yaw) * 5.8, yaw));
+    // pillars (median and outside guardrails); the promised world's guideway runs
+    // where the median pair stands, so there the deck spans from the outer pillars
     const rx = -Math.cos(yaw), rz = Math.sin(yaw); // right vector of skewed deck
-    for (const lat of [0, G + 1.6, -(G + 1.6)]) {
+    const pillarLats = opts.noMedian ? [G + 1.6, -(G + 1.6)] : [0, G + 1.6, -(G + 1.6)];
+    for (const lat of pillarLats) {
       for (const off of [-3.5, 3.5]) {
         conc.addGeo(
-          new THREE.BoxGeometry(0.9, 5.7, 0.9),
-          mat(x + rx * lat + Math.sin(yaw) * off, 2.85, z + rz * lat + Math.cos(yaw) * off, yaw),
+          new THREE.BoxGeometry(0.9, under + 0.05, 0.9),
+          mat(x + rx * lat + Math.sin(yaw) * off, (under + 0.05) / 2, z + rz * lat + Math.cos(yaw) * off, yaw),
         );
       }
     }
@@ -1137,7 +1143,7 @@ export class Scenery {
       const Lp = sg * (G + 7 + plateau);
       const L2 = sg * (G + 7 + plateau + (plateau > 0 ? 50 : 45));
       const pt = (lat, along, y) => [x + rx * lat + Math.sin(yaw) * along, y, z + rz * lat + Math.cos(yaw) * along];
-      const tops = plateau > 0 ? [[L1, 6.9], [Lp, 6.9], [L2, -0.3]] : [[L1, 6.9], [L2, -0.3]];
+      const tops = plateau > 0 ? [[L1, DECK_Y], [Lp, DECK_Y], [L2, -0.3]] : [[L1, DECK_Y], [L2, -0.3]];
       for (let i = 1; i < tops.length; i++) {
         const [la, ya] = tops[i - 1], [lb, yb] = tops[i];
         const a = pt(la, -7, ya), b = pt(lb, -7, yb), c = pt(lb, 7, yb), d = pt(la, 7, ya);
@@ -1149,7 +1155,7 @@ export class Scenery {
         grass.quad(a, a0, b0, b, [0, 0], [0, 1], [1, 1], [1, 0]);
         grass.quad(d, c, c0p, d0, [0, 0], [0, 1], [1, 1], [1, 0]);
       }
-      const a = pt(L1, -7, 6.9), b = pt(L1, 7, 6.9);
+      const a = pt(L1, -7, DECK_Y), b = pt(L1, 7, DECK_Y);
       const a0 = pt(L1, -7, -0.3), d0 = pt(L1, 7, -0.3);
       conc.quad(a0, d0, b, a, [0, 0], [1, 0], [1, 1], [0, 1]);
       conc.quad(a0, a, b, d0, [0, 0], [0, 1], [1, 1], [1, 0]);

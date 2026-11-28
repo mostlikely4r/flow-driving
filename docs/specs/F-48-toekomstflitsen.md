@@ -361,7 +361,7 @@ All of this is *decided* by the user in the 2026-11-26 thread unless marked *pro
 
 #### Steps
 
-**1b.1 Bridges at 4.8 m (both worlds).** `scenery.js` `overpass()`: the deck slab moves down so
+**1b.1 Bridges at 4.8 m (both worlds).** *Built* (2026-11-28; `BRIDGE_UNDER` in `junctions.js`, `DECK_Y` follows it). `scenery.js` `overpass()`: the deck slab moves down so
 its underside is at 4.8 m (centre 5.45, slab 1.3 m as now); parapets, pillars (4.85 m) and
 embankment tops follow. `junctions.js` `DECK_Y` 6.9 → 6.05, which carries the junction ramp roads,
 pavement and crossing road with it (their profiles scale from `DECK_Y`). Look at
