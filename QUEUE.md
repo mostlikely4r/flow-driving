@@ -2,6 +2,18 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-19 · Jams calibrated: measuring tool, lorries, pull-away, spawner · build
+- state: queued
+- who: strong
+- backlog: F-22
+- plan: docs/specs/F-22-calibration.md
+- added: 2026-11-27
+
+All of the plan's steps 1–6: `npm run jams` first and its before numbers, then the fixes, then
+re-saved baselines and the numbers written into F-61 for Q-18.
+
+Tier strong: changes the core traffic step, the per-driver setup (rng draws) and the spawner; every seed moves.
+
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -58,31 +70,6 @@ with the pocket run, then oncoming traffic over the flyover with its lane drops.
 
 Tier strong: changes the lane-change decision and the spawner in the core traffic step.
 
-## Q-20 · Driver rules: the audit · build
-- state: queued
-- who: strong
-- backlog: F-53
-- plan: docs/specs/F-53-driver-rules.md
-- added: 2026-11-27
-
-Section 6 steps 1–7: map R1–R30 to the code, measure with the existing tools and the human journals,
-a verdict per rule, the persona table, the cause of the jerky pre-move drift, ranked candidate
-slices, all into `docs/specs/F-53-audit.md`. No change to `src/`, `tools/` or the config.
-
-Tier strong: reads the whole traffic step and judges it against rules; no code, but the judgement is the work.
-
-## Q-19 · Jams calibrated: measuring tool, lorries, pull-away, spawner · build
-- state: queued
-- who: strong
-- backlog: F-22
-- plan: docs/specs/F-22-calibration.md
-- added: 2026-11-27
-
-All of the plan's steps 1–6: `npm run jams` first and its before numbers, then the fixes, then
-re-saved baselines and the numbers written into F-61 for Q-18.
-
-Tier strong: changes the core traffic step, the per-driver setup (rng draws) and the spawner; every seed moves.
-
 ## Q-16 · Toekomstflitsen slice 1b: the guideway as drawn · build
 - state: queued
 - who: strong
@@ -109,6 +96,27 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-20 · Driver rules: the audit · build
+- state: done
+- done: 2026-11-28
+- who: strong
+- backlog: F-53
+- plan: docs/specs/F-53-driver-rules.md
+- added: 2026-11-27
+
+Section 6 steps 1–7: map R1–R30 to the code, measure with the existing tools and the human journals,
+a verdict per rule, the persona table, the cause of the jerky pre-move drift, ranked candidate
+slices, all into `docs/specs/F-53-audit.md`. No change to `src/`, `tools/` or the config.
+
+Tier strong: reads the whole traffic step and judges it against rules; no code, but the judgement is the work.
+
+Done: `docs/specs/F-53-audit.md`. A verdict for every rule with numbers from the tools, the human
+journals and six throwaway probes. The jerk is the pre-move drift: it moves at a fixed 0.3 m/s that
+starts and stops in one frame (and turns the nose with it), and 30% of wishes drift out and back with
+no signal. Biggest visible gaps: gap-first following everywhere (R5), going back right in front of a
+slower car (R12, 74%), closing cars not blocking a move (R17). Seven slices ranked, not queued: they
+are yours to pick. Play: P-5.
 
 ## Q-14 · Rain slice 1: wet driving, spray and wipers · build
 - state: done
