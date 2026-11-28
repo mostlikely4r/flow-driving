@@ -51,11 +51,17 @@ Read by `/spec` and `/build`.
   `npm run bottest` and `npm run worldtest`. Note in the plan how long they took the first time, so
   this list can be trimmed.
 - **Background only:** `npm run playtest` runs and other multi-minute drives, with output to a log.
-- **Review:** from the repo root, against the uncommitted tree:
+- **Review:** from the repo root, against the uncommitted tree. Run `git add -N <new files>`
+  first so new files show in `git diff`. Codex refuses `--uncommitted` together with a prompt, so
+  the prompt names the tree itself:
 
-      codex exec review -m gpt-6-luna --uncommitted "This change builds <plan path>.
-      Judge it against that plan, AGENTS.md and the pillars in docs/vision.md: report bugs, missed
-      plan requirements and checks missing; skip style nits. Touched: <files>. Checks: <run>."
+      codex exec review -m gpt-6-luna "Review the uncommitted changes (git diff, new files
+      included). This change builds <plan path>. Judge it against that plan, AGENTS.md and the
+      pillars in docs/vision.md: report bugs, missed plan requirements and checks missing; skip
+      style nits. When you say the change misses or misreads the plan, quote the plan's line. When
+      you say a file:line is wrong, give the line it should be. Touched: <files>. Checks: <run>."
+
+  It takes a few minutes; send its output to a log and read the end.
 
 - **Done also means:** the BACKLOG item's `status:` field is updated (`built`, or `building`
   while slices remain) and its text gets a line on what was built, in its usual style.
