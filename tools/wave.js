@@ -19,6 +19,10 @@ const player = { isPlayer: true, u: 0, len: 4.8, v: sc.player.kmh * KMH, v0: sc.
 tr.initialFill(0, player);
 applyScenario(tr, sc, 0, { includeYou: true });
 tr.spawnBehind = false;
+// no edge spawning ahead either: the window stands still while the platoon
+// drives out of it, and refilling the empty zone ahead to the scenario's
+// density makes a jam there that runs back into the cars being measured (F-22)
+tr.density = 0;
 const braker = tr.vehicles.find((v) => v.tag === 'braker');
 // env BK / BD / BH: how hard the trigger brakes (km/h to, m/s², hold s)
 if (process.env.BK) braker.brakeEvent = { ...braker.brakeEvent, kmh: +process.env.BK, decel: +(process.env.BD || 2.5), hold: +(process.env.BH || 2) };

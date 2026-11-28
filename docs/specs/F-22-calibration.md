@@ -93,7 +93,7 @@ that already has this.
 
 ## 6. What to build
 
-### Step 1. `npm run jams`: the measuring tool (no sim change)
+### Step 1. `npm run jams`: the measuring tool (no sim change) — *built*
 
 New `tools/jams.js`, script `"jams": "node tools/jams.js"` in `package.json`, listed in the README's
 tool list. Headless, each case in its own `Traffic` (no player, `limitKmh` 100, seed 7 unless said),
@@ -125,7 +125,7 @@ Run it on `main` before step 2 and paste the output into section 9 of this plan 
 column. It should reproduce section 3's numbers within noise; if it doesn't, the tool is wrong, not
 the table.
 
-### Step 2. Lorries pull away as a spread
+### Step 2. Lorries pull away as a spread — *built*
 
 In `makeVehicle` (`src/traffic.js`, the IDM params block, `veh.a = tp.a * (0.85 + r() * 0.3)`):
 for `type === 'truck'`, `veh.a = lerp(0.4, 0.9, x)` from **the same `r()` draw** (no extra rng
@@ -135,7 +135,7 @@ aMax: 0.9`. Caravans (0.7) and vans keep their rule. Check that a truck's top sp
 overtaking logic don't read `veh.a` in a way that now changes (search `\.a\b` uses for trucks);
 note any in section 9.
 
-### Step 3. Pulling away with anticipation
+### Step 3. Pulling away with anticipation — *built, with changes (section 9)*
 
 In `reactLate`, next to the brake-light reading: when the driver wants to accelerate more than
 they did τ ago (`aNow > aOld`), the leader is close (`g < veh.v * 2.5 + 10`, so it works from a
@@ -154,7 +154,7 @@ the phone (low `antic`) still lags and the grijze sok goes almost at once.
 Tune `startRead` (and, only if needed, the 0.3 floor) on the queue-release case until the start
 wave reaches 15–20 km/h. Don't touch `reactionTime`, `veh.react` or `brakeLightRead`.
 
-### Step 4. The spawner fills dense traffic
+### Step 4. The spawner fills dense traffic — *built*
 
 `maintain` / `insertAt` (`src/traffic.js`): when a zone is short of its target count by more than
 one vehicle,
@@ -174,7 +174,7 @@ above ~35 veh/km/lane the road is a jam, and a jam's count is set by what gets i
 `npm run speeds` at day density 10: the speed each archetype drives must not drop more than 2 km/h
 (memory: normals at limit +5, speeders 110+ by day).
 
-### Step 5. Closure merge, only if still short
+### Step 5. Closure merge, only if still short — *built, short of target (section 9)*
 
 Rerun `npm run jams`. If the closure at d 14 and 20 passes ≥ 50 veh/min with 0 collisions, skip
 this step and say so in section 9. If not: read the headway output. If gaps over 4 s are still
@@ -184,7 +184,7 @@ slice 4 is the model: ease off to open ~2 car lengths, one zipper per follower),
 takes a gap of `s0 + v·0.8 s` at queue speed instead of the free-flow gap. Fix the d 14 collision
 whatever the outcome: log it with the closure tool's crash log, find the cause, fix it.
 
-### Step 6. Re-save baselines and write down the numbers
+### Step 6. Re-save baselines and write down the numbers — *built*
 
 - `npm run onrampsuite -- --save` once its checks pass with no new failures except lines that got
   better; note old → new in section 9.
@@ -251,8 +251,76 @@ against that.
 - Rain's effect on capacity and discharge: F-24 after both land (wet roads carry ~10% less).
 - Spitsstrook and roadworks as new bottlenecks (F-25, F-26).
 - Night limit 130 calibration: all targets here are at limit 100.
+- The closure at 50–60 veh/min and no standing jam at density 9: a rolling zip, Q-25 (left by
+  this build at ~42, section 9).
 
 ## 9. Results
 
-(Filled in during the build: before / after per `npm run jams` line, onrampsuite and speeds old →
-new, how long the full check took, and whether step 5 was needed.)
+Built 2026-11-28 (Q-19). Steps 1–6 built; the closure target is left to Q-25 (decided with the
+user).
+
+**`npm run jams`, before (`main` at `d52ed92`, run with the final tool) → after.** Seed 7,
+`reactionTime` 1.
+
+| Case | Before | After | Target |
+|---|---|---|---|
+| Plain, highest flow (veh/h/lane) | 1,626 at 21.2 veh/km | 2,166 at 28.8 | 1,900–2,200 at 22–30 ✓ |
+| Plain, setting 8 / 14 / 20 / 26 / 32 vs measured | +4 / +5 / 0 / −19 / −38% | 0 / +3 / −1 / −3 / −14% | ±10% (32 ✗: above critical density, −6 to −14% between runs) |
+| Queue discharge, mixed / cars only (veh/h/lane) | 1,080 / 1,520 | 1,660 / 2,200 | 1,650–1,850 ✓ / info |
+| Start wave, mixed / cars only (km/h back) | 10.7 / 10.2 | 16.9 / 18.6 | 15–20 ✓ |
+| Closure d 9: speed 0–700 m, min 5–10 | 18 km/h | 22 km/h | ≥ 50 ✗ (Q-25) |
+| Closure d 14 / d 20: through-flow, min 4–10 | 31.0 / 30.9 | 41.7 / 41.9 | 50–60 ✗ (Q-25) |
+| Closure collisions / emergency stops d 9, 14, 20 | 0/0, 1/3, 0/1 | 0/0, 0/0, 0/0 | 0 / ≤ 1 ✓ |
+| Brake tap rt 1: 400 m+ lowest / collisions | 47 km/h / 0 | 51 km/h / 0 | ≥ 40 / 0 ✓ |
+| Brake tap rt 1.4: 400 m+ lowest / collisions | 0 km/h / 0 | 54 km/h / 0 | was < 20: now information |
+| On-ramp d 16: runs that clear / collisions | 1 of 4 / 0 | 3 of 4 / 0 | ≥ 3 of 4 ✓ |
+
+**What changed from the plan, and why.**
+- Tool (step 1): the plain case flattens `densityFactor` on its own Traffic. With no player the
+  waves are fixed at 1.41 ahead and 1.24 behind, so "setting 26" meant 35 veh/km/lane and the two
+  zones asked for different densities of the same flow. `tools/wave.js` now also stops edge
+  spawning ahead (`tr.density = 0` after the scenario): its window stands still while the platoon
+  drives out, and once the spawner could fill the empty zone to setting × 1.41 it made a jam
+  there that ran back into the measured cars. On `main` this changes nothing (48 → 47, 0 → 0).
+- Step 2: the spread alone gave +20 veh/h/lane; even every lorry at 0.9 m/s² gives 1,560. Lorries
+  cost discharge by their length and 1.6 s headway as much as by their pull-away. Decided with the
+  user: report it, leave the lorries. With steps 3 and 4 in, mixed discharge reaches 1,660 anyway.
+- Step 3: the blend towards what the car-following model wants now topped out at 14–15 km/h: from
+  a standstill the IDM wants nothing until the gap has opened. Agreed with the user: a driver who
+  sees the leader move off also judges the gap it will leave `startLookS` (1 s) on, at most their
+  own `a`. `startRead` 0.8 (0.6 gave 13.5 km/h), floor 0.3 as planned. The rule also works at
+  speed (the plan's `g < v·2.5 + 10` trigger), which damps a single brake tap: at `reactionTime`
+  1.4 it no longer becomes stop-and-go. A fade-out by 30 km/h kept the stop-and-go but cost ~15% of
+  capacity (2,058 → 1,782) and brought the extra emergency stops below; the user chose capacity,
+  so there is no fade and the rt 1.4 line is information.
+- Step 4: also counts only cars inside each zone (cars past the edge but not yet despawned stood in
+  for missing ones). Edge inserts take the leader's speed when it is within 200 m. An edge insert
+  slower than the car behind it gets no leeway on that car's gap: inserting at a crawling leader's
+  speed in front of a car at 70 gave emergency stops (on-ramp suite 0 → 5). The biggest gap is
+  measured bumper to bumper, so a 700 m closure block is not taken for a point (review).
+- Step 5: needed. Built: a zipper at the end of the lane keeps signalling (the lane-change score
+  went negative whenever a car was alongside, which cancelled the signal); the driver right behind
+  it in the next lane lets one in (`letZipperIn`: about two car lengths, one per driver); below
+  `zipQueueKmh` (30) the zipper's gap is s0 + 0.8 s. Two deadlocks found and fixed on the way: a
+  driver that stops alongside or right up to a standing zipper can never open the gap, in
+  `letZipperIn` and in the old cooperation rule (which only worked before because zippers dropped
+  their signal now and then). Result 35 → 38–42/min at first, zipper wait at the end 73 → 46 s median, the
+  d 14 collision gone (41.7–41.9/min with step 4's last fix). Still short: lane 1 at the zip point already pulls away at 15–20 km/h, so
+  zippers join from a standstill, and lanes 1 and 2 swap ~260 cars in the queue; lane 2 (no
+  lorries) carries only ~1,170 veh/h past the closure. A rolling zip is its own design: Q-25.
+- `npm run speeds` at day density 10, median driven speed before → after: normal 97 → 96, ev
+  91 → 91, pensioner 87 → 86, leasebak 102 → 102, sok 87 → 88, family 92 → 91, patser 106 → 105.
+  All within 2 km/h.
+
+**Other suites.** `exitsuite`: every line passes (emergency stops 0, control 0). `onrampsuite`
+against the 2026-11-24 baseline: 0 collisions, 0 emergency stops (was 5), stops per merge at d 8
+0.00, hard-end stops 0.029 per merge; with the roads now as dense as the setting, lane-0 speed near
+the ramp d 8 80 → 79, d 12 72 → 65 km/h, stops per merge at d 12 0.00 → 0.09. Re-saved (`--save`).
+One case to know: in 2 lanes d 8 seed 10 a merger can stand at the hard end of the run-out for
+minutes. The tool's run-out ends at s 1,600, past the window's 1,500 m edge, where lane 0 runs at
+75 km/h through the despawn margin and a standing car finds no gap; in the game the ramp is inside
+the window.
+
+**Full check** (first run, sequential): build 4 s, simtest 9 s, personas 2 s, moments 2 s, bottest
+11 s, worldtest 2 s, all pass. `npm run jams` ~2–3 min; `onrampsuite` and `exitsuite` ~6 min each
+when run side by side. None can be trimmed from the full check: the slow ones are not in it.

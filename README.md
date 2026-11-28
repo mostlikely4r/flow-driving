@@ -206,6 +206,7 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 
 `node tools/glare.js <dir>` sets up a night scene with cars close behind and oncoming, for checking headlight glare.
 `node tools/speeds.js [dayDensity] [nightDensity]` reports wanted vs driven speeds per archetype and lane.
+`npm run jams [plain|queue|closure|wave|onramp] [--json]` (about 2 minutes) measures the near traffic against real motorway numbers (F-22): the plain road's flow and density, a queue letting go (discharge and start-wave speed), a 3 → 2 closure, the brake tap at two reaction times and whether an on-ramp jam clears, each with its target and PASS / FAIL.
 
 `node tools/lineup.js <dir>` parks one car of each archetype next to you (sides, fronts, mirror; day and night) for look-dev.
 `node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario (needs ffmpeg). It loads the game with `?dev`.

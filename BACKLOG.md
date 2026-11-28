@@ -391,7 +391,7 @@ matrix is unchanged line for line (it is compared against a clean worktree of `b
 baseline is stale, from slice 4 P1).
 
 ## F-22 · Bottlenecks and jams
-- status: specced
+- status: building
 - priority: P1
 - value: 5
 - effort: M
@@ -422,6 +422,16 @@ that should form and clear again rather than sit, and the closure jam being hars
 narrowed 2026-11-27 to calibrating the near traffic; jams born beyond the window are F-61. Specced 2026-11-27: queues empty at ~60% of the real rate
 (lorries at 0.45 m/s², full reaction delay on pulling away, a spawner capped at ~20 veh/km/lane);
 the plan brings them to real numbers with a `npm run jams` tool (Q-19).
+
+Calibration built 2026-11-28 (Q-19): `npm run jams` measures the near traffic against real numbers.
+Lorries pull away at 0.4–0.9 m/s² (most loaded); a driver in a queue starts on seeing the leader
+move off and judges the gap it will leave 1 s on (`startRead`, `startLookS`, by `antic`); the edge
+spawner fills each lane's biggest gap at the local speed and counts only cars inside its zone; a
+zipper at the end of a closed lane keeps signalling and the car right behind it lets one in. Plain
+road capacity 1,626 → 2,166 veh/h/lane, queue start wave 10.7 → 17 km/h back, discharge 1,080 →
+1,660 veh/h/lane, an on-ramp jam at density 16 clears in 3 of 4 runs (was 1), closure 3 → 2 31 →
+42 veh/min with its collision gone. A single brake tap at `reactionTime` 1.4 no longer becomes stop-and-go (queues
+pull away on what they see). Still open: the closure at ~50 veh/min, a rolling zip (Q-25).
 
 ## F-23 · Dynamic matrix signs
 - status: built
@@ -1095,7 +1105,12 @@ Slices: (1) corridor model, headless, with a position-over-time plot; (2) coupli
 edges; (3) matrix signs (F-23) and the radio driven by it; (4) the jam explainer, a dev view of the
 plot with each wave tagged by where and when it started ("on-ramp km 14, 17:32" or "closure km 22").
 Runs on the numbers F-22's calibration (Q-17) measures, so the two layers agree and waves don't
-stall at the seam. Queued as a spec (Q-18), after Q-17. Spec it against F-30's graph and route frame
+stall at the seam.
+
+Near-layer numbers (F-22, 2026-11-28, `npm run jams`, limit 100, mixed traffic): capacity
+~2,150 veh/h/lane at ~28 veh/km/lane (2 lanes); queue discharge ~1,650 veh/h/lane (cars only
+~2,200); start wave ~17 km/h back (17–18.5 between runs); closure 3 → 2 passes ~42 veh/min
+(provisional, Q-25 aims at ~50). Queued as a spec (Q-18), after Q-17. Spec it against F-30's graph and route frame
 (`docs/specs/F-30-splits.md`, 5.1): edges open at both ends, merges and diverges as nodes.
 
 ## F-62 · Speedometer reads like a real one

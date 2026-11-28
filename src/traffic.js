@@ -22,7 +22,8 @@ import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
 const TYPE_PARAMS = {
   car: { a: 1.5, b: 2.1, s0: 2.0, Tmean: 1.25, Tsd: 0.3 },
   van: { a: 1.15, b: 2.0, s0: 2.2, Tmean: 1.35, Tsd: 0.3 },
-  truck: { a: 0.45, b: 1.6, s0: 3.5, Tmean: 1.6, Tsd: 0.25 },
+  // a lorry pulls away at aMin (loaded) to aMax (empty), most of them loaded (F-22)
+  truck: { a: 0.45, aMin: 0.4, aMax: 0.9, b: 1.6, s0: 3.5, Tmean: 1.6, Tsd: 0.25 },
   caravan: { a: 0.7, b: 1.8, s0: 3.0, Tmean: 1.6, Tsd: 0.3 },
 };
 
@@ -444,7 +445,9 @@ export class Traffic {
     veh.jitterPh = r() * 6.28;
 
     // IDM params
-    veh.a = tp.a * (0.85 + r() * 0.3);
+    const ua = r();
+    if (tp.aMin != null) veh.a = tp.aMin + (tp.aMax - tp.aMin) * ua * ua; // (the same draw: everyone else keeps their numbers)
+    else veh.a = tp.a * (0.85 + ua * 0.3);
     veh.b = tp.b * (0.85 + r() * 0.3);
     veh.s0 = tp.s0;
     veh.T = Math.max(0.75, tp.Tmean + gauss(r) * tp.Tsd);
@@ -693,12 +696,16 @@ export class Traffic {
           if (e === veh || e.signalLane < 0 || e.signalLane !== veh.lane) continue;
           const g = gapBetween(e, veh);
           if (g < 1 || g > 55) continue;
+          // right up to a car that waits standing: easing off to a stop there
+          // leaves it no gap, and the two would wait for each other (F-22)
+          if (e.v < 1 && g < (veh.s0 || 2) + 1) continue;
           if (e.v < veh.v - 6) continue; // way slower: not a sensible merge
           const ac = idm(veh, e, 0.45);
           a = Math.min(a, Math.max(ac, -1.6));
         }
       }
     }
+    a = this.letZipperIn(veh, a);
     // Gap seeking: while signalling, line up with the gap instead of waiting
     // blindly. Drop in behind a car alongside or just ahead in the target lane,
     // and lift a little when a faster car is passing, so it clears sooner.
@@ -723,6 +730,42 @@ export class Traffic {
     if (veh.lineUp && veh.lineUp.kind === 'behind') {
       const nf = followerIn(this.laneList(veh.lineUp.lane), veh);
       if (nf && nf !== veh && nf.u <= veh.u) a = Math.min(a, CONFIG.lineUpLift);
+    }
+    return a;
+  }
+
+  /**
+   * Ritsen (F-22): the driver right behind a zipper waiting at the end of a
+   * closed lane next to theirs eases off to let it in: about two car lengths,
+   * one zipper per driver, so a queue zips one by one. A driver whose own
+   * leader is the zipper they let in waits for the next car behind to take
+   * the next one.
+   */
+  letZipperIn(veh, a) {
+    if (!this.closures.length || veh.isPlayer || veh.lane < 0) return a;
+    const own = this.laneList(veh.lane);
+    const ld = leaderIn(own, veh);
+    if (ld && ld.letBy === veh.id && gapBetween(ld, veh) < 40) return a;
+    for (const side of [-1, 1]) {
+      const ln = veh.lane + side;
+      if (ln < 0 || ln >= this.N) continue;
+      const list = this.lanes[ln];
+      for (let i = firstAbove(list, veh.u); i < list.length; i++) {
+        const e = list[i];
+        const g = gapBetween(e, veh);
+        if (g > 30) break;
+        if (e.isPlayer || e.isObstacle || e.signalLane !== veh.lane || e.state !== 'signal') continue;
+        const se = this.dir * e.u;
+        if (this.closedAhead(e.lane, se, 200) >= 40 + e.v * 2) continue; // not at the end of its lane
+        // already alongside or right up to it: drive on, the car behind takes
+        // this one (a car that stopped too close could never drop back to
+        // open the gap, and the two would wait for each other)
+        if (g < (veh.s0 || 2) + 1) continue;
+        if (followerIn(own, e) !== veh) continue; // someone closer behind it lets it in
+        e.letBy = veh.id;
+        // stop about two car lengths short of it, not at the bare minimum
+        a = Math.min(a, Math.max(idm(veh, e, 0.45, Math.max(0.3, g - 5)), -2));
+      }
     }
     return a;
   }
@@ -818,6 +861,26 @@ export class Traffic {
           return aOld + (aNow - aOld) * Math.min(1, k);
         }
       }
+      // Pulling away (F-22): in a queue you start on seeing the cars ahead move
+      // off, not a full reaction time after your own leader. Only speeding up
+      // is shortened; braking keeps its delay, so a hard brake still travels back.
+      if (aNow > aOld && g < veh.v * 2.5 + 10) {
+        const ldGo = ld.acc > 0.2;
+        const l2 = leaderIn(this.laneList(veh.lane), ld);
+        const l2Go = !!l2 && !l2.isPlayer && l2.acc > 0.2 && gapBetween(l2, ld) < ld.v * 2.5 + 10;
+        if (ldGo || l2Go) {
+          // From a standstill the car-following model wants nothing until the
+          // gap has opened, so a driver who sees the leader move off judges the
+          // gap it will leave a moment from now (at most their own easy pull-away).
+          if (ldGo) {
+            const tA = CONFIG.startLookS ?? 0;
+            const gA = g + ld.v * tA + 0.5 * ld.acc * tA * tA;
+            aNow = Math.max(aNow, Math.min(veh.a, idm(veh, ld, 1, gA)));
+          }
+          const k = (CONFIG.startRead ?? 0) * (0.3 + 0.7 * (veh.antic ?? 0.5)) * (ldGo && l2Go ? 1 : 0.6);
+          return aOld + (aNow - aOld) * Math.min(1, k);
+        }
+      }
     }
     return aOld;
   }
@@ -882,8 +945,10 @@ export class Traffic {
       if (nl && gapBetween(nl, veh) < 1.5 + veh.v * 0.2 + Math.max(0, veh.v - nl.v) * 0.8) safe = false;
       if (nf && !invoegen) {
         const g = gapBetween(veh, nf);
-        // the driver behind needs their reaction time too
-        if (g < 2 + nf.v * (0.45 + (nf.react ?? 0.8) * 0.6) || idm(nf, veh) < -(nf.isPlayer ? 1.8 : 2.2)) safe = false;
+        // the driver behind needs their reaction time too; in a queue the zip
+        // is one car each, and a car length and a bit is the gap (F-22)
+        const gNeed = nf.v < CONFIG.zipQueueKmh * KMH ? (nf.s0 || 2) + nf.v * 0.8 : 2 + nf.v * (0.45 + (nf.react ?? 0.8) * 0.6);
+        if (g < gNeed || idm(nf, veh) < -(nf.isPlayer ? 1.8 : 2.2)) safe = false;
       }
     } else if (nl) {
       if (!this.leaderSafe(veh, nl, gapBetween(nl, veh))) safe = false;
@@ -964,7 +1029,10 @@ export class Traffic {
     }
     // F-24: blinded behind a lorry, the lane to the left is worth a bit more
     const spray = this.wet && veh.sprayBy != null && t === veh.lane + 1 ? CONFIG.wet.sprayPassBonus : 0;
-    const inc = selfish + p * (dNf + dOf) + love + closure + exitUrge + spray;
+    let inc = selfish + p * (dNf + dOf) + love + closure + exitUrge + spray;
+    // at the end of a closing lane there is no staying: a slow or close car
+    // in the next lane decides when, not whether (F-22)
+    if (zip && closure > 0) inc = Math.max(inc, closure);
     // hoggers like the middle, not the far left
     const baseBias = veh.hogger && veh.lane === this.N - 1 && this.N >= 3 ? 0.2 : veh.bias;
     // after an overtake, going back right is the plan (F-09)
@@ -1185,7 +1253,8 @@ export class Traffic {
           // A leaving driver's does not go out at all: it has to get right, and
           // the last chance before the gore is what ends it.
           const hold = veh.closureSig ? 8 : CONFIG.signalHoldS;
-          if (!ev.exit && (ev.margin < -0.15 || veh.signalT > veh.tSignal + hold)) this.cancelChange(veh);
+          // Nor does a zipper's at the end of the lane: it waits there to be let in (F-22).
+          if (!ev.exit && !ev.zip && (ev.margin < -0.15 || veh.signalT > veh.tSignal + hold)) this.cancelChange(veh);
         }
       }
     } else if (veh.state === 'move') {
@@ -1514,6 +1583,12 @@ export class Traffic {
     const veh = this.makeVehicle(type, variant, opts.persona, opts.persona != null);
     lane = lane ?? this.pickLane(veh);
     if (lane > this.maxLaneFor(veh)) lane = 0;
+    // edge spawning (opts.band): one try per lane, in that lane's biggest gap
+    if (opts.band) {
+      if (opts.used.has(lane)) return null;
+      opts.used.add(lane);
+      s = this.bestGapIn(lane, opts.band[0], opts.band[1]);
+    }
     veh.lane = veh.targetLane = lane;
     veh.u = this.dir * s;
     const list = this.laneList(lane);
@@ -1524,6 +1599,8 @@ export class Traffic {
     if (ld) {
       const g = gapBetween(ld, veh);
       if (g < 6) return null;
+      // at the edges a new car drives at the speed of the traffic it joins
+      if (opts.band && g < 200) v = Math.min(v, ld.v);
       if (ld.v < v) {
         const need = veh.s0 + v * veh.T + ((v - ld.v) * (v - ld.v)) / (2 * veh.b);
         if (g < need) v = ld.v;
@@ -1535,7 +1612,9 @@ export class Traffic {
       if (g < 6) return null;
       const need = (fl.s0 || 2) + fl.v * (fl.T || 1.2) * 0.9 + Math.max(0, fl.v - v) ** 2 / (2 * (fl.b || 2));
       if (g < need) {
-        if (opts.strictBehind) return null;
+        // (an edge insert slower than the car behind gets no leeway: it would
+        // appear crawling in front of it, F-22)
+        if (opts.strictBehind || (opts.band && v < fl.v - 1)) return null;
         if (g < 2 + fl.v * 0.6) return null;
       }
     }
@@ -1547,6 +1626,33 @@ export class Traffic {
     list.splice(idx, 0, veh);
     this.onAdd(veh);
     return veh;
+  }
+
+  /**
+   * The middle of the biggest free stretch of `lane` within road positions
+   * [a, b], measured between bumpers (a closure block is 700 m long, not a
+   * point). insertAt still tests the gaps it lands in.
+   */
+  bestGapIn(lane, a, b) {
+    const ext = []; // [back, front] of everything in the lane, in road position
+    for (const o of this.laneList(lane)) {
+      const s = this.dir * o.u;
+      ext.push([s - o.len / 2, s + o.len / 2]);
+    }
+    ext.sort((x, y) => x[0] - y[0]);
+    let best = (a + b) / 2, score = -Infinity;
+    // free stretches between neighbours (open ends count as unbounded), clipped into the band
+    let lo = -Infinity;
+    for (let i = 0; i <= ext.length; i++) {
+      const hi = i < ext.length ? ext[i][0] : Infinity;
+      if (hi > lo && hi >= a && lo <= b) {
+        const m = clamp(Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : Number.isFinite(lo) ? Math.max(lo + 200, a) : Number.isFinite(hi) ? Math.min(hi - 200, b) : (a + b) / 2, a, b);
+        const sc = Math.min(m - lo, hi - m);
+        if (sc > score) { score = sc; best = m; }
+      }
+      if (i < ext.length) lo = Math.max(lo, ext[i][1]);
+    }
+    return best;
   }
 
   densityFactor(s) {
@@ -1595,25 +1701,34 @@ export class Traffic {
         this.onRemove(veh);
       }
     }
-    // count per zone
+    // count per zone (only inside it: a car past the edge that has not been
+    // despawned yet would otherwise stand in for one the zone lacks, F-22)
     let nAhead = 0, nBehind = 0;
     for (const veh of this.vehicles) {
       const s = this.dir * veh.u;
+      if (s > sMax || s < sMin) continue;
       if (s >= sPlayer) nAhead++;
       else nBehind++;
     }
     const perM = (this.density * this.N) / 1000;
     const tAhead = perM * this.ahead * this.densityFactor(sPlayer + this.ahead * 0.5);
     const tBehind = perM * this.behind * this.densityFactor(sPlayer - this.behind * 0.5);
+    // While a zone is short, up to one vehicle per lane per call, each in the
+    // biggest gap of its lane's 150 m edge band, at the local traffic's speed
+    // (F-22: one random try per call kept dense roads at ~20 veh/km/lane).
     if (nAhead < tAhead - 1) {
-      const [type, variant] = this.randomTypeVariant();
-      const s = sMax - this.rng() * 150;
-      this.insertAt(s, null, type, variant);
+      const used = new Set();
+      for (let k = 0; k < this.N && nAhead < tAhead - 1; k++) {
+        const [type, variant] = this.randomTypeVariant();
+        if (this.insertAt(null, null, type, variant, { band: [sMax - 150, sMax], used })) nAhead++;
+      }
     }
     if (this.spawnBehind && nBehind < tBehind - 1) {
-      const [type, variant] = this.randomTypeVariant();
-      const s = sMin + this.rng() * 150;
-      this.insertAt(s, null, type, variant, { strictBehind: true });
+      const used = new Set();
+      for (let k = 0; k < this.N && nBehind < tBehind - 1; k++) {
+        const [type, variant] = this.randomTypeVariant();
+        if (this.insertAt(null, null, type, variant, { strictBehind: true, band: [sMin, sMin + 150], used })) nBehind++;
+      }
     }
     // on-ramps add their own cars, so the edges above spawn fewer (F-20)
     this.updateRamps(sMin, sMax, sPlayer);

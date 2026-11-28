@@ -115,6 +115,7 @@ export class Hud {
       ['anticipation', 'AI anticipation', 'range', [0, 1.5, 0.1]],
       ['closuresPer10km', 'Lane closures (per 10 km)', 'range', [0, 4, 0.1]],
       ['reactionTime', 'Driver reaction time (× normal; higher = waves grow)', 'range', [0, 1.4, 0.1]],
+      ['startRead', 'Queue start-up (drivers move off with the cars ahead)', 'range', [0, 1, 0.1]],
       ['middleLaneHoggers', 'Middle-lane hoggers', 'range', [0, 0.4, 0.01]],
       ['speeders', 'Speeders', 'range', [0, 0.4, 0.01]],
       ['speedSpreadKmh', 'Speed spread (km/h)', 'range', [0, 12, 0.5]],

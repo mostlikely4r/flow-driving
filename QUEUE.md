@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-19 · Jams calibrated: measuring tool, lorries, pull-away, spawner · build
-- state: queued
-- who: strong
-- backlog: F-22
-- plan: docs/specs/F-22-calibration.md
-- added: 2026-11-27
-
-All of the plan's steps 1–6: `npm run jams` first and its before numbers, then the fixes, then
-re-saved baselines and the numbers written into F-61 for Q-18.
-
-Tier strong: changes the core traffic step, the per-driver setup (rng draws) and the spawner; every seed moves.
-
 ## Q-21 · Splits, step 1: the wegsplitsing you can drive · build
 - state: queued
 - who: strong
@@ -83,6 +71,22 @@ convoys, splits and joins. The sim output must not change.
 
 Tier strong: new curved geometry with hard clearance rules, and it must stay within the draw-call budget.
 
+## Q-25 · Closure: a rolling zip that lets ~50 veh/min through · spec
+- state: queued
+- who: pair
+- after: Q-19
+- backlog: F-22
+- added: 2026-11-28
+
+F-22's build left the 3 → 2 closure at ~42 veh/min (target 50–60; was 31) and jammed at density 9.
+Zippers stop at the end of the closed lane and join lane 1 from a standstill while lane 1 is already
+pulling away there, and lanes 1 and 2 swap ~260 cars in the queue. Talk through a rolling zip
+(zippers matching lane-1 speed before the end, the open lanes slowing at the zip point, less lane
+swapping in a queue), then spec it against `npm run jams closure`. F-61 (Q-18) takes the closure
+numbers from this.
+
+Tier pair: a design talk on how Dutch ritsen should look before any tuning.
+
 ## Q-18 · Far traffic: jams born kilometres ahead · spec
 - state: queued
 - who: pair
@@ -96,6 +100,19 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-19 · Jams calibrated: measuring tool, lorries, pull-away, spawner · build
+- state: done
+- done: 2026-11-28
+- who: strong
+- backlog: F-22
+- plan: docs/specs/F-22-calibration.md
+- added: 2026-11-27
+
+All of the plan's steps 1–6: `npm run jams` first and its before numbers, then the fixes, then
+re-saved baselines and the numbers written into F-61 for Q-18.
+
+Tier strong: changes the core traffic step, the per-driver setup (rng draws) and the spawner; every seed moves.
 
 ## Q-20 · Driver rules: the audit · build
 - state: done

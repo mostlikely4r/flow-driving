@@ -111,6 +111,9 @@ const gate = { faster: 0, slower: 0 };
 
 const speedA = { sum: 0, t: 0 }; // lane 0, the 200 m before the strip end
 const speedB = { sum: 0, t: 0 }; // lane 0, 1 km upstream
+// the same "near" band per 30 s (F-22: does a jam at the ramp clear again?)
+const near30 = [];
+let near30Acc = { sum: 0, t: 0 };
 
 const dt = 1 / 30;
 const steps = Math.round((minutes * 60) / dt);
@@ -255,10 +258,16 @@ for (let i = 0; i < steps; i++) {
     if (s > s1 - 200 && s < s1) {
       speedA.sum += v.v * dt;
       speedA.t += dt;
+      near30Acc.sum += v.v * dt;
+      near30Acc.t += dt;
     } else if (s > s1 - 1200 && s < s1 - 1000) {
       speedB.sum += v.v * dt;
       speedB.t += dt;
     }
+  }
+  if ((i + 1) % Math.round(30 / dt) === 0) {
+    near30.push(near30Acc.t ? +(near30Acc.sum / near30Acc.t / KMH).toFixed(1) : null);
+    near30Acc = { sum: 0, t: 0 };
   }
 }
 for (const st of stopState.values()) if (st.t > 1) countStop(st);
@@ -326,6 +335,7 @@ if (asJson) {
     speedP50: med(kmh),
     lane0Near: meanA,
     lane0Up: meanB,
+    lane0Near30: near30,
     movedLeft,
     madeRoom,
     usedRoom,

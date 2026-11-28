@@ -56,6 +56,9 @@ export const DEFAULTS = {
   closuresPer10km: 0.5, // random lane closures (red cross) in free play
   reactionTime: 1, // scales every driver's reaction delay (0 = instant; ~1.4 = stop-and-go from a tap of the brakes)
   brakeLightRead: 1, // how much drivers react early to brake lights ahead (stabilises queues)
+  startRead: 0.8, // how much drivers in a queue start on seeing the cars ahead move off (F-22)
+  startLookS: 1, // ...judging the gap the leader will leave this many seconds on (F-22)
+  zipQueueKmh: 30, // below this the car behind a zipper lets it in at a queue gap: s0 + 0.8 s (F-22)
   passBoostKmh: 5, // a little extra speed while passing someone
   moveOver: 0.25, // urge to keep right when a faster car is close behind you
   speedGain: 1, // how much a few km/h faster is worth to a car driver when choosing a lane
