@@ -14,6 +14,21 @@ re-saved baselines and the numbers written into F-61 for Q-18.
 
 Tier strong: changes the core traffic step, the per-driver setup (rng draws) and the spawner; every seed moves.
 
+## Q-21 · Splits, step 1: the wegsplitsing you can drive · build
+- state: queued
+- who: strong
+- after: Q-19
+- backlog: F-30
+- plan: docs/specs/F-30-splits.md
+- added: 2026-11-27
+
+Step 1 only (1.1–1.8): the route frame (`src/route.js`), lane layout by s, the split drawn with its
+flyover and tree belt, the player choosing a branch, the cut and the re-base, `?scenario=split`.
+AI stays on the continuing lanes before the gore. Splits off must keep every baseline identical.
+Stop for the user to drive it.
+
+Tier strong: replaces the single road and the global lane count that 14 files read; every tool baseline must hold.
+
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -41,21 +56,6 @@ The parallel road with cyclists and tractors, roundabouts that lead back onto a 
 on roundabouts, `npm run nroads` with the pocket run.
 
 Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
-
-## Q-21 · Splits, step 1: the wegsplitsing you can drive · build
-- state: queued
-- who: strong
-- after: Q-19
-- backlog: F-30
-- plan: docs/specs/F-30-splits.md
-- added: 2026-11-27
-
-Step 1 only (1.1–1.8): the route frame (`src/route.js`), lane layout by s, the split drawn with its
-flyover and tree belt, the player choosing a branch, the cut and the re-base, `?scenario=split`.
-AI stays on the continuing lanes before the gore. Splits off must keep every baseline identical.
-Stop for the user to drive it.
-
-Tier strong: replaces the single road and the global lane count that 14 files read; every tool baseline must hold.
 
 ## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
 - state: queued
