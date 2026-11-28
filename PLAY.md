@@ -70,8 +70,7 @@ bridge, then rises. Nothing clips: no sign or lamp post through the deck, the ga
 whole road, the left lane has no matrix face. Then the right lane: a branch leaves in an S over
 your lanes, runs beside the road and turns, banked, onto the bridge; the join comes back after it.
 F9 again: the bridges are as low in the present world, the traffic unchanged. Repeat at night.
-And the open question: the convoys on the deck can't be seen from your seat (plan, slice 1b
-finding) — say what you want there.
+(The convoys on the deck stay out of sight from your seat: accepted.)
 
 ## Passed
 

@@ -840,7 +840,7 @@ banked S over your lanes, runs beside the road at 6 m and turns onto the crossin
 comes down the join after the bridge into a convoy's rear slot. `worldtest` walks 23 km of track,
 12 branches and 163 moments of convoys against the clearance and curve rules. Finding: from a car
 below, the convoys on the deck are out of sight (the deck edge hides anything under about 7 m);
-what to do about it is open.
+accepted 2026-11-28: the guideway's life shows at the splits and joins, and later by ear.
 
 ## F-49 · Rail line beside the motorway
 - status: parked

@@ -453,7 +453,8 @@ distance does not help), and from under the deck nothing of the top shows at all
 gone it is the same. The same held for slice 1 (its cabins moved to an edge track for it). What
 shows from the road: the branch decks over your lanes and beside them, the banked turn, the low
 ceiling at a bridge. The cars themselves show from a lorry cab, from the air, or when lifted
-(checked by rendering them 3 m higher). Options are for the user (see the build report).
+(checked by rendering them 3 m higher). *Decided* (2026-11-28) **[user]**: accept it. The
+guideway's life shows at the splits and joins, and later by ear (slice 4); the cross-section stays.
 
 Checks: `npm run build`, `simtest`, `personas`, `moments`, `bottest` and `worldtest` all pass;
 `simtest`, `personas` and `bottest` print byte-identical output to before the slice and `moments`
@@ -630,7 +631,7 @@ night.
 ## Not in this build
 
 - **Left over from slice 1b, built:** the convoys on the deck are out of sight from a car below (the
-  finding under slice 1b): what to do about that is the user's call. Lone join cars riding on
+  finding under slice 1b), accepted by the user. Lone join cars riding on
   alone (the join fills a convoy's rear slot instead). The street lamp arms in the present world
   run along the road instead of across it (`buildChunk`, `p.h + Math.PI / 2`): noticed, not touched.
 - **Left over from slice 1b:** the junction lane lights from the book (a small A5 sign in the
