@@ -85,6 +85,19 @@ minutes. Does it read as a Dutch wegsplitsing, is it easy to choose, does the 2-
 somewhere else, does the other road go out of sight without popping? AI cars stay on the
 continuing lanes until Q-22.
 
+## P-9 · The rolling zip: calm lanes and zipping at the red cross
+- from: Q-27
+- plan: docs/specs/F-22-rolling-zip.md
+- added: 2026-11-29
+
+`npm run dev`, `?scenario=closure` (Red cross), stay in lane 1 into the queue with the lane map
+open (U). Lane 1 rolls at walking-to-cycling pace near the cross; the cars still in the right lane
+roll alongside and slot in one ahead of each lane-1 car, without stopping first. Watch lanes 1 and
+2: hardly anyone hops between them in the crawl, and nobody does alongside the cones. Then free
+play at Traffic 9 with a closure: you slow down through the merge but don't stop. (Known: the cross
+stands 540 m before the cones, so the zip is there, and a third of the zippers still start from a
+standstill.)
+
 ## Passed
 
 ## P-2 · Busy traffic at 60 fps, cars still look the same

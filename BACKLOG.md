@@ -391,7 +391,7 @@ matrix is unchanged line for line (it is compared against a clean worktree of `b
 baseline is stale, from slice 4 P1).
 
 ## F-22 · Bottlenecks and jams
-- status: specced
+- status: building
 - priority: P1
 - value: 5
 - effort: M
@@ -434,6 +434,15 @@ road capacity 1,626 → 2,166 veh/h/lane, queue start wave 10.7 → 17 km/h back
 pull away on what they see). Still open: the closure at ~50 veh/min, a rolling zip (Q-25).
 
 Rolling zip specced 2026-11-29 (`docs/specs/F-22-rolling-zip.md`, calibration plan: `docs/specs/F-22-calibration.md`): swap calming in every queue (lanes 1 and 2 swap ~42 cars a minute at the closure today), zippers rolling alongside lane 1 into a gap opened early, the red-cross closure zipping at the cross; slice 2 a roadworks closure with yellow Ritsen boards where everyone zips at the end. Q-27, Q-28.
+
+Rolling zip slice 1 built 2026-11-29 (Q-27): drivers in a crawl need a clearly faster lane to change
+(`queueSwapKmh`, `queueSwapGain`), and nobody swaps alongside or just past a closed block; at a red
+cross most zippers aim for the cross (patsers for the block) and, in a queue, pace the lane-1 car
+ahead through the last `zipZoneM` while lane 1 lets them in one by one. Queue speed before the
+closure 22 → 35 km/h at d 9, swaps alongside the block 124 → 0, 0 emergency stops. Flow stays at
+~42 veh/min with lorries (every lorry ends up in lane 1, ~41 m of lane each to a car's 25 m); cars
+only ~47–49. Target revised with the user to 40–50 mixed. Open: a third of zips still start under
+5 km/h. Slice 2 (roadworks) is Q-28.
 
 ## F-23 · Dynamic matrix signs
 - status: built
@@ -1136,7 +1145,7 @@ stall at the seam.
 Near-layer numbers (F-22, 2026-11-28, `npm run jams`, limit 100, mixed traffic): capacity
 ~2,150 veh/h/lane at ~28 veh/km/lane (2 lanes); queue discharge ~1,650 veh/h/lane (cars only
 ~2,200); start wave ~17 km/h back (17–18.5 between runs); closure 3 → 2 passes ~42 veh/min
-(provisional, Q-25 aims at ~50). Queued as a spec (Q-18), after Q-17. Spec it against F-30's graph and route frame
+(rolling zip, 2026-11-29: ~42 with lorries, the mean of d 14 and 20; ~47–49 cars only). Queued as a spec (Q-18), after Q-17. Spec it against F-30's graph and route frame
 (`docs/specs/F-30-splits.md`, 5.1): edges open at both ends, merges and diverges as nodes.
 
 ## F-62 · Speedometer reads like a real one

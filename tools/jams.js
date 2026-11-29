@@ -4,7 +4,7 @@
 //
 //   plain    plain 2-lane road, densities 8–40: the fundamental diagram
 //   queue    both lanes blocked 150 s, then opened: queue discharge, start wave
-//   closure  3 → 2 closure (as tools/closure.js) at densities 9, 14, 20
+//   closure  3 → 2 closure (as tools/closure.js) at densities 9, 14, 20, and cars only at 14
 //   wave     tools/wave.js at reactionTime 1 and 1.4
 //   onramp   tools/onramp.js, 2 lanes, density 16, seeds 7–10: does the jam clear
 //
@@ -111,6 +111,8 @@ function queueRun(carsOnly) {
   const front = [];
   const crashes = new Set();
   const emerg = new Set();
+  const lastLane = new Map();
+  const changes = []; // times of lane changes (F-22: swap calming)
   const steps = Math.round((OPEN + 160) / dt);
   for (let i = 0; i < steps; i++) {
     if (cs.length && tr.time >= OPEN) for (const c of cs.splice(0)) tr.removeClosure(c);
@@ -120,6 +122,9 @@ function queueRun(carsOnly) {
       const p = lastU.get(v.id);
       if (p != null && p < 900 && v.u >= 900) crossings.push(tr.time);
       lastU.set(v.id, v.u);
+      const pl = lastLane.get(v.id);
+      if (pl != null && pl !== v.lane && pl >= 0 && v.lane >= 0) changes.push(tr.time);
+      lastLane.set(v.id, v.lane);
       if (tr.time > OPEN && v.acc < -6) emerg.add(v.id);
     }
     const t = tr.time - OPEN;
@@ -132,6 +137,7 @@ function queueRun(carsOnly) {
   const t0 = crossings.find((t) => t > OPEN);
   const n = t0 == null ? 0 : crossings.filter((t) => t >= t0 + 10 && t < t0 + 100).length;
   const flow = (n / 90) * 3600 / 2;
+  const laneChanges = t0 == null ? null : changes.filter((t) => t >= t0 && t < t0 + 100).length;
   // least-squares slope of the queue front, m/s → km/h (positive = moving back)
   let wave = null;
   if (front.length >= 3) {
@@ -141,24 +147,25 @@ function queueRun(carsOnly) {
     for (const [t, f] of front) { num += (t - mt) * (f - mf); den += (t - mt) ** 2; }
     wave = (-num / den) / KMH;
   }
-  return { flow, headway: n ? (90 * 2) / n : null, wave, frontSamples: front.length, frontLast: front.length ? front[front.length - 1] : null, collisions: crashes.size, emergency: emerg.size };
+  return { flow, headway: n ? (90 * 2) / n : null, wave, frontSamples: front.length, frontLast: front.length ? front[front.length - 1] : null, laneChanges, collisions: crashes.size, emergency: emerg.size };
 }
 function queue() {
   console.log('queue release, 2 lanes, density 20: blocked 150 s, then opened; count at s 900');
   const mixed = queueRun(false);
   const cars = queueRun(true);
-  for (const [k, r] of [['mixed', mixed], ['cars only', cars]]) console.log(`    ${k.padEnd(9)} discharge ${fmt(r.flow)} veh/h/lane (${fmt(r.headway, 1)} s per car per lane) · start wave ${fmt(r.wave, 1)} km/h back (${r.frontSamples} samples, front last at ${r.frontLast ? Math.round(r.frontLast[1]) : '–'} m) · collisions ${r.collisions} · emergency ${r.emergency}`);
+  for (const [k, r] of [['mixed', mixed], ['cars only', cars]]) console.log(`    ${k.padEnd(9)} discharge ${fmt(r.flow)} veh/h/lane (${fmt(r.headway, 1)} s per car per lane) · start wave ${fmt(r.wave, 1)} km/h back (${r.frontSamples} samples, front last at ${r.frontLast ? Math.round(r.frontLast[1]) : '–'} m) · lane changes in the count ${r.laneChanges ?? '–'} · collisions ${r.collisions} · emergency ${r.emergency}`);
   report('queue: discharge, mixed (veh/h/lane)', mixed.flow, '1650–1850', mixed.flow >= 1650 && mixed.flow <= 1850);
   report('queue: start wave, mixed (km/h back)', mixed.wave, '15–20', mixed.wave >= 15 && mixed.wave <= 20, 1);
   report('queue: discharge, cars only (veh/h/lane)', cars.flow, '(info)', null);
   report('queue: start wave, cars only (km/h back)', cars.wave, '(info)', null, 1);
+  report('queue: lane changes in the 100 s count, mixed', mixed.laneChanges, '(info)', null);
   report('queue: collisions after opening, mixed', mixed.collisions, '0', mixed.collisions === 0);
   out.queue = { mixed, cars };
 }
 
 // ---------- 3. closure 3 → 2 ----------
-function closureRun(density) {
-  fresh({ lanes: 3 });
+function closureRun(density, carsOnly = false) {
+  fresh({ lanes: 3, ...(carsOnly ? { mix: { car: 1, van: 0, truck: 0, caravan: 0 } } : {}) });
   const tr = new Traffic({ dir: 1, density, ahead: 1500, behind: 1500, seed: 7, limitKmh: 100 });
   tr.initialFill(0, null);
   const msi = new MSI(tr);
@@ -170,6 +177,12 @@ function closureRun(density) {
   const lastPass = { 1: null, 2: null };
   const crashes = new Set();
   const emerg = new Set();
+  const lastLane = new Map();
+  // only cars that came through the closure count: past it the zone ahead is
+  // short of cars, and the edge spawner adds some in its band at 1350–1500
+  const queued = new Set();
+  let swaps = 0, swapsBlock = 0;
+  const zipKmh = [];
   let spd = 0, spdN = 0;
   const steps = Math.round(600 / dt);
   for (let i = 0; i < steps; i++) {
@@ -179,33 +192,63 @@ function closureRun(density) {
     const late = tr.time >= 180;
     for (const v of tr.vehicles) {
       const p = lastU.get(v.id);
-      if (p != null && p < 1500 && v.u >= 1500) perMin[Math.min(9, Math.floor(tr.time / 60))]++;
-      if (p != null && p < 1450 && v.u >= 1450 && (v.lane === 1 || v.lane === 2)) {
+      if (v.u < 690) queued.add(v.id);
+      const came = queued.has(v.id);
+      if (came && p != null && p < 1500 && v.u >= 1500) perMin[Math.min(9, Math.floor(tr.time / 60))]++;
+      if (came && p != null && p < 1450 && v.u >= 1450 && (v.lane === 1 || v.lane === 2)) {
         if (late && lastPass[v.lane] != null) hw[v.lane].push(tr.time - lastPass[v.lane]);
         lastPass[v.lane] = tr.time;
       }
       lastU.set(v.id, v.u);
       if (v.acc < -6) emerg.add(v.id);
+      // every lane change from minute 4 on (F-22): swaps between the open lanes,
+      // and the speed of each zip out of the closed lane
+      const pl = lastLane.get(v.id);
+      if (tr.time >= 180 && pl != null && pl !== v.lane) {
+        const s = v.u;
+        if ((pl === 1 && v.lane === 2) || (pl === 2 && v.lane === 1)) {
+          if (s > -200 && s < 1400) swaps++;
+          if (s >= 800 && s < 1400) swapsBlock++;
+        } else if (pl === 0 && v.lane === 1) zipKmh.push(v.v / KMH);
+      }
+      lastLane.set(v.id, v.lane);
     }
     if (tr.time >= 240 && i % 30 === 0) for (const v of tr.vehicles) if (v.u > 0 && v.u < 700) { spd += v.v; spdN++; }
   }
   const through = perMin.slice(3).reduce((a, b) => a + b, 0) / 7;
   const lanes = [1, 2].map((l) => ({ lane: l, median: median(hw[l]), over4: hw[l].length ? hw[l].filter((h) => h > 4).length / hw[l].length : null }));
-  return { density, perMin, through, lanes, kmh: spdN ? spd / spdN / KMH : null, collisions: crashes.size, emergency: emerg.size };
+  const zipMedian = median(zipKmh);
+  const zipStand = zipKmh.length ? zipKmh.filter((x) => x < 5).length / zipKmh.length : null;
+  return { density, perMin, through, lanes, kmh: spdN ? spd / spdN / KMH : null, swaps, swapsBlock, zips: zipKmh.length, zipMedian, zipStand, collisions: crashes.size, emergency: emerg.size };
 }
 function closure() {
   console.log('closure 3 → 2 (lane 0, 700–1400 m, MSI on), 10 min');
-  const rows = [9, 14, 20].map(closureRun);
+  const rows = [9, 14, 20].map((d) => closureRun(d));
+  // the zip itself, without lorries: every lorry ends up in lane 1, where each
+  // takes ~41 m of lane at 50 km/h to a car's ~25 m (F-22 slice 1, section 9)
+  const cars = closureRun(14, true);
   for (const r of rows) {
     console.log(`    d ${String(r.density).padStart(2)}  through/min ${r.perMin.join(' ')} · min 4–10 ${fmt(r.through, 1)}/min · 0–700 m ${fmt(r.kmh)} km/h (min 5–10)`);
     console.log(`          headways at 1450: ${r.lanes.map((l) => `lane ${l.lane} median ${fmt(l.median, 1)} s, ${fmt(100 * (l.over4 ?? NaN))}% over 4 s`).join(' · ')} · collisions ${r.collisions} · emergency ${r.emergency}`);
+    console.log(`          from min 4: lane 1 ↔ 2 swaps ${r.swaps} (${r.swapsBlock} alongside the block) · zips ${r.zips}, speed median ${fmt(r.zipMedian, 1)} km/h, ${fmt(100 * (r.zipStand ?? NaN))}% under 5 km/h`);
   }
   for (const r of rows) {
-    if (r.density === 9) report('closure d 9: mean speed 0–700 m, min 5–10 (km/h)', r.kmh, '≥ 50 (no standing jam)', r.kmh >= 50);
-    else report(`closure d ${r.density}: through-flow min 4–10 (veh/min)`, r.through, '50–60', r.through >= 50 && r.through <= 60, 1);
+    report(`closure d ${r.density}: lane 1 ↔ 2 swaps (alongside block)`, `${r.swaps} (${r.swapsBlock})`, '(info)', null);
+    report(`closure d ${r.density}: zip speed median / share < 5 km/h`, `${fmt(r.zipMedian, 1)} / ${fmt(100 * (r.zipStand ?? NaN))}%`, '(info)', null);
   }
+  console.log(`    cars only, d 14  through/min ${cars.perMin.join(' ')} · min 4–10 ${fmt(cars.through, 1)}/min · 0–700 m ${fmt(cars.kmh)} km/h · zips ${cars.zips}, median ${fmt(cars.zipMedian, 1)} km/h · collisions ${cars.collisions} · emergency ${cars.emergency}`);
+  // Targets (F-22 slice 1, decided with the user): the mixed traffic's flow is
+  // judged on the mean of d 14 and d 20 (one run swings ±4 veh/min); the zip
+  // itself on the cars-only run.
+  const d9 = rows.find((r) => r.density === 9);
+  report('closure d 9: mean speed 0–700 m, min 5–10 (km/h)', d9.kmh, '(info: was 22)', null);
+  for (const r of rows) if (r.density !== 9) report(`closure d ${r.density}: through-flow min 4–10 (veh/min)`, r.through, '(info)', null, 1);
+  const both = rows.filter((r) => r.density !== 9).reduce((a, r) => a + r.through, 0) / 2;
+  report('closure d 14 + 20: mean through-flow (veh/min)', both, '40–50', both >= 40 && both <= 50, 1);
+  report('closure cars only d 14: through-flow (veh/min)', cars.through, '≥ 45', cars.through >= 45, 1);
+  report('closure cars only d 14: collisions / emergency', `${cars.collisions} / ${cars.emergency}`, '0 / ≤ 1', cars.collisions === 0 && cars.emergency <= 1);
   for (const r of rows) report(`closure d ${r.density}: collisions / emergency stops`, `${r.collisions} / ${r.emergency}`, '0 / ≤ 1', r.collisions === 0 && r.emergency <= 1);
-  out.closure = rows;
+  out.closure = { rows, cars };
 }
 
 // ---------- 4. brake tap ----------

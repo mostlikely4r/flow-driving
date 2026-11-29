@@ -2,19 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-27 · Rolling zip, slice 1: calm queues and the zip at the red cross · build
-- state: queued
-- who: strong
-- backlog: F-22
-- plan: docs/specs/F-22-rolling-zip.md
-- added: 2026-11-29
-
-Slice 1 only (steps 1.1–1.5): swap and zip lines in `npm run jams`, swap calming in every queue,
-the rolling zip at the cross, the open lanes easing off only if still short. Target 50–60 veh/min
-at d 14 and d 20, no standing jam at d 9; re-save the on-ramp suite. Stop for the user to drive it.
-
-Tier strong: changes the lane-change decision and the zip in the core traffic step, tuned against several suites.
-
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
 - who: strong
@@ -98,6 +85,20 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-27 · Rolling zip, slice 1: calm queues and the zip at the red cross · build
+- state: done
+- done: 2026-11-29
+- who: strong
+- backlog: F-22
+- plan: docs/specs/F-22-rolling-zip.md
+- added: 2026-11-29
+
+Slice 1 only (steps 1.1–1.5): swap and zip lines in `npm run jams`, swap calming in every queue,
+the rolling zip at the cross, the open lanes easing off only if still short. Target 50–60 veh/min
+at d 14 and d 20, no standing jam at d 9; re-save the on-ramp suite. Stop for the user to drive it.
+
+Tier strong: changes the lane-change decision and the zip in the core traffic step, tuned against several suites.
 
 ## Q-25 · Closure: a rolling zip that lets ~50 veh/min through · spec
 - state: done

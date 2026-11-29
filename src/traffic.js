@@ -312,6 +312,58 @@ export class Traffic {
     return d;
   }
 
+  /**
+   * The rolling zip (F-22): where a driver in a closing lane zips in. At an MSI
+   * closure most drivers aim for the red cross; patsers and the like (mergeEarly
+   * under 0.3) ride on under it to the block.
+   */
+  zipPoint(veh, c) {
+    return (veh.mergeEarly ?? 0.5) >= 0.3 ? c.sX : c.s0;
+  }
+
+  /**
+   * Metres from s to this driver's zip point in `lane` (0 once past it, inside
+   * the closure too), or Infinity. Lane -1 (the strip) keeps `closedAhead`.
+   */
+  zipLeft(veh, lane, s, within = 1500) {
+    if (lane === -1) return this.closedAhead(-1, s, within);
+    let d = Infinity;
+    for (const c of this.closures) {
+      if (c.lane !== lane || c.s1 < s) continue;
+      const x = Math.max(0, this.zipPoint(veh, c) - s);
+      if (x < within && x < d) d = x;
+    }
+    return d;
+  }
+
+  /**
+   * Is lane `t` next to this driver in a queue (F-22)? Its nearest car within
+   * 60 m, ahead or behind, under queueSwapKmh.
+   */
+  queueBeside(veh, t) {
+    const tl = this.laneList(t);
+    if (!tl) return false;
+    const nl = leaderIn(tl, veh);
+    const nf = followerIn(tl, veh);
+    const gl = nl ? gapBetween(nl, veh) : Infinity;
+    const gf = nf ? gapBetween(veh, nf) : Infinity;
+    const near = gl <= gf ? nl : nf;
+    if (!near || Math.min(gl, gf) > 60) return false;
+    return near.v < (CONFIG.queueSwapKmh ?? 40) * KMH;
+  }
+
+  /**
+   * The rolling zip zone (F-22): metres to the zip point if this driver in a
+   * closing lane is inside the last zipZoneM before it with lane t in a queue,
+   * else null.
+   */
+  zipZone(veh, t) {
+    if (veh.lane < 0 || !this.closures.length || !(CONFIG.zipZoneM > 0)) return null;
+    const dE = this.zipLeft(veh, veh.lane, this.dir * veh.u, CONFIG.zipZoneM);
+    if (!(dE < CONFIG.zipZoneM)) return null;
+    return this.queueBeside(veh, t) ? dE : null;
+  }
+
   get N() {
     return this.laneCount;
   }
@@ -641,6 +693,13 @@ export class Traffic {
       // most of the way out of a closing lane, the block ahead no longer concerns you
       a = veh.zipping && veh.lcT > 0.6 ? aT : Math.min(a, aT);
     }
+    // The rolling zip (F-22): in the zip zone, signalling into a queue in lane 1,
+    // the zipper paces the lane-1 car just ahead instead of running up to the
+    // block and stopping there. Its own lane (the block included) still counts.
+    if (veh.state === 'signal' && veh.lane >= 0 && !veh.isPlayer && this.zipZone(veh, veh.targetLane) != null) {
+      const pace = leaderIn(this.laneList(veh.targetLane), veh);
+      if (pace && !pace.isObstacle) a = Math.min(a, Math.max(idm(veh, pace), -2.5));
+    }
     // F-20: a merger faster than lane 0 lifts off toward lane-0 speed instead
     // of overtaking it on the strip (not allowed in the Netherlands anyway), so
     // it stays alongside a gap rather than running on to the end of the strip.
@@ -762,7 +821,16 @@ export class Traffic {
         if (g > 30) break;
         if (e.isPlayer || e.isObstacle || e.signalLane !== veh.lane || e.state !== 'signal') continue;
         const se = this.dir * e.u;
-        if (this.closedAhead(e.lane, se, 200) >= 40 + e.v * 2) continue; // not at the end of its lane
+        // at the end of its lane, or (the rolling zip, F-22) anywhere in the zip
+        // zone of a queue while it is moving or standing close to its zip point
+        const dE = this.zipLeft(e, e.lane, se, 200);
+        if (dE >= 40 + e.v * 2) {
+          const z = this.zipZone(e, veh.lane);
+          if (z == null || (e.v < 1 && z > 30)) continue;
+          // (one who aims for the cross goes from the second half of the zone:
+          // a gap opened before that would only go to waste)
+          if ((e.mergeEarly ?? 0.5) >= 0.3 && z >= CONFIG.zipZoneM / 2) continue;
+        }
         // already alongside or right up to it: drive on, the car behind takes
         // this one (a car that stopped too close could never drop back to
         // open the gap, and the two would wait for each other)
@@ -944,7 +1012,20 @@ export class Traffic {
     // Zipper (ritsen): with your lane closing just ahead you take a tight gap,
     // as long as the driver behind only has to brake moderately. For a car on
     // an acceleration strip (F-20) the end of the strip counts as that closure.
-    const zip = t !== veh.lane && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 40 + veh.v * 2 && this.closedAhead(t, this.dir * veh.u, 700) >= 700;
+    // The zip point (F-22) is the cross for most drivers at an MSI closure; in a
+    // queue the zip test holds through the zip zone (from its second half for
+    // drivers who aim for the cross, so the pairs form at the zip point).
+    let zip = false;
+    if (t !== veh.lane && this.closedAhead(t, this.dir * veh.u, 700) >= 700) {
+      const dE = this.zipLeft(veh, veh.lane, this.dir * veh.u, 200);
+      zip = dE < 40 + veh.v * 2;
+      if (!zip && t >= 0) {
+        const z = this.zipZone(veh, t);
+        // (and only at queue speed: a patser running up at 50 km/h paces lane 1
+        // first instead of cutting into its crawl at the tight zip gap)
+        zip = z != null && veh.v < (CONFIG.queueSwapKmh ?? 40) * KMH && ((veh.mergeEarly ?? 0.5) < 0.3 || z < CONFIG.zipZoneM / 2);
+      }
+    }
     if (zip) {
       // room to finish the move before the block? otherwise slow down first
       if (veh.v > 2 && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 6 + veh.v * 2.4) safe = false;
@@ -976,6 +1057,15 @@ export class Traffic {
     const kv = veh.type === 'truck' ? 0.15 * veh.eager : 0.15 * (CONFIG.speedGain ?? 1);
     let kvTerm = kv * (this.expSpeed(veh, nl) - this.expSpeed(veh, ol));
     let accTerm = aNew - aOld;
+    // in a queue (F-22): this driver crawls, and so does the target lane's leader
+    const qk = CONFIG.queueSwapKmh ?? 0;
+    let inQueue = qk > 0 && veh.lane >= 0 && veh.v < qk * KMH && nl && nl.v < (qk + 10) * KMH && gapBetween(nl, veh) < 60;
+    // (beside an acceleration strip, lane 0 moving over makes room for the
+    // joiners: that keeps today's rules, F-20)
+    if (inQueue && veh.lane === 0 && this.ramps.length) {
+      const s = this.dir * veh.u;
+      if (this.ramps.some((r) => s > r.s0 - 300 && s < r.sEnd)) inQueue = false;
+    }
     // Truck lovers (grijze sok) are happy at truck speed: they stay behind
     // their truck, and slot in behind one in the next lane right.
     // A "truck" here is a truck, or a car already tucked in behind one (a convoy).
@@ -1052,11 +1142,28 @@ export class Traffic {
     }
     const bias = baseBias + behind + (veh.pressureT > 0 ? 0.25 : 0) + (veh.returnT > 0 && t < veh.lane ? 0.2 : 0);
     const left = t > veh.lane;
-    const need = left ? veh.thr + bias : veh.thr - bias;
+    let need = left ? veh.thr + bias : veh.thr - bias;
+    // Calm queues (F-22): a change with no destination reason (closure, zip,
+    // exit, the strip, a flashed driver's pressure) is discretionary. In a crawl
+    // it needs a clearly faster lane, and alongside or just past a closed block
+    // nobody swaps at all: both lanes are equally slow there.
+    let calmed = false;
+    if (!(closure > 0) && !zip && !exitWant && veh.lane >= 0 && !(veh.pressureT > 0)) {
+      if (inQueue) {
+        need += (CONFIG.queueSwapGain ?? 0) * (1.4 - 0.8 * (veh.antic ?? 0.5));
+      }
+      if (this.closures.length) {
+        const s = this.dir * veh.u;
+        for (const c of this.closures) {
+          if (Math.abs(c.lane - veh.lane) > 1 && Math.abs(c.lane - t) > 1) continue;
+          if (s > c.s0 - 50 && s < c.s1 + 150) { calmed = true; break; }
+        }
+      }
+    }
     // Nobody moves LEFT just to be nice to the car behind: politeness may hold
     // back an overtake, but the driver must gain something themselves. (Flashed
     // drivers are the exception: they're pressed to move, handled by bias.)
-    const wants = !exitNoLeft && (exitWant || inc > need) && (!left || selfish > veh.thr * 0.5 || closure > 0);
+    const wants = !exitNoLeft && !calmed && (exitWant || inc > need) && (!left || selfish > veh.thr * 0.5 || closure > 0);
     // closure and zip are read by laneLogic (F-38): those moves keep the old
     // signal-and-wait behaviour, the rest may only signal for a gap.
     return { safe, inc, wants, margin: inc - need, closure, zip: !!zip, exit: exitWant };
@@ -1194,7 +1301,7 @@ export class Traffic {
         return;
       }
       // at the end of a closed lane there's no time for a long look
-      const cornered = this.closures.length > 0 && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 200;
+      const cornered = this.closures.length > 0 && this.zipLeft(veh, veh.lane, this.dir * veh.u, 200) < 200;
       if (!cornered && this.time - veh.intentSince < (veh.tPrep ?? 0)) return; // checking the mirror
       const left = best.t > veh.lane;
       const side = left ? 'L' : 'R';
@@ -1227,7 +1334,7 @@ export class Traffic {
       veh.signalT += dt;
       veh.recheckT -= dt;
       const t = veh.targetLane;
-      const cornered = this.closures.length > 0 && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 200;
+      const cornered = this.closures.length > 0 && this.zipLeft(veh, veh.lane, this.dir * veh.u, 200) < 200;
       if (veh.signalT >= (cornered ? Math.min(veh.tSignal, 0.7) : veh.tSignal)) {
         const ev = this.evaluate(veh, t);
         // A leaving driver (F-21) is not weighing the move up: what counts is
@@ -1237,7 +1344,7 @@ export class Traffic {
         if (ev.safe && (ev.exit || ev.margin > -0.3)) {
           veh.state = 'move';
           veh.lcT = 0;
-          veh.zipping = this.closures.length > 0 && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 200;
+          veh.zipping = this.closures.length > 0 && this.zipLeft(veh, veh.lane, this.dir * veh.u, 200) < 200;
           // Occupy the target lane now, so a car merging into it from the
           // other side later in this same step sees us.
           const tl = this.laneList(t);

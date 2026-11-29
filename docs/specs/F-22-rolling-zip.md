@@ -67,6 +67,9 @@ What the numbers say, and what F-22's step 5 found (calibration spec section 9):
 
 - **Target 50–60 veh/min at d 14 and d 20, no standing jam at d 9.** *Decided (user).* Realistic,
   not harsher (as in the calibration spec).
+  *Revised in the slice 1 build, decided (user):* every lorry ends up in lane 1, where each takes
+  ~41 m of lane at 50 km/h to a car's ~25 m. The mixed traffic carries 40–50 veh/min (judged on the
+  mean of d 14 and d 20), and a cars-only run checks the zip itself (≥ 45). d 9 is information.
 - **Swap calming in every queue, not only at closures.** *Decided (user):* "more authentic". It
   moves the queue and on-ramp numbers; they are re-saved.
 - **Both kinds of closure, told apart by their signs.** *Decided (user).* Slice 1: the MSI closure
@@ -100,7 +103,7 @@ compares against the `main` it starts from.
 
 ### Slice 1: calm queues and the rolling zip at the red cross
 
-#### Step 1.1. Tool lines (no sim change)
+#### Step 1.1. Tool lines (no sim change) — *built*
 
 In `tools/jams.js`, `closureRun` also logs every lane change (a vehicle's `lane` differs from the
 previous step) from minute 4 on:
@@ -114,7 +117,7 @@ lane changes during the 100 s of the discharge count (information). Run on `main
 the output into section 9 as the before column. It must reproduce section 3's swap counts within
 noise.
 
-#### Step 1.2. Swap calming in a queue
+#### Step 1.2. Swap calming in a queue — *built*
 
 In `evaluate` (`src/traffic.js`, the `need` / `wants` block near the end), a discretionary change
 in a queue needs a bigger gain:
@@ -136,7 +139,7 @@ Both knobs go in `src/config.js` and the HUD menu next to `zipQueueKmh` (`src/hu
 (d 14) and the queue case together: swaps down, discharge must stay 1,650–1,850. Rerun
 `npm run jams`; write the swap counts and through-flow into section 9 before step 1.3.
 
-#### Step 1.3. The rolling zip
+#### Step 1.3. The rolling zip — *built; zip-speed median met, standstill share not (section 9)*
 
 A zip point `E` per closure and per driver:
 - MSI closure: `E = c.sX` (the cross) for drivers with `mergeEarly ≥ 0.3`; `E = c.s0` (the block)
@@ -172,13 +175,13 @@ Tune `zipZoneM` (100–200) on d 14 and d 20. Done when the zip speed median at 
 and under 20% of zips start under 5 km/h (planner's guess at what "rolling" measures as), and the
 through-flow targets of section 7 pass. If through-flow is still under 50 after tuning, step 1.4.
 
-#### Step 1.4. Open lanes ease off at the zip point, only if still short
+#### Step 1.4. Open lanes ease off at the zip point, only if still short — *tried, dropped (section 9)*
 
 The lane-1 driver inside the zone with a zipper signalling alongside within 20 m ahead or behind
 lifts off: acceleration capped at `min(a, 0.3)` until the zipper is in or 20 m behind. Skip it and
 say so in section 9 if 1.3 reaches the targets.
 
-#### Step 1.5. Check and write down
+#### Step 1.5. Check and write down — *built*
 
 Run the checks of section 7, re-save `npm run onrampsuite -- --save` once its targets pass, and fill
 section 9 with before / after for every `npm run jams` line. Write the new closure number into the
@@ -247,8 +250,9 @@ F-26's text notes that the roadworks boards and the zip exist.
 
 | Case | Target |
 |---|---|
-| Closure 3 → 2, d 14 and d 20, through-flow min 4–10 | 50–60 veh/min |
-| Closure 3 → 2, d 9 | no standing jam: mean speed 0–700 m ≥ 50 km/h, min 5–10 |
+| Closure 3 → 2, d 14 and d 20, through-flow min 4–10 | ~~50–60 veh/min~~ → mean of d 14 and d 20 40–50 veh/min (slice 1, *decided (user)*, section 9) |
+| Closure 3 → 2, cars only, d 14 | ≥ 45 veh/min (the zip without lorries; added in slice 1) |
+| Closure 3 → 2, d 9 | ~~no standing jam: mean speed 0–700 m ≥ 50 km/h~~ → information (was 22 km/h) |
 | Closure, all densities | 0 collisions, emergency stops ≤ 1 per run |
 | Closure, swaps / zip speed | information; zip speed median > 10 km/h at d 14 (step 1.3) |
 | Queue release, discharge (mixed) | 1,650–1,850 veh/h/lane (unchanged target) |
@@ -294,10 +298,96 @@ the `closure` scenario; all on `main` at `785f665`. Slice 2's board placement be
 
 ## Not in this build
 
+- Slice 1: the zip-from-standstill share (step 1.3: under 20% below 5 km/h) is 33% at d 14. The
+  closure flow with lorries stays at 40–50 veh/min by decision (section 9).
+- Slice 2 (Q-28): the roadworks closure.
 - F-61 (far traffic): takes the new closure number from step 1.5.
 - Roadworks lines, narrowed lanes and the 90 limit: F-26.
 - Closures over an on-ramp (the ramp closed): F-26's I-1 note.
 
 ## 9. Results
 
-(filled by the build)
+Slice 1 build, 2026-11-29 (seed 7, `npm run jams closure`). Step 1.4 left the through-flow target
+unmet; the build stopped twice to ask the user, then closed with the target revised (below).
+
+**Tool fix (step 1.1).** Through-flow and the 1450 m headways now count only cars seen before
+700 m. With a shorter jam the zone ahead falls short of cars and the edge spawner adds some in
+its band at 1350–1500 m; the first rolling-zip run read ~100 veh/min because of them. On `main`
+the fix changes nothing from minute 4 on (the old jam kept the zone full). The swap count reads
+288 / 302 / 277 on `main` (section 3's probe: 249 / 264); the same order, counted per step from
+minute 4.
+
+**Premise off.** The red cross is not at 500 m: gantries stand every 500 m from 160, so the last
+one at least 60 m before a block at 700 is at **160 m**, 540 m before the block. The zip point at
+the cross is that far upstream.
+
+| What (min 4–10) | before (`main`) | 1.2 swap calming | 1.2 + 1.3 rolling zip |
+|---|---|---|---|
+| Through-flow d 9 / 14 / 20 | 32.7 / 41.7 / 41.9 | 33.3 / 39.0 / 42.6 | 36.7 / 39.1 / 47.0 |
+| Mean speed 0–700 m d 9 / 14 / 20 | 22 / 13 / 11 | 24 / 14 / 12 | 37 / 33 / 34 |
+| Swaps d 9 / 14 / 20 (alongside block) | 288 (124) / 302 (150) / 277 (118) | 155 (0) / 169 (0) / 98 (0) | 152 (0) / 248 (0) / 236 (0) |
+| Zip speed median d 14, share < 5 km/h | 20.1, 26% | 20.3, 26% | 15.2, 25% |
+| Queue discharge, mixed | 1660 | 1700 | (not moved by 1.3) |
+| Collisions / emergency | 0 / 0 | 0 / 0 | 0 / ≤ 1 |
+
+Tuning tried, all inside the noise (±4 veh/min run to run): `queueSwapGain` 0, 0.6, 1, 1.5, 3;
+`zipZoneM` 100, 150, 200; the zip point at the block for everyone; step 1.4 (lane 1 lifts off for
+a zipper alongside: 38.7 / 34.3 / 44.7 and one collision at d 9, so dropped); the lane-1 driver
+letting a zipper in at the bare gap instead of two car lengths. None reaches 50.
+
+**Asked the user, went on (dig into lane 1).** Two more probes, both reverted:
+- *Swaps that stay.* The queue swaps left are lane 1 → 2 with lane 1 at ~11 km/h and lane 2's
+  leader at 35–39 km/h: a clearly faster lane, as the plan allows. Capping the acceleration term in
+  a queue changed nothing; neither did politeness 0 or anticipation 0.
+- *Lorries.* In lane 1, 30–38% of the cars are lorries. Each one passes 300 m ~6 s after the car
+  ahead (a car: 2.5–3 s). With cars only, the closure carries **49.7 / 49.0 / 48.7** at d 9/14/20,
+  and d 9 does not jam (52 km/h). Giving a lorry that zipped, or every moving lorry, 0.7–0.9 m/s²
+  changed nothing (37–44). The cost is the lorry's length and its 1.6 s gap, not its pull-away:
+  ~41 m of lane at 50 km/h to a car's ~25 m. That is the real effect; Dutch practice counts a
+  lorry as ~1.5–2 cars.
+
+**Decided (user): accept and retarget.** Section 7 now judges the mixed flow on the mean of d 14
+and d 20 (40–50), adds a cars-only run at d 14 (≥ 45), and keeps d 9 as information.
+
+**Two fixes after the full check.**
+- Two emergency stops at d 14 were patsers running up at 50–57 km/h. The zone's tight zip gap let
+  them cut into lane 1's crawl. The zone's zip test now applies only at queue speed (under
+  `queueSwapKmh`), and pacing slows them first. After the fix: 0 emergency stops.
+- Swap calming tipped the on-ramp d 16 run, seed 9, into a jam in its last minute (2 of 4 cleared;
+  `queueSwapGain` 0 clears it). Lane 0 beside an acceleration strip (from 300 m before it to the
+  end of the run-out) is not counted as in a queue: moving over there makes room for the joiners
+  (F-20). After: 3 of 4.
+
+**Final (full check, 2026-11-29).**
+
+| Line | before (`main`) | after |
+|---|---|---|
+| Closure through-flow d 9 / 14 / 20 | 32.7 / 41.7 / 41.9 | 37.1 / 39.4 / 44.6 |
+| Closure mean of d 14 + 20 (target 40–50) | 41.8 | 42.0 PASS |
+| Closure cars only d 14 (target ≥ 45) | – | 46.6 PASS (49.0 before the patser fix) |
+| Mean speed 0–700 m d 9 / 14 / 20 | 22 / 13 / 11 | 35 / 34 / 24 |
+| Swaps d 9 / 14 / 20 (alongside block) | 288 (124) / 302 (150) / 277 (118) | 174 (0) / 234 (0) / 207 (0) |
+| Zip speed median d 14, share < 5 km/h | 20.1, 26% | 11.6, 33% (step 1.3 asked > 10 and < 20%: **share not met**) |
+| Collisions / emergency, all closure runs | 0 / 0 | 0 / 0 |
+| Queue discharge mixed / start wave | 1660 / 16.9 | 1700 / 18.7 |
+| Queue lane changes in the 100 s count | 92 | 83 |
+| Plain highest flow / density | 2166 / 28.8 | 2166 / 28.8 (setting 32 −14%: FAIL on `main` too) |
+| Brake tap rt 1 | 51 / 0 | 51 / 0 |
+| On-ramp d 16 clear / collisions | 3 / 0 | 3 / 0 |
+| `onrampsuite` | 1 FAIL (d 12 relative) | the same FAIL, F-20 slice 4 targets pass; re-saved |
+| `exitsuite`, `speeds 10` | pass | all pass; speeds identical |
+| simtest, personas, moments, bottest, worldtest, sync-prompts | pass | pass |
+
+Full check times (first run): build 17 s, jams 162 s, simtest 11, personas 3, moments 2, bottest
+15, worldtest 2, onrampsuite 254, exitsuite 304, speeds 47, closure.js 16.
+
+The zip at d 14 still often starts from a standstill (a third under 5 km/h). These are mostly
+zippers that reached the zip point before a gap came: pacing keeps them rolling up to it, not
+through it. Left open (below).
+
+Where it is lost (first probe, d 14): the arrivals settle to the through-flow from minute 4 and the queue
+tail creeps back, so the bottleneck is active. Lane 2 leaves at a 2.2 s median, about the sim's
+queue discharge; lane 1, which takes both lane 0 and lane 1, leaves at 2.7–3.0 s. The target
+(50–60 veh/min, ~1,500–1,800 veh/h/lane) asks both open lanes to carry the sim's own queue
+discharge (1,650–1,850) with no loss at the merge. The merged lane loses about a third.
+

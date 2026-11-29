@@ -66,6 +66,9 @@ export const DEFAULTS = {
   startRead: 0.8, // how much drivers in a queue start on seeing the cars ahead move off (F-22)
   startLookS: 1, // ...judging the gap the leader will leave this many seconds on (F-22)
   zipQueueKmh: 30, // below this the car behind a zipper lets it in at a queue gap: s0 + 0.8 s (F-22)
+  queueSwapKmh: 40, // below this (and the target lane's leader under it + 10) a driver is in a queue (F-22)
+  queueSwapGain: 0.6, // how much more a driver in a crawl wants before changing lane (m/s², F-22)
+  zipZoneM: 150, // the rolling zip: the last metres before the zip point where zippers pace lane 1 (F-22)
   passBoostKmh: 5, // a little extra speed while passing someone
   moveOver: 0.25, // urge to keep right when a faster car is close behind you
   speedGain: 1, // how much a few km/h faster is worth to a car driver when choosing a lane
