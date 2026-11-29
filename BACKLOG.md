@@ -501,6 +501,12 @@ A hard shoulder that opens at rush hour under the matrix signs.
 
 Yellow lines, narrowed lanes and a 90 km/h limit.
 
+Works at an on-ramp (from I-1, 2026-11-29): today free-play closures are placed at random
+(`updateClosures` in `src/session.js`) and ignore junctions, so a closed right lane can start on or
+just past a merge strip and the ramp traffic merges straight into it and sticks. When works cover
+the merge, the on-ramp is closed: barriers and an "afgesloten" board at the top, no ramp spawns
+while the closure stands.
+
 ## F-28 · Night mood
 - status: built
 - priority: P1
@@ -1137,3 +1143,23 @@ Near-layer numbers (F-22, 2026-11-28, `npm run jams`, limit 100, mixed traffic):
 Real speedometers read 3–5% high (never under), so drivers set the cruise on what the dial shows:
 109 on the dial is ~104 true. Our HUD shows true speed. From the F-53 talk (rule R2), 2026-11-27.
 The cruise set speed and the journals would need to agree on which one they record.
+
+## F-63 · Roadside furniture fixes
+- status: idea
+- priority: P2
+- value: 3
+- effort: M
+- risk: Low
+- pillar: Quality
+- milestone: M2
+
+From I-2, 2026-11-28 (a drive). Placement bugs in the scenery; the sim output must not change.
+- Speed signs and on-ramp boards stand half inside the sound walls.
+- On- and off-ramps have a gap cut out of the middle of the deck (like a tunnel with no roof).
+- Matrix-gantry pillars stand in the concrete median barrier.
+- Bridge (junction) pillars stand on the road in the left lane, right of the barrier, in the guardrail.
+- Guardrail reflectors float in mid-air between the on-ramp and the off-ramp, and the guardrail there
+  only shows at the pillars.
+- On the off-ramp, a small hectometre post stands behind the real one.
+
+Later slice: signs of any kind on the opposite carriageway (there are none now).

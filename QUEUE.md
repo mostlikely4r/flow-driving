@@ -2,6 +2,21 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-26 · Roadside furniture fixes · build
+- state: queued
+- who: strong
+- after: Q-19
+- backlog: F-63
+- added: 2026-11-29
+
+The six placement bugs in F-63 (signs in the sound walls, gaps in the ramp decks, gantry pillars in
+the median, bridge pillars in the guardrail, floating reflectors and the missing guardrail, the
+double hectometre post). Find each in the scenery code, fix it, and check it in the browser at a
+junction, day and night. The sim output must not change. Opposite-side signs are not in this
+entry. Before Q-21, so the splits build starts from a clean roadside.
+
+Tier strong: six separate faults across the scenery builders, each needing its cause found first.
+
 ## Q-21 · Splits, step 1: the wegsplitsing you can drive · build
 - state: queued
 - who: strong
