@@ -2,6 +2,33 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-27 · Rolling zip, slice 1: calm queues and the zip at the red cross · build
+- state: queued
+- who: strong
+- backlog: F-22
+- plan: docs/specs/F-22-rolling-zip.md
+- added: 2026-11-29
+
+Slice 1 only (steps 1.1–1.5): swap and zip lines in `npm run jams`, swap calming in every queue,
+the rolling zip at the cross, the open lanes easing off only if still short. Target 50–60 veh/min
+at d 14 and d 20, no standing jam at d 9; re-save the on-ramp suite. Stop for the user to drive it.
+
+Tier strong: changes the lane-change decision and the zip in the core traffic step, tuned against several suites.
+
+## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
+- state: queued
+- who: strong
+- after: Q-27
+- backlog: F-22
+- plan: docs/specs/F-22-rolling-zip.md
+- added: 2026-11-29
+
+Slice 2 (steps 2.1–2.5): a `works` closure kind with yellow lane-ends and Ritsen boards, everyone
+using both lanes to the end in a queue, the bot reading the boards, free play placing either kind,
+`?scenario=works`, the works lines in `jams`.
+
+Tier strong: a second closure kind through the sim, the MSI, the scenery and the bot.
+
 ## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
 - state: queued
 - who: strong
@@ -58,22 +85,6 @@ on roundabouts, `npm run nroads` with the pocket run.
 
 Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
 
-## Q-25 · Closure: a rolling zip that lets ~50 veh/min through · spec
-- state: queued
-- who: pair
-- after: Q-19
-- backlog: F-22
-- added: 2026-11-28
-
-F-22's build left the 3 → 2 closure at ~42 veh/min (target 50–60; was 31) and jammed at density 9.
-Zippers stop at the end of the closed lane and join lane 1 from a standstill while lane 1 is already
-pulling away there, and lanes 1 and 2 swap ~260 cars in the queue. Talk through a rolling zip
-(zippers matching lane-1 speed before the end, the open lanes slowing at the zip point, less lane
-swapping in a queue), then spec it against `npm run jams closure`. F-61 (Q-18) takes the closure
-numbers from this.
-
-Tier pair: a design talk on how Dutch ritsen should look before any tuning.
-
 ## Q-18 · Far traffic: jams born kilometres ahead · spec
 - state: queued
 - who: pair
@@ -87,6 +98,24 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-25 · Closure: a rolling zip that lets ~50 veh/min through · spec
+- state: done
+- who: pair
+- after: Q-19
+- backlog: F-22
+- plan: docs/specs/F-22-rolling-zip.md
+- added: 2026-11-28
+- done: 2026-11-29
+
+F-22's build left the 3 → 2 closure at ~42 veh/min (target 50–60; was 31) and jammed at density 9.
+Zippers stop at the end of the closed lane and join lane 1 from a standstill while lane 1 is already
+pulling away there, and lanes 1 and 2 swap ~260 cars in the queue. Talk through a rolling zip
+(zippers matching lane-1 speed before the end, the open lanes slowing at the zip point, less lane
+swapping in a queue), then spec it against `npm run jams closure`. F-61 (Q-18) takes the closure
+numbers from this.
+
+Tier pair: a design talk on how Dutch ritsen should look before any tuning.
 
 ## Q-21 · Splits, step 1: the wegsplitsing you can drive · build
 - state: done

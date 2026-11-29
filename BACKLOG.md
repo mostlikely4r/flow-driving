@@ -391,14 +391,14 @@ matrix is unchanged line for line (it is compared against a clean worktree of `b
 baseline is stale, from slice 4 P1).
 
 ## F-22 · Bottlenecks and jams
-- status: building
+- status: specced
 - priority: P1
 - value: 5
 - effort: M
 - risk: Med
 - pillar: Readable
 - milestone: M2
-- plan: docs/specs/F-22-calibration.md
+- plan: docs/specs/F-22-rolling-zip.md
 
 Density waves and lane drops that create a jam which forms and dissolves.
 
@@ -432,6 +432,8 @@ road capacity 1,626 → 2,166 veh/h/lane, queue start wave 10.7 → 17 km/h back
 1,660 veh/h/lane, an on-ramp jam at density 16 clears in 3 of 4 runs (was 1), closure 3 → 2 31 →
 42 veh/min with its collision gone. A single brake tap at `reactionTime` 1.4 no longer becomes stop-and-go (queues
 pull away on what they see). Still open: the closure at ~50 veh/min, a rolling zip (Q-25).
+
+Rolling zip specced 2026-11-29 (`docs/specs/F-22-rolling-zip.md`, calibration plan: `docs/specs/F-22-calibration.md`): swap calming in every queue (lanes 1 and 2 swap ~42 cars a minute at the closure today), zippers rolling alongside lane 1 into a gap opened early, the red-cross closure zipping at the cross; slice 2 a roadworks closure with yellow Ritsen boards where everyone zips at the end. Q-27, Q-28.
 
 ## F-23 · Dynamic matrix signs
 - status: built
