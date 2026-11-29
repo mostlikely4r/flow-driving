@@ -9,7 +9,7 @@
 // Render-free on purpose (no Three.js, no DOM, no clock).
 import { CONFIG, speedLimitKmh } from './config.js';
 import { KMH } from './util.js';
-import { laneLat, laneAt, lanesOccupied } from './layout.js';
+import { laneLat, laneAt, lanesOccupied, nLanes } from './layout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
 
 export const ALLOWED = ['id', 'type', 'variant', 'len', 'width', 'u', 'latLocal', 'v', 'indicator', 'brake'];
@@ -24,9 +24,14 @@ export function observe(veh) {
 }
 
 export class Perception {
-  constructor({ lanes = CONFIG.lanes } = {}) {
-    this.lanes = Math.max(1, lanes | 0);
+  constructor({ lanes = null } = {}) {
+    // (null: the road you are on, read each update; F-30 a branch can have other lanes)
+    this.fixedLanes = lanes == null ? null : Math.max(1, lanes | 0);
     this.reset();
+  }
+
+  get lanes() {
+    return this.fixedLanes ?? Math.max(1, nLanes() | 0);
   }
 
   reset() {

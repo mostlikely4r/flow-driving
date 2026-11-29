@@ -7,11 +7,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CONFIG, DEFAULTS, speedLimitKmh, saveSetting } from './config.js';
 import { DEV } from './dev.js';
 import { clamp, approach, mulberry32, KMH } from './util.js';
-import { Road } from './road.js';
 import { Traffic } from './traffic.js';
 import { Player } from './player.js';
 import { Scenery, LAMP_EVERY } from './scenery.js';
-import { innerEdge } from './layout.js';
+import { innerEdge, nLanes } from './layout.js';
 import { Environment } from './environment.js';
 import { GlowSystem, BeamSystem } from './fx.js';
 import { TrafficView } from './trafficView.js';
@@ -33,7 +32,7 @@ import { CastViewer } from './castViewer.js';
 import { Journal, clock as clockText, sendJournal, journalHash } from './journal.js';
 import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
-import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit } from './session.js';
+import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, classLimit } from './session.js';
 
 // ---------------------------------------------------------------- renderer
 const container = document.getElementById('app');
@@ -59,6 +58,7 @@ const SCENARIO_NAME = DEV ? PARAMS.get('scenario') : null;
 const SCENARIO = SCENARIOS[SCENARIO_NAME] || null;
 if (SCENARIO) {
   CONFIG.lanes = SCENARIO.lanes;
+  if (SCENARIO.splits) CONFIG.splits = true; // (F-30: so the journal says so)
   if (SCENARIO.timeOfDay) CONFIG.timeOfDay = SCENARIO.timeOfDay;
 }
 
@@ -95,7 +95,10 @@ if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '
 // the runner seeds them from the same number.
 const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
 
-const road = new Road(CONFIG.seed);
+// F-30: free play in the browser meets a split every 15-25 km; a scenario or a
+// replay only when it says so (a replay takes it from its config)
+if (!REPLAY && !SCENARIO) CONFIG.splits = true;
+const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
 const scenery = new Scenery(scene, road);
 const glow = new GlowSystem();
@@ -181,7 +184,7 @@ function updateStreetLamps(night, dusk) {
     }
     const p = road.sample(sl);
     l.position.set(p.x + p.nx * 2.9, 11.8, p.z + p.nz * 2.9);
-    const c = innerEdge() + CONFIG.lanes * CONFIG.laneWidth * 0.45;
+    const c = innerEdge() + nLanes() * CONFIG.laneWidth * 0.45;
     l.target.position.set(p.x + p.nx * c, 0, p.z + p.nz * c);
     l.target.updateMatrixWorld();
     l.intensity = (night ? 260 : 100) * w;
@@ -459,7 +462,7 @@ const stats = new Stats();
 // journal to the dev server (playtests/human/).
 const journal = new Journal();
 // From here on the frame goes through session.js: the same sim the bot drives.
-sim = bindSim({ road, player, traffic, msi, rng: SIM_RNG, journal, scenario: SCENARIO });
+sim = bindSim({ road, player, traffic, msi, rng: SIM_RNG, journal, scenario: SCENARIO, oncoming });
 let debriefOpen = false;
 let calmPick = 0;
 const overlay = new Overlay(document.getElementById('overlay'));
@@ -503,7 +506,7 @@ function applyTime(m) {
   // the other carriageway: visuals only here, it never touches your lane
   oncoming.night = m === 'night';
   oncoming.densityScale = m === 'night' ? CONFIG.nightTraffic : m === 'dusk' ? 0.8 : 1;
-  oncoming.setLimit(speedLimitKmh());
+  oncoming.setLimit(oncoming.edge ? classLimit(oncoming.edge, m) : speedLimitKmh());
   bloom.strength = CONFIG.bloom ? env.bloomStrength : 0;
   bloom.enabled = CONFIG.bloom;
   glow.mat.uniforms.uFade.value = m === 'night' ? 1 / 2600 : 1 / 900;
@@ -880,7 +883,9 @@ function handlePresses(pad) {
         player.hazard = !player.hazard;
         break;
       case 'Backspace':
-        if (SCENARIO) {
+        // (F-30: a split, once chosen, can't be un-chosen in place: the scenario starts afresh)
+        if (SCENARIO && SCENARIO.splits) location.reload();
+        else if (SCENARIO) {
           startScenario();
           hud.toast(`Restarted: ${SCENARIO.title}`);
         }
@@ -1049,6 +1054,8 @@ function frame(now) {
     time += dt;
     // physics, matrix signs, closures and the journal sample: shared with the bot
     stepSim(sim, dt, ctl);
+    // F-30: taking a split's branch hands you to that road's traffic
+    traffic = sim.traffic;
     // the other carriageway, same substep count (it has no effect on your lane)
     const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
     for (let i = 0; i < tsub; i++) oncoming.step(dt / tsub, player.s, null);
@@ -1129,9 +1136,10 @@ function frame(now) {
   glow.begin(camWorld);
   beams.begin(camWorld);
   // the promised world's convoys go into the same batches as the traffic (F-48)
-  view.update([traffic, oncoming], player.s, camWorld, night, time, (v) =>
+  const allTraffic = [sim.traffic, ...sim.others, oncoming];
+  view.update(allTraffic, player.s, camWorld, night, time, (v) =>
     scenery.drawConvoys(v, night, camWorld, TrafficView.pose, TrafficView.glowPart, inMirrorRange));
-  spray.update([traffic, oncoming], road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
+  spray.update(allTraffic, road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
   wipers.update(paused ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
   updateStreetLamps(mode === 'night', mode === 'dusk');
   updateMatrixSigns(time);
@@ -1173,7 +1181,7 @@ function frame(now) {
   if (audio.ctx) {
     const fwd = camera.getWorldDirection(_v3);
     const near = [];
-    for (const tr of [traffic, oncoming]) {
+    for (const tr of [sim.traffic, ...sim.others, oncoming]) {
       for (const veh of tr.vehicles) {
         if (!veh.vis || !veh.vis.root.visible) continue;
         const pos = veh.vis.front.position;
@@ -1354,7 +1362,7 @@ window.__game = {
     makeTraffic();
     // the frame's sim points at the new traffic and signs; keep the closure clock
     const prev = sim;
-    sim = bindSim({ road, player, traffic, msi, rng: Math.random, journal, scenario: SCENARIO });
+    sim = bindSim({ road, player, traffic, msi, rng: Math.random, journal, scenario: SCENARIO, oncoming });
     if (prev) {
       sim.time = prev.time;
       sim.closureDist = prev.closureDist;

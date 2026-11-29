@@ -521,7 +521,7 @@ sweeps over the car lamp by lamp, white lines that light up in your own beam (re
 Done, needs playtest.
 
 ## F-30 · Road network graph
-- status: specced
+- status: building
 - priority: P2
 - value: 5
 - effort: XL
@@ -539,6 +539,11 @@ that splits into two motorways (3 lanes continue, 2 bear off onto a 100 km/h roa
 the branch's oncoming side, the other branch cut behind a tree belt. Every edge is open at both
 ends, so no pocket can fill. The N-road (F-31) is a later class; the map comes later from the same
 records. Queued as Q-21 (step 1, to drive) and Q-22 (AI and oncoming).
+
+Step 1 built 2026-11-29: `src/route.js` (edges, split nodes, the route frame), the split drawn
+(five lanes under two gantries, gore and cushion, the flyover, the tree belt), the player choosing
+at the nose, the cut and the re-base, a `Traffic` per road past the gore, `?scenario=split`; free
+play meets a split every 15–25 km. AI cars don't choose a branch yet (Q-22).
 
 ## F-31 · Player takes an exit onto an N-road
 - status: specced

@@ -110,7 +110,7 @@ export class SprayView {
    * @param {number} time seconds, for the flow
    * @param {{x:number,z:number,yaw:number,lights:boolean}} you your car, for the headlight tint
    */
-  update(traffics, road, cam, time, you) {
+  update(traffics, routeRoad, cam, time, you) {
     this.count = 0;
     if (!this.mesh.visible) return;
     this.origin.copy(cam);
@@ -122,6 +122,7 @@ export class SprayView {
     const head = this.night && you.lights;
     for (const tr of traffics) {
       const dir = tr.dir;
+      const road = tr.road || routeRoad; // F-30: a road past a split has its own line
       for (const veh of tr.vehicles) {
         if (veh.type !== 'truck' || veh.v <= vMin || !veh.vis || !veh.vis.root.visible) continue;
         const sRear = dir * veh.u - dir * (veh.len / 2);

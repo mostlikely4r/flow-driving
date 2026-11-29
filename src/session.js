@@ -10,20 +10,25 @@
 //     notices, scenario }
 import { CONFIG, speedLimitKmh } from './config.js';
 import { pedalStep } from './input.js';
-import { Road } from './road.js';
+import { Route } from './route.js';
+import { setRouteLanes, nLanes } from './layout.js';
 import { Player } from './player.js';
 import { Traffic } from './traffic.js';
 import { MSI, gantryIndexAt } from './msi.js';
 import { Journal } from './journal.js';
 import { SCENARIOS, applyScenario } from './scenarios.js';
-import { junctionsNear, junctionHasEstate } from './junctions.js';
+import { junctionsNear, junctionHasEstate, inSplitZone } from './junctions.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
 /** Wrap already-built sim objects. Used by main.js, which owns the scene. */
-export function bindSim({ road, player, traffic, msi = null, rng = Math.random, journal = null, scenario = null }) {
-  return {
+export function bindSim({ road, player, traffic, msi = null, rng = Math.random, journal = null, scenario = null, oncoming = null }) {
+  const route = road && road.splits ? road : null;
+  const sim = {
     road,
+    route, // F-30: the route with its splits (null: one road, as before)
+    others: [], // F-30: the other roads' traffic near a split (a branch ahead, the road you didn't take)
+    oncoming, // the other carriageway, if the caller has one (main.js; visuals only)
     player,
     traffic,
     msi,
@@ -38,6 +43,13 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
     ramps: new Map(), // junction block -> the ramp the sim has for it (F-20)
     exits: new Map(), // junction block -> the exit the sim has for it (F-21)
   };
+  if (route) {
+    traffic.edge = route.edge;
+    // (a new sim around the same route, the dev teleport: branch traffic ahead is made afresh)
+    for (const n of route.nodes) if (!n.chosen) n.tr = null;
+    player.onRoute = (p, sPrev) => crossNose(sim, p, sPrev);
+  }
+  return sim;
 }
 
 /**
@@ -46,12 +58,14 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
  * → fill traffic → apply the time of day (so night density applies to what is
  * filled). Same order means the same world for the same seed.
  */
-export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random, rain = CONFIG.rain }) {
+export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random, rain = CONFIG.rain, splits = null }) {
   const sc = typeof scenario === 'string' ? SCENARIOS[scenario] || null : scenario;
   if (sc && sc.lanes) CONFIG.lanes = sc.lanes;
   if (timeOfDay) CONFIG.timeOfDay = timeOfDay;
+  setRouteLanes(null);
 
-  const road = new Road(seed);
+  // F-30: the route (with splits only when asked: the scenario, the caller, or CONFIG)
+  const road = makeRoute(seed, sc, splits);
   const player = new Player(road);
   const traffic = new Traffic({
     dir: 1,
@@ -86,18 +100,34 @@ export function applyWeatherSim(sim, rain) {
 /** Time-of-day state that lives in the sim (no rendering). */
 export function applyTimeSim(sim, tod) {
   const night = tod === 'night';
-  const t = sim.traffic;
-  t.night = night;
-  t.densityScale = night ? CONFIG.nightTraffic : tod === 'dusk' ? 0.8 : 1;
-  t.setLimit(tod === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight);
+  for (const t of [sim.traffic, ...(sim.others || [])]) {
+    t.night = night;
+    t.densityScale = night ? CONFIG.nightTraffic : tod === 'dusk' ? 0.8 : 1;
+    t.setLimit(t.edge && sim.route ? classLimit(t.edge, tod) : tod === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight);
+  }
   sim.player.lightsOn = tod !== 'day';
+}
+
+/** F-30: a road class's limit at a time of day (the narrow class is 100 at all hours). */
+export function classLimit(edge, tod = CONFIG.timeOfDay) {
+  if (edge.plain) return 100;
+  return tod === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
+}
+
+/** F-30: the route a sim drives. With splits off it is exactly the `Road` it always was. */
+export function makeRoute(seed, sc = null, splits = null) {
+  const on = splits ?? (sc ? !!sc.splits : CONFIG.splits);
+  const firstAt = sc && sc.splits && sc.player && sc.player.s != null ? sc.player.s + (sc.splitAheadM ?? 3000) : null;
+  return new Route(seed, { splits: on, firstAt });
 }
 
 /** The limit that applies to you right now: matrix sign over your lane, or the normal one. */
 export function playerLimit(sim) {
   const p = sim.player;
   const lim = sim.msi ? sim.msi.limitAt(p.s, p.lane) : null;
-  return lim != null ? Math.min(lim, speedLimitKmh()) : speedLimitKmh();
+  // F-30: the class of the road you are on sets the limit (the narrow class: 100 at all hours)
+  const base = sim.route ? classLimit(sim.route.edgeAt(p.s)) : speedLimitKmh();
+  return lim != null ? Math.min(lim, base) : base;
 }
 
 /** One frame of physics: player ≤ 1/120, traffic ≤ 1/30, then signs, closures, journal. */
@@ -106,8 +136,12 @@ export function stepSim(sim, dt, ctl) {
   const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
   const h = dt / sub;
   for (let i = 0; i < sub; i++) p.update(h, ctl, sim.traffic);
+  if (sim.route) updateSplits(sim);
   const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
-  for (let i = 0; i < tsub; i++) sim.traffic.step(dt / tsub, p.s, p.proxy);
+  for (let i = 0; i < tsub; i++) {
+    sim.traffic.step(dt / tsub, p.s, p.proxy);
+    for (const o of sim.others) o.step(dt / tsub, p.s, null);
+  }
   if (sim.msi) sim.msi.update(dt, p.s);
   updateClosures(sim, dt);
   updateJunctionRamps(sim);
@@ -123,15 +157,17 @@ export function stepSim(sim, dt, ctl) {
  */
 export function updateClosures(sim, dt) {
   const { player, traffic } = sim;
-  if (!sim.scenario && CONFIG.lanes >= 2) {
+  if (!sim.scenario && nLanes() >= 2) {
     sim.closureDist += player.v * dt;
     if (sim.closureDist > 1000) {
       sim.closureDist -= 1000;
       const busy = traffic.closures.some((c) => c.s1 > player.s - 500);
       if (!busy && sim.rng() < CONFIG.closuresPer10km / 10) {
-        const lane = sim.rng() < 0.55 ? 0 : Math.floor(sim.rng() * CONFIG.lanes);
+        const lane = sim.rng() < 0.55 ? 0 : Math.floor(sim.rng() * nLanes());
         const s0 = player.s + CONFIG.rangeAhead + 1200 + sim.rng() * 600;
-        traffic.addClosure(lane, s0, s0 + 500 + sim.rng() * 1100);
+        const s1 = s0 + 500 + sim.rng() * 1100;
+        // (the draws are the same either way: a split only drops the closure)
+        if (!inSplitZone(s0 - 400, s1 + 200)) traffic.addClosure(lane, s0, s1);
       }
     }
   }
@@ -289,4 +325,139 @@ export function drainEvents(sim) {
   sim.journal.playerEvents(events);
   sim.player.events.length = 0;
   return events;
+}
+
+// ------------------------------------------------------------------ F-30 splits
+/**
+ * The splits near you, once per frame: a branch ahead gets its own traffic
+ * (bounded to past its gore, spawning out of sight); after you chose, the road
+ * you didn't take is cut and dropped once empty; after the branch, the re-base
+ * once the window behind is clear of the split (5.5).
+ */
+export function updateSplits(sim) {
+  const { route, player: p } = sim;
+  for (const node of route.nodesNear(p.s - CONFIG.rangeBehind - 2000, p.s + CONFIG.rangeAhead + 1600)) {
+    if (!node.chosen && !node.tr && node.g - p.s < CONFIG.rangeAhead + 1500) node.tr = makeBranchTraffic(sim, node);
+    if (node.chosen === 'branch' && !node.rebased) {
+      const old = node.trunkTr;
+      if (p.s - CONFIG.rangeBehind - 250 > node.g + 300 && (!old || old.vehicles.length === 0)) rebase(sim, node);
+    }
+    if (node.chosen === 'continue' && node.tr && node.tr.vehicles.length === 0 && p.s > node.g + 300) {
+      sim.others = sim.others.filter((o) => o !== node.tr);
+      node.tr = null;
+    }
+  }
+}
+
+function makeBranchTraffic(sim, node) {
+  const main = sim.traffic;
+  const tr = new Traffic({
+    dir: 1,
+    density: main.density,
+    ahead: main.ahead,
+    behind: main.behind,
+    seed: (sim.route.seed * 13 + node.id * 101 + 7) >>> 0,
+    limitKmh: classLimit(node.branch),
+    lanes: node.branch.lanes,
+    onAdd: main.onAdd,
+    onRemove: main.onRemove,
+  });
+  tr.road = node.branch.road;
+  tr.edge = node.branch;
+  tr.bounds = { lo: node.g, hi: Infinity, spawnLo: node.g + 300, spawnGap: 700 };
+  tr.night = main.night;
+  tr.densityScale = main.densityScale;
+  tr.setWet(!!main.wet);
+  sim.others.push(tr);
+  return tr;
+}
+
+/**
+ * The player's hook: crossing a gore nose chooses the road. Returns null, or
+ * {traffic} when your position must be re-measured (the branch's frame, or
+ * stopped at the cushion) and, on the branch, the traffic you are now in.
+ */
+function crossNose(sim, p, sPrev) {
+  const route = sim.route;
+  const node = route.pendingNode(sPrev - 5, 60);
+  if (!node || !(sPrev < node.g && p.s >= node.g)) return null;
+  const c = route.cushion(node);
+  const hw = p.width / 2;
+  if (Math.abs(p.lat - c.lat) < c.half + hw) {
+    // into the crash cushion: stopped just before the nose, still to choose
+    const q = route.sample(p.s, {});
+    const back = p.s - (node.g - 0.05);
+    p.x -= q.tx * back;
+    p.z -= q.tz * back;
+    p.s = node.g - 0.05;
+    const hit = p.v;
+    p.v = 0;
+    if (hit > 1 && p.clock - p.lastHit > 0.9) {
+      p.lastHit = p.clock;
+      p.emit('crash', { strength: Math.min(3, hit / 5), cushion: true });
+    }
+    return { traffic: null };
+  }
+  chooseSplit(sim, node, p.lat > c.lat ? 'branch' : 'continue');
+  return node.chosen === 'branch' ? { traffic: sim.traffic } : null;
+}
+
+/** You chose at the nose (5.5): the cut, and on the branch the switch of frame and traffic. */
+export function chooseSplit(sim, node, which) {
+  const route = sim.route;
+  const p = sim.player;
+  route.choose(node, which);
+  const tr = node.tr || makeBranchTraffic(sim, node);
+  node.tr = tr;
+  const old = sim.traffic;
+  const onc = sim.oncoming;
+  const laneBefore = p.lane;
+  if (which === 'branch') {
+    // the road you left: no more spawning past the gore, cut out of sight
+    old.road = node.edge.road;
+    old.bounds = { lo: -Infinity, hi: node.cut, spawnLo: -Infinity, spawnHi: node.g, spawnGap: 700 };
+    node.trunkTr = old;
+    // you are in the branch's traffic now, with its lanes, its signs and its limit
+    sim.traffic = tr;
+    sim.others = sim.others.filter((o) => o !== tr).concat([old]);
+    if (old.msi) {
+      tr.msi = old.msi;
+      tr.msi.traffic = tr;
+      old.msi = null;
+    }
+    sim.ramps.clear();
+    sim.exits.clear();
+    setRouteLanes(node.branch.lanes);
+    if (onc) {
+      onc.road = node.edge.road;
+      onc.bounds = { lo: -Infinity, hi: node.cut, spawnLo: Infinity, spawnHi: -Infinity };
+    }
+  } else {
+    tr.bounds = { lo: node.g, hi: node.cut, spawnLo: Infinity, spawnHi: -Infinity };
+  }
+  const shift = which === 'branch' ? node.branch.lanes : 0;
+  sim.journal.routeEvent({ kind: 'choose', node: node.id, name: node.name, branch: which, laneShift: shift, laneBefore }, p);
+}
+
+/** The branch becomes the route (5.5): its line everywhere, its oncoming carriageway. */
+function rebase(sim, node) {
+  const route = sim.route;
+  route.rebase(node);
+  sim.others = sim.others.filter((o) => o !== node.trunkTr);
+  node.trunkTr = null;
+  const tr = sim.traffic;
+  tr.road = null;
+  tr.bounds = null;
+  const onc = sim.oncoming;
+  if (onc) {
+    // the trunk's oncoming cars left are on the other road: gone with it
+    for (const v of onc.vehicles) onc.onRemove(v);
+    onc.vehicles.length = 0;
+    onc.road = null;
+    onc.bounds = null;
+    onc.edge = node.branch;
+    onc.setLaneCount(node.branch.lanes);
+    onc.setLimit(classLimit(node.branch));
+  }
+  sim.journal.routeEvent({ kind: 'rebase', node: node.id, laneShift: node.branch.lanes }, sim.player);
 }

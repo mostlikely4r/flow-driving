@@ -14,7 +14,7 @@
 // direction of travel), and lat measured outward from the median.
 import { CONFIG } from './config.js';
 import { KMH, mulberry32, gauss, clamp, pickWeighted, lcProfile, lcProfileDeriv } from './util.js';
-import { laneLat } from './layout.js';
+import { laneLat, nLanes } from './layout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
 import { VARIANTS, TYPE_VARIANTS } from './variants.js';
 import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
@@ -111,7 +111,7 @@ export class Traffic {
   constructor({ dir, density, ahead, behind, seed, limitKmh, onAdd, onRemove, spawnBehind = true, lanes }) {
     this.dir = dir;
     this.spawnBehind = spawnBehind;
-    this.laneCount = Math.max(1, (lanes ?? CONFIG.lanes) | 0);
+    this.laneCount = Math.max(1, (lanes ?? nLanes()) | 0);
     this.density = density;
     this.ahead = ahead;
     this.behind = behind;
@@ -129,6 +129,12 @@ export class Traffic {
     this.exits = []; // exits (F-21): {b, sStart, sGore, sTop, share, obs, taken, missed}
     this.strip = []; // the acceleration strip, lane -1 (F-20), rebuilt like `lanes`
     this.msi = null; // matrix signs (msi.js), if any
+    // F-30: a road past a split. `road` is its own centre line (null: the
+    // route's), `edge` its class, `bounds` where it exists: {lo, hi, spawnLo,
+    // spawnHi, spawnGap} in road position. Null for the ordinary carriageways.
+    this.road = null;
+    this.edge = null;
+    this.bounds = null;
   }
 
   /**
@@ -1690,6 +1696,7 @@ export class Traffic {
   }
 
   maintain(sPlayer) {
+    if (this.bounds) return this.maintainBounded(sPlayer);
     const sMin = sPlayer - this.behind;
     const sMax = sPlayer + this.ahead;
     // despawn
@@ -1734,6 +1741,60 @@ export class Traffic {
     this.updateRamps(sMin, sMax, sPlayer);
     // exits roll who is leaving, and clear the give-way at the top (F-21)
     this.updateExits(sPlayer);
+  }
+
+  /**
+   * F-30: a road that exists only between `lo` and `hi` (a branch past its
+   * gore, or the road you didn't take, cut at `hi`). Vehicles outside the
+   * window or the bounds go; new ones appear only inside [spawnLo, spawnHi],
+   * at the edge of the stretch that is still short, never closer to you than
+   * `spawnGap`, so nobody pops up in sight.
+   */
+  maintainBounded(sPlayer) {
+    const B = this.bounds;
+    const sMin = Math.max(sPlayer - this.behind, B.lo);
+    const sMax = Math.min(sPlayer + this.ahead, B.hi);
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const veh = this.vehicles[i];
+      const s = this.dir * veh.u;
+      if (s < sPlayer - this.behind - 250 || s > sPlayer + this.ahead + 250 || s > B.hi || s < B.lo - 5) {
+        this.vehicles.splice(i, 1);
+        this.onRemove(veh);
+      }
+    }
+    const a = Math.max(sMin, B.spawnLo ?? -Infinity), b = Math.min(sMax, B.spawnHi ?? Infinity);
+    if (!(b - a > 150)) return;
+    let n = 0;
+    for (const veh of this.vehicles) {
+      const s = this.dir * veh.u;
+      if (s >= sMin && s <= sMax) n++;
+    }
+    const target = ((this.density * this.N) / 1000) * (sMax - sMin) * this.densityFactor((sMin + sMax) / 2);
+    if (n >= target - 1) return;
+    const gap = B.spawnGap ?? 700;
+    const bands = [];
+    if (Math.abs(b - sPlayer) >= gap && b >= sPlayer) bands.push([b - 150, b]);
+    if (a > sPlayer + gap || a < sPlayer - gap) bands.push([a, a + 150]);
+    for (const band of bands) {
+      const used = new Set();
+      for (let k = 0; k < this.N && n < target - 1; k++) {
+        const [type, variant] = this.randomTypeVariant();
+        if (this.insertAt(null, null, type, variant, { band, used, strictBehind: band[0] === a })) n++;
+      }
+    }
+  }
+
+  /** F-30: the lane count of this road changes (a re-base onto a branch of another class). */
+  setLaneCount(n) {
+    n = Math.max(1, n | 0);
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const veh = this.vehicles[i];
+      if (veh.lane >= n || veh.targetLane >= n) {
+        this.vehicles.splice(i, 1);
+        this.onRemove(veh);
+      }
+    }
+    this.laneCount = n;
   }
 
   /**

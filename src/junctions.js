@@ -62,6 +62,15 @@ function bridgeS(b) {
 
 const cache = new Map();
 
+// F-30: split zones (set by route.js). No junction, viaduct, matrix gantry or
+// random closure inside one; with splits off there is none and nothing changes.
+let zoneTest = null;
+export function setSplitZones(fn) {
+  zoneTest = fn || null;
+}
+/** Does [sa, sb] overlap a split zone? */
+export const inSplitZone = (sa, sb = sa) => (zoneTest ? zoneTest(sa, sb) : false);
+
 /**
  * The random viaduct in km block K: its s, or null if that block has none. A
  * junction brings its own bridge, so no viaduct is put on top of one. The
@@ -70,6 +79,7 @@ const cache = new Map();
 export function overpassS(K) {
   if (!(hash01(K, 1) < 0.24)) return null;
   const s = K * 1000 + 520;
+  if (zoneTest && zoneTest(s - 100, s + 100)) return null;
   for (const j of junctionsNear(s - 1000, s + 1000)) if (Math.abs(j.sBridge - s) < 1000) return null;
   return s;
 }
@@ -139,7 +149,7 @@ export function junctionsNear(sa, sb) {
   const b1 = Math.floor((sb + 400) / B);
   for (let b = b0; b <= b1; b++) {
     const j = junction(b);
-    if (j.spanB > sa && j.spanA < sb) out.push(j);
+    if (j.spanB > sa && j.spanA < sb && !(zoneTest && zoneTest(j.spanA, j.spanB))) out.push(j);
   }
   return out;
 }

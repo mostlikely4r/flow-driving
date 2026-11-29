@@ -14,7 +14,7 @@
 // from mulberry32(seed + 4).
 import { CONFIG } from './config.js';
 import { KMH, clamp, mulberry32 } from './util.js';
-import { laneLat } from './layout.js';
+import { laneLat, nLanes } from './layout.js';
 
 export const PROFILES = {
   // The commuter: the baseline experience.
@@ -103,7 +103,7 @@ export class BotDriver {
     const base = PROFILES[profileName] || PROFILES.forens;
     this.name = PROFILES[profileName] ? profileName : 'forens';
     this.profile = { ...base, ...overrides };
-    this.profile.homeLane = clamp(this.profile.homeLane | 0, 0, Math.max(0, CONFIG.lanes - 1));
+    this.profile.homeLane = clamp(this.profile.homeLane | 0, 0, Math.max(0, nLanes() - 1));
     this.rng = mulberry32((seed | 0) + 4);
     this.state = 'CRUISE';
     this.trace = [];

@@ -264,6 +264,25 @@ export const SCENARIOS = {
     vehicles: [],
   },
 
+  split: {
+    title: 'A split: the road divides (wegsplitsing)',
+    about:
+      'Three kilometres before a knooppunt, in lane 1 at 100. A blue sign, then a fourth and a fifth lane open on ' +
+      'the right under the lane gantries: straight on over the left three, bearing off over the right two. Stay ' +
+      'left to drive on and pass under the bridge of the other road; move into the right two lanes to bear off onto ' +
+      'a 2-lane road with plain 100 signs. The road you did not take goes out of sight behind the trees.',
+    lanes: 3,
+    timeOfDay: 'day',
+    seed: 31,
+    density: 10,
+    fill: true, // generated traffic, as free play has it
+    fillClear: true,
+    splits: true, // (F-30) the first gore nose 3000 m ahead of you
+    splitAheadM: 3000,
+    player: { s: 2000, lane: 1, kmh: 100, want: 104 },
+    vehicles: [],
+  },
+
   slot: {
     title: 'Lining up for the slot',
     about:
@@ -1014,6 +1033,7 @@ export function applyScenario(traffic, sc, sPlayer, { includeYou = false } = {})
   }
   traffic.buildLanes(null);
   // a scenario with no hand-placed cars wants the road filled at its density
-  if (sc.fill) traffic.initialFill(sPlayer, null);
+  // (`fillClear`: not on top of you; F-30's split scenario. The older ones fill as they always did)
+  if (sc.fill) traffic.initialFill(sPlayer, sc.fillClear ? { lanesOcc: [sc.player.lane], u: sPlayer, lane: sc.player.lane, len: 4.8, v: (sc.player.kmh ?? 100) / 3.6 } : null);
   return placed;
 }

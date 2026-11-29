@@ -7,7 +7,7 @@
 //   , / .   zoom out / in (how many metres of road the map shows)
 import { CONFIG } from './config.js';
 import { KMH } from './util.js';
-import { laneLat as laneLatC } from './layout.js';
+import { laneLat as laneLatC, nLanes } from './layout.js';
 import { gantryS, gantryIndexAt } from './msi.js';
 
 export const LANEMAP_SPANS = [120, 250, 500, 1000, 2000];
@@ -89,7 +89,7 @@ export class LaneMap {
   }
 
   draw(traffic, player, limit) {
-    const N = CONFIG.lanes;
+    const N = traffic.N ?? nLanes(); // (F-30: the road you are on)
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.max(200, window.innerWidth - 32);
     const laneH = 20;

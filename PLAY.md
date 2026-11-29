@@ -72,6 +72,19 @@ your lanes, runs beside the road and turns, banked, onto the bridge; the join co
 F9 again: the bridges are as low in the present world, the traffic unchanged. Repeat at night.
 (The convoys on the deck stay out of sight from your seat: accepted.)
 
+## P-8 · The split: choose a road at the knooppunt
+- from: Q-21
+- plan: docs/specs/F-30-splits.md
+- added: 2026-11-29
+
+`npm run dev`, open `?scenario=split`. In about a minute and a half a fourth and fifth lane open on
+the right under the *Knooppunt* gantries. Stay in lane 1 to drive on and under the bridge, or move
+into the right two lanes and bear off onto the 2-lane road with its plain 100 signs; the other road
+disappears behind the trees. Then play free: a split every 15–25 km, the first within about 7
+minutes. Does it read as a Dutch wegsplitsing, is it easy to choose, does the 2-lane road feel like
+somewhere else, does the other road go out of sight without popping? AI cars stay on the
+continuing lanes until Q-22.
+
 ## Passed
 
 ## P-2 · Busy traffic at 60 fps, cars still look the same

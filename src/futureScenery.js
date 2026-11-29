@@ -13,10 +13,11 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { hash01, clamp, smooth01 } from './util.js';
-import { innerEdge, guardrailLat, pavementEdge } from './layout.js';
+import { innerEdge, guardrailLat, pavementEdge, nLanes } from './layout.js';
 import {
   junction,
   junctionsNear,
+  inSplitZone,
   junctionHasEstate,
   overpassS,
   overpassSkew,
@@ -49,7 +50,7 @@ export const LORRY_CLEAR = 4.3; // over any lane a lorry may use (4.0 m + 0.3)
 
 const fut = () => CONFIG.future;
 /** No guideway on a 2-lane road: lorries overtake in its left lane. */
-export const trackOn = () => CONFIG.lanes >= 3;
+export const trackOn = () => nLanes() >= 3;
 /** Lateral reach of the deck either side of the median. */
 export const deckHalf = () => innerEdge() + CONFIG.laneWidth - 0.3;
 /** Length of one rise from low to high: a sag curve, then a crest curve. */
@@ -720,7 +721,9 @@ function branchJunctionBefore(s, side, limit = 60) {
   const b0 = Math.floor(s / B);
   let best = null, at = 0;
   for (let n = -1; n <= limit; n++) {
-    const plan = branchPlan(junction(b0 - side * n), side);
+    const jn = junction(b0 - side * n);
+    if (inSplitZone(jn.spanA, jn.spanB)) continue; // (F-30: a split zone has no junction, so no branch)
+    const plan = branchPlan(jn, side);
     if (plan && side * (s - plan.sSplit) >= 0 && (!best || side * (plan.sSplit - best.sSplit) > 0)) {
       best = plan;
       at = n;
@@ -729,6 +732,13 @@ function branchJunctionBefore(s, side, limit = 60) {
   }
   return best;
 }
+
+// F-30: the scenery drops the track for every 200 m chunk that touches a split
+// zone (scenery.js); the convoys stop where the track does.
+const zoneChunk = (s) => {
+  const a = Math.floor(s / 200) * 200;
+  return inSplitZone(a, a + 200);
+};
 
 const tailOf = (e, k, plan, side) => hash01(e.i * 1009 + (k | 0) * 7919 + 3, plan.j.b * 2 + (side > 0 ? 0 : 1) + 500) < TAIL_SHARE;
 
@@ -779,6 +789,7 @@ export function convoyCars(road, t, sMin, sMax) {
   const D = LANE_C;
   const main = (s, side, car, id) => {
     if (s < sMin || s > sMax) return;
+    if (zoneChunk(s)) return; // (F-30: the track stops for a split zone, and so do its convoys)
     const p = road.sample(s, {});
     const lat = side * D;
     const slope = side * (underFrom(spans, s + 0.5) - underFrom(spans, s - 0.5));

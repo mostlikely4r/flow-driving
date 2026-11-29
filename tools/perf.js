@@ -18,6 +18,8 @@ const CASES = [
   ['dense mirrorRes .5', { trafficDensity: 25, oncomingDensity: 20, mirrorRes: 0.5 }],
   ['dense px 1.0', { trafficDensity: 25, oncomingDensity: 20, pixelRatio: 1.0 }],
   ['empty d2', { trafficDensity: 2, oncomingDensity: 2 }],
+  // F-30: standing in a split zone (both roads ahead drawn, five lanes, gantries, the flyover)
+  ['dense split zone', { trafficDensity: 25, oncomingDensity: 20 }, { split: true }],
 ];
 const only = process.argv[2];
 
@@ -31,7 +33,7 @@ const browser = await puppeteer.launch({
 });
 
 const results = [];
-for (const [label, cfg] of CASES) {
+for (const [label, cfg, opt = {}] of CASES) {
   if (only && !label.includes(only)) continue;
   const page = await browser.newPage();
   await page.evaluateOnNewDocument((cfg) => {
@@ -42,6 +44,13 @@ for (const [label, cfg] of CASES) {
   await page.mouse.click(800, 450);
   await new Promise((r) => setTimeout(r, 1500));
   await page.keyboard.press('KeyC');
+  if (opt.split) {
+    // (700 m before the first gore nose, free play's own split)
+    await page.evaluate(() => {
+      const g = window.__game;
+      g.teleport(g.road.pendingNode(g.player.s).g - 700);
+    });
+  }
   await new Promise((r) => setTimeout(r, 6000)); // let streaming and traffic settle
   const res = await page.evaluate(async () => {
     const g = window.__game;

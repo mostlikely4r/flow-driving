@@ -21,9 +21,13 @@
 // fall between two samples and leave no trace.
 import { CONFIG, DEFAULTS } from './config.js';
 import { KMH } from './util.js';
-import { laneLat } from './layout.js';
+import { laneLat, nLanes } from './layout.js';
 
 export const JOURNAL_VERSION = 2;
+// v3: a drive with splits (F-30): `header.splits`, and `route` events when you
+// choose at a gore nose and when the branch becomes the route. Without splits
+// a journal stays v2, so a v2 drive hashes as it did.
+export const JOURNAL_VERSION_SPLITS = 3;
 export const JOURNAL_HZ = 2; // samples per second of driving time
 const BACK_M = 200; // record vehicles this far behind you (wider than pop-in's 150 m)
 const AHEAD_M = 320; // ...and this far ahead
@@ -119,7 +123,7 @@ export class Journal {
       runner = null,
     } = opts;
     this.data = {
-      version: JOURNAL_VERSION,
+      version: CONFIG.splits ? JOURNAL_VERSION_SPLITS : JOURNAL_VERSION,
       header: {
         kind, // 'human' | 'bot'
         driver, // 'human' or a bot profile name
@@ -129,7 +133,8 @@ export class Journal {
         scenario,
         timeOfDay,
         ...(CONFIG.rain ? { rain: true } : {}), // F-24: a wet drive is reproduced wet (absent dry, so dry hashes hold)
-        lanes: CONFIG.lanes,
+        lanes: nLanes(),
+        ...(CONFIG.splits ? { splits: true } : {}),
         laneWidth: CONFIG.laneWidth,
         playerLen,
         limitKmh: limitKmh ?? (timeOfDay === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight),
@@ -201,6 +206,11 @@ export class Journal {
     // Lane changes: start when the body actually moves toward the indicated
     // side, end when it settles in the new lane. A change without an indicator
     // is recorded once, when the lane index flips.
+    if (this.relane) {
+      this.relane = false;
+      this.plLane = player.lane;
+      this.lc = null;
+    }
     if (player.ind !== 0 && (!this.lc || this.lc.dir !== player.ind)) {
       this.lc = { from: player.lane, dir: player.ind, started: false };
     } else if (player.ind === 0 && this.lc && !this.lc.started) {
@@ -262,6 +272,16 @@ export class Journal {
   playerEvents(events) {
     if (!this.active) return;
     for (const e of events) this.event(e.type, e);
+  }
+
+  /**
+   * F-30: you chose at a split's nose, or the branch became the route. On the
+   * branch your lane is renumbered (+laneShift): the lane tracker follows it
+   * instead of logging a lane change that never happened.
+   */
+  routeEvent(data, player) {
+    this.event('route', data);
+    if (player) this.relane = true; // (player.lane is renumbered later in this step)
   }
 
   event(type, data = {}) {

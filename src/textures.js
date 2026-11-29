@@ -680,3 +680,107 @@ export function afritbakenTexture(n) {
     return tex(c, { repeat: false });
   });
 }
+
+// ------------------------------------------------------------------ F-30 splits
+/** A route shield: white text on red, as on Dutch signs (A-roads). */
+function routeShield(g, x, y, w, h, route) {
+  g.fillStyle = '#c8102e';
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 5;
+  g.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  g.fillStyle = '#ffffff';
+  g.font = `bold ${Math.round(h * 0.62)}px Arial, Helvetica, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(route, x + w / 2, y + h / 2 + 2);
+}
+
+/** The blue pre-announcement beside the road: "Knooppunt <name>", the two routes, "2 km". */
+export function knooppuntSignTexture(name, contRoute, branchRoute, distText = '2 km') {
+  return cached(`knp|${name}|${contRoute}|${branchRoute}|${distText}`, () => {
+    const W = 1024, H = 640;
+    const [c, g] = canvas(W, H);
+    g.fillStyle = '#0a3d8f';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 14;
+    g.strokeRect(16, 16, W - 32, H - 32);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.font = 'bold 66px Arial, Helvetica, sans-serif';
+    g.fillText('Knooppunt', 60, 100);
+    g.font = 'bold 86px Arial, Helvetica, sans-serif';
+    g.fillText(name, 60, 200);
+    // the two roads: a stem that forks, straight on to the left one, bearing right to the other
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 26;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(250, 560);
+    g.lineTo(250, 420);
+    g.lineTo(250, 300);
+    g.moveTo(250, 420);
+    g.lineTo(390, 300);
+    g.stroke();
+    routeShield(g, 150, 250, 200, 0 + 90, contRoute);
+    routeShield(g, 380, 250, 200, 90, branchRoute);
+    // distance box
+    g.lineWidth = 6;
+    g.strokeRect(680, 500, 280, 92);
+    g.textAlign = 'center';
+    g.font = 'bold 62px Arial, Helvetica, sans-serif';
+    g.fillText(distText, 820, 548);
+    return tex(c, { repeat: false });
+  });
+}
+
+/**
+ * A lane sign over a group of lanes (rijstrooksignalering at a split): the
+ * route shield, the place, and an arrow per lane: straight down for the road
+ * that goes on, bearing off to the right for the branch.
+ */
+export function laneSignTexture(route, place, lanes, bear) {
+  return cached(`lanesign|${route}|${place}|${lanes}|${bear}`, () => {
+    const W = 256 * Math.max(1, lanes), H = 512;
+    const [c, g] = canvas(W, H);
+    g.fillStyle = '#0a3d8f';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 10;
+    g.strokeRect(12, 12, W - 24, H - 24);
+    routeShield(g, W / 2 - 100, 40, 200, 90, route);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold ${lanes > 1 ? 70 : 54}px Arial, Helvetica, sans-serif`;
+    g.fillText(place, W / 2, 200);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 22;
+    g.lineCap = 'round';
+    for (let i = 0; i < lanes; i++) {
+      const x = W * ((i + 0.5) / lanes);
+      g.beginPath();
+      if (bear) {
+        // up and bearing right
+        g.moveTo(x - 30, 470);
+        g.lineTo(x - 30, 380);
+        g.lineTo(x + 40, 310);
+        g.moveTo(x + 40, 310);
+        g.lineTo(x - 5, 310);
+        g.moveTo(x + 40, 310);
+        g.lineTo(x + 40, 355);
+      } else {
+        g.moveTo(x, 470);
+        g.lineTo(x, 300);
+        g.moveTo(x, 300);
+        g.lineTo(x - 35, 345);
+        g.moveTo(x, 300);
+        g.lineTo(x + 35, 345);
+      }
+      g.stroke();
+    }
+    return tex(c, { repeat: false });
+  });
+}

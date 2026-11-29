@@ -188,12 +188,12 @@ export class TrafficView {
 
   /** `extra(view)`: more instances to write this frame (F-48's convoys), before the batches close. */
   update(traffics, sPlayer, cam, night, time, extra = null) {
-    const road = this.road;
     const beams = this.beams;
     const inst = this.inst;
     if (inst) inst.begin(night);
     for (const tr of traffics) {
       const dir = tr.dir;
+      const road = tr.road || this.road; // F-30: a branch, or the road you didn't take, has its own line
       for (const veh of tr.vehicles) {
         const vis = veh.vis;
         if (!vis) continue;

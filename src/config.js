@@ -8,6 +8,9 @@ export const DEFAULTS = {
   barrierHalf: 0.35, // half width of the concrete median barrier
   innerShoulder: 1.0, // asphalt between barrier and left edge line
   hardShoulder: 3.2, // vluchtstrook
+  // F-30: the road splits (wegsplitsing) every 15-25 km. On in free play in the
+  // browser (main.js), off for every tool and scenario that doesn't ask for it.
+  splits: false,
 
   // --- time of day & limits (Dutch: 100 from 6-19h, 130 at night) ---
   timeOfDay: 'day', // 'day' | 'dusk' | 'night'

@@ -4,7 +4,7 @@
 // speed-sensitive steering and optional curve-following assist.
 import { CONFIG } from './config.js';
 import { KMH, clamp, wrapAngle } from './util.js';
-import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge } from './layout.js';
+import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes } from './layout.js';
 import { leaderIn, gapBetween, idm } from './traffic.js';
 
 const MASS = 1480;
@@ -24,7 +24,7 @@ export class Player {
     this.len = 4.8;
     this.width = 1.84;
     this.s = 0;
-    this.lat = laneLat(Math.min(1, CONFIG.lanes - 1));
+    this.lat = laneLat(Math.min(1, nLanes() - 1));
     const p = road.toWorld(this.s, this.lat);
     this.x = p.x;
     this.z = p.z;
@@ -60,6 +60,9 @@ export class Player {
     this.noInputT = 0;
     this.leader = null;
     this.leaderGap = Infinity;
+    // F-30: called after each step's projection with the s before it (session.js
+    // sets it when the route has splits: the nose is where you choose)
+    this.onRoute = null;
     // proxy seen by the traffic simulation
     this.proxy = { isPlayer: true, u: 0, len: this.len, v: this.v, v0: this.v, T: 1.2, s0: 2, a: 1.5, b: 2.0, lanesOcc: [1], signalLane: -1, lane: 1 };
   }
@@ -129,7 +132,7 @@ export class Player {
     if (this.ind === dir) this.ind = 0;
     else {
       this.ind = dir;
-      this.indStartLane = laneAt(this.lat);
+      this.indStartLane = this.lane; // (laneAt(this.lat) as of the last step, split lanes included)
       this.indT = 0;
     }
     this.emit('indicator', { dir: this.ind });
@@ -222,15 +225,25 @@ export class Player {
     // ---- integrate position
     this.x += Math.sin(this.yaw) * this.v * dt;
     this.z += Math.cos(this.yaw) * this.v * dt;
-    const pp = road.project(this.x, this.z, this.s);
+    let pp = road.project(this.x, this.z, this.s);
+    const sPrev = this.s;
+    this.s = pp.s;
+    this.lat = pp.lat;
+    // F-30: crossing a gore nose picks the road (and may re-measure lat from the branch)
+    const rt = this.onRoute ? this.onRoute(this, sPrev) : null;
+    if (rt) {
+      pp = road.project(this.x, this.z, this.s);
+      if (rt.traffic) traffic = rt.traffic; // (on the branch, the cars around you are the branch's)
+    }
     this.s = pp.s;
     this.lat = pp.lat;
     this.vAlong = this.v * Math.cos(wrapAngle(this.yaw - pp.h));
 
-    // ---- barriers
+    // ---- barriers (F-30: they move with a split's lanes, and converge at its nose)
     const hw = this.width / 2;
-    const minLat = 0.32 + hw;
-    const maxLat = guardrailLat() - 0.12 - hw;
+    const bar = road.barriersAt ? road.barriersAt(this.s) : null;
+    const minLat = (bar ? bar.lo : 0.32) + hw;
+    const maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
     if (this.lat < minLat || this.lat > maxLat) {
       const target = clamp(this.lat, minLat, maxLat);
       const d = target - this.lat;
@@ -252,16 +265,17 @@ export class Player {
     // ---- collisions with traffic in our direction
     this.collide(traffic);
 
-    // ---- lanes
-    this.lane = laneAt(this.lat);
-    this.lanesOcc = lanesOccupied(this.lat, hw, 0.3);
+    // ---- lanes (F-30: inside a split zone the lanes −1, −2 on the right are lanes too)
+    const lo = road.layoutAt ? road.layoutAt(this.s).lo : 0;
+    this.lane = laneAt(this.lat, nLanes(), lo);
+    this.lanesOcc = lanesOccupied(this.lat, hw, 0.3, nLanes(), lo);
     if (this.lanesOcc.length === 0 && this.lane >= 0) this.lanesOcc = [this.lane];
 
     // ---- indicators: auto cancel after completing a lane change
     if (this.ind !== 0) {
       this.indT += dt;
-      const cur = laneAt(this.lat);
-      if (cur !== this.indStartLane && cur >= 0 && Math.abs(this.lat - laneLat(cur)) < 0.55 && Math.abs(err) < 0.03) {
+      const cur = this.lane;
+      if (cur !== this.indStartLane && cur >= lo && Math.abs(this.lat - laneLat(cur)) < 0.55 && Math.abs(err) < 0.03) {
         this.ind = 0;
         this.emit('indicator', { dir: 0, auto: true });
       }
@@ -296,7 +310,7 @@ export class Player {
     let sig = -1;
     if (this.ind !== 0 && this.lane >= 0) {
       sig = this.lane + (this.ind < 0 ? 1 : -1);
-      if (sig < 0 || sig >= CONFIG.lanes) sig = -1;
+      if (sig < 0 || sig >= nLanes()) sig = -1;
     }
     px.signalLane = sig;
   }

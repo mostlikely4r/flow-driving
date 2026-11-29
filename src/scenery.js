@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { hash01, mulberry32, clamp } from './util.js';
-import { innerEdge, outerEdgeLine, pavementEdge, guardrailLat, laneLat } from './layout.js';
+import { innerEdge, outerEdgeLine, pavementEdge, guardrailLat, laneLat, nLanes } from './layout.js';
+import { splitRanges, chunkSplit, buildSplitPieces } from './splitScenery.js';
 import * as TX from './textures.js';
 import {
   futureMaterials,
@@ -20,6 +21,7 @@ import {
   junctionsNear,
   junctionAtEstateBlock,
   junctionLitAt,
+  inSplitZone,
   roadSegments,
   inJunction,
   mirrorS,
@@ -145,6 +147,8 @@ export class Scenery {
     this.scene = scene;
     this.msiSigns = new Map(); // gantry index -> { ch, mats: [per lane] } (faces set by main from msi.js)
     this.road = road;
+    this.cRoad = road; // the centre line of the chunk being built (F-30: a branch has its own)
+    this.route = road && road.nodesNear ? road : null; // F-30
     this.chunks = new Map();
     this.stale = new Set(); // chunk indices the world switch still has to rebuild
     this.rotors = [];
@@ -162,6 +166,12 @@ export class Scenery {
     const M = {};
     const asphalt = TX.asphaltTexture();
     M.asphalt = new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.93, metalness: 0 });
+    // F-30: a split's extra width past the texture's edge (lanes −1, −2, the gore):
+    // the same asphalt repeated across, instead of the edge column smeared out
+    const asphaltX = asphalt.clone();
+    asphaltX.wrapS = THREE.RepeatWrapping;
+    asphaltX.needsUpdate = true;
+    M.asphaltX = new THREE.MeshStandardMaterial({ map: asphaltX, roughness: 0.93, metalness: 0 });
     M.marking = new THREE.MeshStandardMaterial({
       color: 0xf2f2ec,
       roughness: 0.6,
@@ -245,6 +255,9 @@ export class Scenery {
     M.lane = new THREE.MeshStandardMaterial({ color: 0x404345, ...paved });
     M.glass = new THREE.MeshStandardMaterial({ color: 0x1a2430, roughness: 0.12, metalness: 0.6 });
     M.dockLamp = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xeef4ff, emissiveIntensity: 0 });
+    // F-30: the split's crash cushion and the connector's surface (a touch above the ground it joins)
+    M.cushion = new THREE.MeshStandardMaterial({ color: 0xf0c419, roughness: 0.6 });
+    M.connAsphalt = new THREE.MeshStandardMaterial({ color: 0x3e3f42, roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     M.poolWhite = M.pool.clone();
     M.poolWhite.color.set(0xcfe0ff);
     this.M = M;
@@ -255,8 +268,13 @@ export class Scenery {
   }
 
   /** Is the motorway lit at s? Lit stretches are 1.6 km long, lamps every 50 m. */
-  litAt(s) {
-    return hash01(Math.floor(s / 1600), 4) < LIT_SHARE || junctionLitAt(s);
+  litAt(s, salt = this.saltAt(s)) {
+    return hash01(Math.floor(s / 1600) + salt * 977, 4) < LIT_SHARE || junctionLitAt(s) || (!!this.route && this.route.splitLitAt(s));
+  }
+
+  /** F-30: the hash salt of the road you are on at s (0: the start road, so free play is as it was). */
+  saltAt(s) {
+    return this.route && this.route.splits ? this.route.edgeAt(s).salt : 0;
   }
 
   /** F-48: the promised world's guideway is over the median here (3+ lanes). */
@@ -268,8 +286,13 @@ export class Scenery {
    * Is there a street lamp at s (a multiple of LAMP_EVERY)? In the promised
    * world the posts stand on the guideway's parapets, so none at a bridge deck.
    */
-  lampAt(s) {
-    return this.litAt(s) && !(this.promisedTrack() && nearBridge(s, 4));
+  lampAt(s, salt = this.saltAt(s)) {
+    if (salt && this.route && this.route.splits) {
+      // (a branch has no lamps before its oncoming carriageway joins)
+      const sp = chunkSplit(this.route, this.route.edgeAt(s), s - 1, s + 1);
+      if (sp && sp.noLamp(s)) return false;
+    }
+    return this.litAt(s, salt) && !(this.promisedTrack() && nearBridge(s, 4));
   }
 
   /** F-48 slice 1b: the convoys, written into the traffic view's batches. */
@@ -283,9 +306,11 @@ export class Scenery {
    */
   setWet(on) {
     const M = this.M;
-    M.asphalt.color.set(on ? 0x8a8c90 : 0xffffff);
-    M.asphalt.roughness = on ? 0.6 : 0.93;
-    M.asphalt.envMapIntensity = on ? 1.6 : 1;
+    for (const a of [M.asphalt, M.asphaltX]) {
+      a.color.set(on ? 0x8a8c90 : 0xffffff);
+      a.roughness = on ? 0.6 : 0.93;
+      a.envMapIntensity = on ? 1.6 : 1;
+    }
     M.marking.roughness = on ? 0.4 : 0.6;
   }
 
@@ -327,22 +352,39 @@ export class Scenery {
   }
 
   rebuild(sPlayer) {
-    const i0 = Math.floor((sPlayer - 600) / CHUNK);
-    const i1 = Math.floor((sPlayer + 2800) / CHUNK);
-    const near = [];
-    for (let i = i0; i <= i1; i++) if (Math.abs(i * CHUNK - sPlayer) < 900) near.push(i);
-    near.sort((a, b) => Math.abs(a * CHUNK - sPlayer) - Math.abs(b * CHUNK - sPlayer));
-    for (const i of near) this.replaceChunk(i);
-    for (const i of this.chunks.keys()) if (!near.includes(i)) this.stale.add(i);
+    const want = this.wanted(sPlayer, false);
+    const near = [...want].filter(([, w]) => Math.abs(w.i * CHUNK - sPlayer) < 900);
+    near.sort((a, b) => Math.abs(a[1].i * CHUNK - sPlayer) - Math.abs(b[1].i * CHUNK - sPlayer));
+    for (const [key, w] of near) this.replaceChunk(key, w);
+    const nearKeys = new Set(near.map(([k]) => k));
+    for (const k of this.chunks.keys()) if (!nearKeys.has(k)) this.stale.add(k);
+  }
+
+  /**
+   * The chunks that should exist around you, key -> {i, R}. Without splits:
+   * chunk indices from 600 m behind to 2800 m ahead (keys are the indices, as
+   * they always were). F-30: per road near a split, keyed `id:i`. With
+   * `buffer` the keep-buffer of one chunk either end (not at a clipped end).
+   */
+  wanted(sPlayer, buffer = true) {
+    const out = new Map();
+    const lo = sPlayer - 600, hi = sPlayer + 2800;
+    const roads = this.route && this.route.splits ? splitRanges(this.route, lo, hi) : [{ id: 0, edge: null, line: this.road, a: lo, b: hi }];
+    for (const R of roads) {
+      const i0 = Math.floor(R.a / CHUNK) - (buffer && !R.clipA ? 1 : 0);
+      const i1 = Math.floor(R.b / CHUNK) + (buffer && !R.clipB ? 1 : 0);
+      for (let i = i0; i <= i1; i++) out.set(R.id === 0 ? i : `${R.id}:${i}`, { i, R });
+    }
+    return out;
   }
 
   /** Builds a chunk in the current world, replacing the one that is there. */
-  replaceChunk(i) {
-    const old = this.chunks.get(i);
-    this.chunks.delete(i);
+  replaceChunk(key, w = { i: key, R: null }) {
+    const old = this.chunks.get(key);
+    this.chunks.delete(key);
     if (old) this.dispose(old);
-    this.stale.delete(i);
-    this.chunks.set(i, this.buildChunk(i));
+    this.stale.delete(key);
+    this.chunks.set(key, this.buildChunk(w.i, w.R, key));
   }
 
   /** Grass and fields take the promised world's colour; lamps turn cool white. */
@@ -364,30 +406,29 @@ export class Scenery {
       if (m.map && m.userData.ownTex) m.map.dispose();
       m.dispose();
     }
-    this.rotors = this.rotors.filter((r) => r.chunk !== ch.idx);
+    this.rotors = this.rotors.filter((r) => r.chunk !== ch.key);
     for (const [i, e] of this.msiSigns) if (e.ch === ch) this.msiSigns.delete(i);
   }
 
   update(sPlayer, budget = 2) {
     this.sPlayer = sPlayer;
-    const i0 = Math.floor((sPlayer - 600) / CHUNK);
-    const i1 = Math.floor((sPlayer + 2800) / CHUNK);
-    for (const [idx, ch] of this.chunks) {
-      if (idx < i0 - 1 || idx > i1 + 1) {
+    const want = this.wanted(sPlayer);
+    for (const [key, ch] of this.chunks) {
+      if (!want.has(key)) {
         this.dispose(ch);
-        this.chunks.delete(idx);
-        this.stale.delete(idx);
+        this.chunks.delete(key);
+        this.stale.delete(key);
       }
     }
     // build nearest first (the two keep-buffers included, so a chunk that the
     // world switch left stale is replaced wherever it sits)
     let built = 0;
     const order = [];
-    for (let i = i0 - 1; i <= i1 + 1; i++) if (!this.chunks.has(i) || this.stale.has(i)) order.push(i);
-    order.sort((a, b) => Math.abs(a * CHUNK - sPlayer) - Math.abs(b * CHUNK - sPlayer));
-    for (const i of order) {
+    for (const [key, w] of want) if (!this.chunks.has(key) || this.stale.has(key)) order.push([key, w]);
+    order.sort((a, b) => Math.abs(a[1].i * CHUNK - sPlayer) - Math.abs(b[1].i * CHUNK - sPlayer));
+    for (const [key, w] of order) {
       if (built >= budget) break;
-      this.replaceChunk(i);
+      this.replaceChunk(key, w);
       built++;
     }
   }
@@ -400,17 +441,29 @@ export class Scenery {
   }
 
   // ------------------------------------------------------------------
-  buildChunk(idx) {
-    const road = this.road;
+  buildChunk(idx, RD = null, key = idx) {
+    // F-30: a chunk of a road near a split has that road's own centre line, lanes and hash salt
+    const road = RD ? RD.line : this.road;
+    this.cRoad = road;
+    const edge = RD ? RD.edge : null;
+    const n = edge ? edge.lanes : nLanes();
+    const salt = edge ? edge.salt : 0;
+    const hs = salt ? (a, b) => hash01(a + salt * 977, b) : hash01;
     const s0 = idx * CHUNK;
     const s1 = s0 + CHUNK;
+    const SP = chunkSplit(this.route, edge, s0, s1);
+    const sFrom = SP ? SP.rowsFrom : -Infinity; // a branch starts at its gore nose
     const o = road.sample(s0, {});
     const ox = o.x, oz = o.z;
     const rows = [];
-    for (let s = s0; s <= s1 + 1e-6; s += ROW) {
+    const rowAt = (s) => {
       const p = road.sample(s, {});
-      rows.push({ s, x: p.x - ox, z: p.z - oz, nx: p.nx, nz: p.nz, tx: p.tx, tz: p.tz, h: p.h });
-    }
+      const r = { s, x: p.x - ox, z: p.z - oz, nx: p.nx, nz: p.nz, tx: p.tx, tz: p.tz, h: p.h };
+      if (SP) r.m = SP.mods(s);
+      return r;
+    };
+    if (sFrom > s0 && sFrom < s1) rows.push(rowAt(sFrom));
+    for (let s = s0; s <= s1 + 1e-6; s += ROW) if (s >= sFrom) rows.push(rowAt(s));
     const local = (s, lat, y = 0) => {
       const p = road.sample(s);
       return [p.x - ox + p.nx * lat, y, p.z - oz + p.nz * lat];
@@ -419,20 +472,43 @@ export class Scenery {
     const bucket = (name, colors = false) => (B[name] ||= new GeoBuilder(colors));
     const group = new THREE.Group();
     group.position.set(ox, 0, oz);
-    const ch = { idx, group, ownMats: [], signMats: [] };
-    const rng = mulberry32(idx * 7919 + 13);
+    const ch = { idx, key, group, ownMats: [], signMats: [] };
+    const rng = mulberry32(idx * 7919 + 13 + salt * 104729);
+    if (rows.length < 2) {
+      this.scene.add(group);
+      return ch;
+    }
 
-    const E = pavementEdge();
-    const G = guardrailLat();
+    const E = pavementEdge(n);
+    const G = guardrailLat(n);
     const ie = innerEdge();
-    const oe = outerEdgeLine();
+    const oe = outerEdgeLine(n);
+    // F-30: the cross-section's outer parts, per row: the right side widens with a
+    // split's extra lanes and stops at the separator past the nose; the far side
+    // widens with the connector's lanes; a branch has no far carriageway at first
+    const bR = (R) => (R.m ? Math.min(E + R.m.xr, R.m.aR) : E);
+    const bL = (R) => (R.m ? (R.m.onc ? Math.max(-E - R.m.xl, R.m.aL) : R.m.aL) : -E);
+    const cR = (R, l) => (R.m ? Math.min(l, R.m.cR) : l);
+    const cL = (R, l) => (R.m ? Math.max(l, R.m.cL) : l);
+    const onc = (R) => !R.m || R.m.onc;
 
     // ---- sweep a profile [[lat,y],...] along rows (profile left->right for outward normals)
     const sweep = (b, profile, uvFn, rr = rows) => {
       for (let r = 0; r < rr.length - 1; r++) {
         const A = rr[r], Bn = rr[r + 1];
         for (let j = 0; j < profile.length - 1; j++) {
-          const [l0, y0] = profile[j], [l1, y1] = profile[j + 1];
+          let [l0, y0] = profile[j], [l1, y1] = profile[j + 1];
+          // (a lat may be a function of the row: F-30's per-row cross-section; the quad uses row A's)
+          if (typeof l0 === 'function' || typeof l1 === 'function') {
+            const a0 = typeof l0 === 'function' ? l0(A) : l0, a1 = typeof l1 === 'function' ? l1(A) : l1;
+            const b0 = typeof l0 === 'function' ? l0(Bn) : l0, b1 = typeof l1 === 'function' ? l1(Bn) : l1;
+            const a = [A.x + A.nx * a0, y0, A.z + A.nz * a0];
+            const b2 = [A.x + A.nx * a1, y1, A.z + A.nz * a1];
+            const c = [Bn.x + Bn.nx * b1, y1, Bn.z + Bn.nz * b1];
+            const d = [Bn.x + Bn.nx * b0, y0, Bn.z + Bn.nz * b0];
+            b.quad(a, b2, c, d, uvFn(A, a0, y0, a), uvFn(A, a1, y1, b2), uvFn(Bn, b1, y1, c), uvFn(Bn, b0, y0, d));
+            continue;
+          }
           const a = [A.x + A.nx * l0, y0, A.z + A.nz * l0];
           const b2 = [A.x + A.nx * l1, y1, A.z + A.nz * l1];
           const c = [Bn.x + Bn.nx * l1, y1, Bn.z + Bn.nz * l1];
@@ -444,15 +520,24 @@ export class Scenery {
     const worldUV = (scale) => (R, l, y, p) => [(p[0] + ox) / scale, -(p[2] + oz) / scale];
 
     // ---- road surface
-    sweep(bucket('asphalt'), [[-E, 0], [E, 0]], (R, l) => [(l + E) / (2 * E), R.s / 16]);
+    const E0 = pavementEdge(CONFIG.lanes); // the texture's own width (u spans it)
+    if (SP) {
+      // (the texture spans ±E0; a split's extra width either side of that repeats it)
+      const uvA = (R, l) => [(l + E0) / (2 * E0), R.s / 16];
+      sweep(bucket('asphalt'), [[(R) => Math.max(bL(R), -E0), 0], [(R) => Math.min(bR(R), E0), 0]], uvA);
+      if (rows.some((R) => bR(R) > E0 + 0.01)) sweep(bucket('asphaltX'), [[(R) => Math.min(bR(R), E0), 0], [bR, 0]], uvA);
+      if (rows.some((R) => bL(R) < -E0 - 0.01)) sweep(bucket('asphaltX'), [[bL, 0], [(R) => Math.max(bL(R), -E0), 0]], uvA);
+    }
+    else sweep(bucket('asphalt'), [[-E, 0], [E, 0]], (R, l) => [(l + E) / (2 * E), R.s / 16]);
 
     // ---- markings (both carriageways)
     const mk = bucket('marking');
     const Y = 0.0;
-    const solid = (c, w) => sweep(mk, [[c - w / 2, Y], [c + w / 2, Y]], () => [0, 0]);
-    const dashed = (c, w, dash, period, phase = 0) => {
-      let d = Math.ceil((s0 - phase) / period) * period + phase;
+    const solid = (c, w, rr = rows) => sweep(mk, [[c - w / 2, Y], [c + w / 2, Y]], () => [0, 0], rr);
+    const dashed = (c, w, dash, period, phase = 0, ok = null) => {
+      let d = Math.ceil((Math.max(s0, sFrom) - phase) / period) * period + phase;
       for (; d < s1; d += period) {
+        if (ok && !ok(d)) continue;
         const a = local(d, c - w / 2, Y), b2 = local(d, c + w / 2, Y);
         const cc = local(d + dash, c + w / 2, Y), dd = local(d + dash, c - w / 2, Y);
         mk.quad(a, b2, cc, dd, [0, 0], [0, 0], [0, 0], [0, 0]);
@@ -460,11 +545,15 @@ export class Scenery {
     };
     // a solid line over part of the chunk only (junction markings cut the edge line)
     const lineAt = (c, w, sa, sb, y = Y) => {
-      const a0 = Math.max(sa, s0), b0 = Math.min(sb, s1);
-      for (let s = a0; s < b0; s += 10) {
-        const e = Math.min(s + 10, b0);
-        const a = local(s, c - w / 2, y), b2 = local(s, c + w / 2, y);
-        const cc = local(e, c + w / 2, y), dd = local(e, c - w / 2, y);
+      const a0 = Math.max(sa, s0, sFrom), b0 = Math.min(sb, s1);
+      // (F-30: c may follow the row: a split's edge line moves out with its lanes)
+      const cf = typeof c === 'function' ? c : () => c;
+      for (let s = a0; s < b0; s += SP ? 5 : 10) {
+        const e = Math.min(s + (SP ? 5 : 10), b0);
+        if (SP && cf(s) == null) continue;
+        const ca = cf(s), ce = cf(e) ?? ca;
+        const a = local(s, ca - w / 2, y), b2 = local(s, ca + w / 2, y);
+        const cc = local(e, ce + w / 2, y), dd = local(e, ce - w / 2, y);
         mk.quad(a, b2, cc, dd, [0, 0], [0, 0], [0, 0], [0, 0]);
       }
     };
@@ -508,35 +597,60 @@ export class Scenery {
       }
       return segs;
     };
+    // F-30: where a split changes the cross-section, the lines follow it
+    const modsAt = (s) => (SP ? SP.mods(s) : null);
+    const edgeLat = (sg) => {
+      if (!SP) return sg * (oe - 0.1);
+      return (s) => {
+        const m = modsAt(s);
+        if (sg > 0) return oe - 0.1 + m.xr;
+        return m.onc ? -(oe - 0.1) - m.xl : null;
+      };
+    };
     for (const sg of [1, -1]) {
-      solid(sg * (ie + 0.08), 0.15);
+      solid(sg * (ie + 0.08), 0.15, sg < 0 && SP ? rows.filter(onc) : rows);
       // the right edge line, except where a junction puts the block marking there
       const cuts = edgeCuts(sg);
-      for (const [a, b] of withoutCuts(s0, s1, cuts)) if (b - a > 0.5) lineAt(sg * (oe - 0.1), 0.2, a, b);
-      for (let k = 1; k < CONFIG.lanes; k++) dashed(sg * (ie + k * CONFIG.laneWidth), 0.15, 3, 12);
+      for (const [a, b] of withoutCuts(s0, s1, cuts)) if (b - a > 0.5) lineAt(edgeLat(sg), 0.2, a, b);
+      for (let k = 1; k < n; k++) dashed(sg * (ie + k * CONFIG.laneWidth), 0.15, 3, 12, 0, sg < 0 && SP ? (d) => modsAt(d).onc : null);
       for (const [a, b] of cuts) blockAt(sg * (oe - 0.1), 0.4, a, b);
     }
 
     // ---- median barrier (concrete step barrier)
     const barrierProfile = [[-0.3, 0], [-0.24, 0.08], [-0.1, 0.3], [-0.085, 0.85], [0.085, 0.85], [0.1, 0.3], [0.24, 0.08], [0.3, 0]];
-    sweep(bucket('concrete'), barrierProfile, (R, l, y) => [R.s / 4, y * 1.5]);
+    sweep(bucket('concrete'), barrierProfile, (R, l, y) => [R.s / 4, y * 1.5], SP ? rows.filter(onc) : rows);
 
     // ---- the promised world (F-48): the guideway over the median and the left
     // lanes, on Y-pillars in the barrier. Same chunk group, same buckets.
-    if (this.world === 'promised') buildTrack({ s0, s1, bucket, mat, road, ox, oz });
+    if (this.world === 'promised' && !inSplitZone(s0, s1)) buildTrack({ s0, s1, bucket, mat, road, ox, oz });
 
     // ---- verges, ditches, fields, guardrails on both sides
-    const vergeR = [[E, 0], [E + 1.5, -0.08], [E + 5, -0.35], [E + 8.5, -1.2], [E + 11, -1.25], [E + 14.5, -0.35], [E + 16, -0.3]];
-    const vergeL = vergeR.map(([l, y]) => [-l, y]).reverse();
-    sweep(bucket('grass'), vergeR, worldUV(7));
-    sweep(bucket('grass'), vergeL, worldUV(7));
-    sweep(bucket('fields'), [[E + 16, -0.3], [E + 280, -0.3]], worldUV(400));
-    sweep(bucket('fields'), [[-E - 280, -0.3], [-E - 16, -0.3]], worldUV(400));
-    sweep(bucket('water'), [[E + 7.6, -0.98], [E + 12, -0.98]], () => [0, 0]);
-    sweep(bucket('water'), [[-E - 12, -0.98], [-E - 7.6, -0.98]], () => [0, 0]);
+    if (!SP) {
+      const vergeR = [[E, 0], [E + 1.5, -0.08], [E + 5, -0.35], [E + 8.5, -1.2], [E + 11, -1.25], [E + 14.5, -0.35], [E + 16, -0.3]];
+      const vergeL = vergeR.map(([l, y]) => [-l, y]).reverse();
+      sweep(bucket('grass'), vergeR, worldUV(7));
+      sweep(bucket('grass'), vergeL, worldUV(7));
+      sweep(bucket('fields'), [[E + 16, -0.3], [E + 280, -0.3]], worldUV(400));
+      sweep(bucket('fields'), [[-E - 280, -0.3], [-E - 16, -0.3]], worldUV(400));
+      sweep(bucket('water'), [[E + 7.6, -0.98], [E + 12, -0.98]], () => [0, 0]);
+      sweep(bucket('water'), [[-E - 12, -0.98], [-E - 7.6, -0.98]], () => [0, 0]);
+    } else {
+      // the same profiles, measured from each row's asphalt edge and stopped at the separator
+      const V = [[0, 0], [1.5, -0.08], [5, -0.35], [8.5, -1.2], [11, -1.25], [14.5, -0.35], [16, -0.3]];
+      sweep(bucket('grass'), V.map(([d, y]) => [(R) => cR(R, bR(R) + d), y]), worldUV(7));
+      sweep(bucket('grass'), V.map(([d, y]) => [(R) => cL(R, bL(R) - d), y]).reverse(), worldUV(7));
+      sweep(bucket('fields'), [[(R) => cR(R, bR(R) + 16), -0.3], [(R) => cR(R, bR(R) + 280), -0.3]], worldUV(400));
+      sweep(bucket('fields'), [[(R) => cL(R, bL(R) - 280), -0.3], [(R) => cL(R, bL(R) - 16), -0.3]], worldUV(400));
+      sweep(bucket('water'), [[(R) => cR(R, bR(R) + 7.6), -0.98], [(R) => cR(R, bR(R) + 12), -0.98]], () => [0, 0]);
+      sweep(bucket('water'), [[(R) => cL(R, bL(R) - 12), -0.98], [(R) => cL(R, bL(R) - 7.6), -0.98]], () => [0, 0]);
+    }
 
-    const railR = [[0, 0.45], [-0.08, 0.51], [-0.03, 0.6], [-0.08, 0.69], [0, 0.76]].map(([l, y]) => [G + l, y]);
-    const railL = railR.map(([l, y]) => [-l, y]).reverse();
+    // (F-30: with a split near, each row's rail moves out with the lanes or in to the cushion)
+    const gR = (R) => (R.m ? Math.min(G + R.m.xr, R.m.rR) : G);
+    const gL = (R) => (R.m ? -G - R.m.xl : -G);
+    const RAIL = [[0, 0.45], [-0.08, 0.51], [-0.03, 0.6], [-0.08, 0.69], [0, 0.76]];
+    const railR = SP ? RAIL.map(([l, y]) => [(R) => gR(R) + l, y]) : RAIL.map(([l, y]) => [G + l, y]);
+    const railL = SP ? RAIL.map(([l, y]) => [(R) => gL(R) - l, y]).reverse() : railR.map(([l, y]) => [-l, y]).reverse();
     // the right-hand guardrail stops where a ramp road leaves or joins the
     // motorway: the junction road's own rail takes over there
     const railGap = (sg) => {
@@ -559,34 +673,43 @@ export class Scenery {
       if (rr.length > 1) sweep(bucket('steel'), railR, (R, l, y) => [R.s / 4, y], rr);
     }
     for (const [a, b] of withoutCuts(s0, s1, railGapsL)) {
-      const rr = rows.filter((r) => r.s >= a && r.s <= b);
-      if (rr.length > 1) sweep(bucket('steel'), railL, (R, l, y) => [R.s / 4, y], rr);
+      // (F-30: no far-side rail where a branch has no far carriageway yet, or where its connector joins)
+      for (const run of SP ? runsOf(rows.filter((r) => r.s >= a && r.s <= b), (r) => r.m.railL) : [rows.filter((r) => r.s >= a && r.s <= b)]) {
+        if (run.length > 1) sweep(bucket('steel'), railL, (R, l, y) => [R.s / 4, y], run);
+      }
     }
     const posts = bucket('post');
     const refl = bucket('reflector');
-    for (let s = Math.ceil(s0 / 4) * 4; s < s1; s += 4) {
+    for (let s = Math.ceil(Math.max(s0, sFrom) / 4) * 4; s < s1; s += 4) {
       const p = road.sample(s);
+      const m = SP ? SP.mods(s) : null;
+      const gr = m ? Math.min(G + m.xr, m.rR) : G;
+      const gl = m ? G + m.xl : G;
+      const leftOk = !m || m.railL;
       for (const sg of [1, -1]) {
         if (sg > 0 && inGap(s, railGapsR)) continue;
-        if (sg < 0 && inGap(s, railGapsL)) continue;
-        const lat = sg * (G + 0.08);
+        if (sg < 0 && (inGap(s, railGapsL) || !leftOk)) continue;
+        const lat = sg > 0 ? gr + 0.08 : -(gl + 0.08);
         posts.addGeo(new THREE.BoxGeometry(0.1, 0.8, 0.12), mat(p.x - ox + p.nx * lat, 0.38, p.z - oz + p.nz * lat, p.h));
       }
       if (Math.round(s) % 48 === 0) {
         for (const sg of [1, -1]) {
-          const lat = sg * (G - 0.09);
+          if (sg < 0 && !leftOk) continue;
+          const lat = sg > 0 ? gr - 0.09 : -(gl - 0.09);
           refl.addGeo(new THREE.BoxGeometry(0.06, 0.08, 0.02), mat(p.x - ox + p.nx * lat, 0.64, p.z - oz + p.nz * lat, p.h));
         }
-        refl.addGeo(new THREE.BoxGeometry(0.07, 0.07, 0.02), mat(p.x - ox, 0.75, p.z - oz, p.h)); // barrier reflector
+        if (!m || m.onc) refl.addGeo(new THREE.BoxGeometry(0.07, 0.07, 0.02), mat(p.x - ox, 0.75, p.z - oz, p.h)); // barrier reflector
       }
     }
 
     // ---- hectometre boards
-    for (let s = Math.ceil(s0 / 100) * 100; s < s1; s += 100) {
+    for (let s = Math.ceil(Math.max(s0, sFrom) / 100) * 100; s < s1; s += 100) {
+      const sm = SP ? SP.mods(s) : null;
+      if (sm && sm.rR < G - 0.01) continue; // (just past a split's nose: no verge for a board)
       const p = road.sample(s, {});
       const hm = Math.round(s / 100) + 600;
       const text = `${Math.floor(hm / 10)},${hm % 10}`;
-      const lat = G + 1.1;
+      const lat = G + 1.1 + (sm ? sm.xr : 0);
       const px = p.x - ox + p.nx * lat, pz = p.z - oz + p.nz * lat;
       posts.addGeo(new THREE.BoxGeometry(0.08, 1.0, 0.08), mat(px, 0.25, pz, p.h));
       const t = TX.hectoTexture(text, 'Re');
@@ -604,16 +727,17 @@ export class Scenery {
     // ---- features scheduled per km
     const kmA = Math.floor(s0 / 1000), kmB = Math.floor((s1 - 1) / 1000);
     for (let K = kmA; K <= kmB; K++) {
-      const inChunk = (s) => s >= s0 && s < s1;
+      // (F-30: a split zone has none of these; inSplitZone is false without splits)
+      const inChunk = (s) => s >= s0 && s < s1 && s >= sFrom && !inSplitZone(s, s);
       const sOver = overpassS(K);
       // a junction brings its own bridge; no random viaduct on top of it
       if (sOver != null && inChunk(sOver)) this.overpass(sOver, local, bucket, ox, oz, K, { noMedian: this.promisedTrack() });
       // matrix signs every 500 m (see msi.js for what they show)
-      for (const sMatrix of [K * 1000 + 160, K * 1000 + 660]) if (inChunk(sMatrix)) this.matrixGantry(sMatrix, group, ch, ox, oz, bucket, K);
+      for (const sMatrix of [K * 1000 + 160, K * 1000 + 660]) if (inChunk(sMatrix)) this.matrixGantry(sMatrix, group, ch, ox, oz, bucket, K, n);
       const sAnwb = K * 1000 + 860;
-      if (hash01(K, 3) < 0.3 && inChunk(sAnwb)) this.anwbGantry(sAnwb, group, ch, ox, oz, bucket, K);
+      if (hash01(K, 3) < 0.3 && inChunk(sAnwb)) this.anwbGantry(sAnwb, group, ch, ox, oz, bucket, K, n);
       const sSpeed = K * 1000 + 330;
-      if (K % 3 === 0 && inChunk(sSpeed)) this.speedSigns(sSpeed, group, ch, ox, oz, bucket);
+      if (K % 3 === 0 && inChunk(sSpeed)) this.speedSigns(sSpeed, group, ch, ox, oz, bucket, n, !!(edge && edge.plain));
     }
 
     // ---- junctions (F-20 slice 2): bridge, crossing road, ramp and exit roads,
@@ -623,12 +747,12 @@ export class Scenery {
     if (this.world === 'promised') for (const j of junc) buildBranches(j, s0, s1, { bucket, mat, road, ox, oz });
 
     // ---- lighting (lit stretches)
-    if (this.litAt(s0)) {
+    if (this.litAt(s0, salt)) {
       const pool = bucket('pool');
       const lamps = bucket('lampHead');
       const onParapet = this.promisedTrack();
-      for (let s = Math.ceil(s0 / LAMP_EVERY) * LAMP_EVERY; s < s1; s += LAMP_EVERY) {
-        if (!this.lampAt(s)) continue;
+      for (let s = Math.ceil(Math.max(s0, sFrom) / LAMP_EVERY) * LAMP_EVERY; s < s1; s += LAMP_EVERY) {
+        if (!this.litAt(s, salt) || (this.promisedTrack() && nearBridge(s, 4)) || (SP && SP.noLamp(s))) continue;
         const p = road.sample(s, {});
         const x = p.x - ox, z = p.z - oz;
         if (onParapet) parapetLamp(posts, lamps, mat, p, x, z, s);
@@ -641,8 +765,8 @@ export class Scenery {
             lamps.addGeo(new THREE.BoxGeometry(0.35, 0.12, 0.7), mat(x + p.nx * ll, 11.92, z + p.nz * ll, p.h));
           }
           // light pool on the carriageway
-          const c = sg * (ie + CONFIG.lanes * CONFIG.laneWidth * 0.42);
-          const hw = (CONFIG.lanes * CONFIG.laneWidth) / 2 + 2.5;
+          const c = sg * (ie + n * CONFIG.laneWidth * 0.42);
+          const hw = (n * CONFIG.laneWidth) / 2 + 2.5;
           const a = local(s - 22, c - hw, 0.02), b2 = local(s - 22, c + hw, 0.02);
           const cc = local(s + 22, c + hw, 0.02), dd = local(s + 22, c - hw, 0.02);
           pool.quad(a, b2, cc, dd, [0, 0], [1, 0], [1, 1], [0, 1]);
@@ -652,7 +776,7 @@ export class Scenery {
 
     // ---- noise barriers
     for (const sg of [1, -1]) {
-      if (hash01(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16) {
+      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1))) {
         const wl = G + 2.6;
         const prof = sg > 0 ? [[wl, -0.3], [wl, 4.2]] : [[-wl, 4.2], [-wl, -0.3]];
         sweep(bucket('wall'), prof, (R, l, y) => [R.s / 8, (y + 0.3) / 4.5]);
@@ -661,16 +785,20 @@ export class Scenery {
 
     // ---- trees, farms, turbines
     const trees = [];
-    const addTree = (s, lat, kind, scale) => {
-      if (this.inEstate(s, lat) || inJunction(s, lat, 25)) return;
+    const addTreeRaw = (s, lat, kind, scale) => {
       const p = road.sample(s);
       trees.push({ x: p.x - ox + p.nx * lat, z: p.z - oz + p.nz * lat, kind, scale, rot: rng() * 6.28 });
     };
+    const addTree = (s, lat, kind, scale) => {
+      if (this.inEstate(s, lat) || inJunction(s, lat, 25)) return;
+      if (SP && (s < sFrom || SP.blocked(s, lat))) return; // (F-30: not on the other road, its connector or the new lanes)
+      addTreeRaw(s, lat, kind, scale);
+    };
     for (const sg of [1, -1]) {
       const block = Math.floor(s0 / 600);
-      const rowFlag = hash01(block, sg > 0 ? 21 : 22);
+      const rowFlag = hs(block, sg > 0 ? 21 : 22);
       if (rowFlag < 0.35) {
-        const lat = sg * (E + 20 + hash01(block, 23) * 25);
+        const lat = sg * (E + 20 + hs(block, 23) * 25);
         const kind = rowFlag < 0.2 ? 'poplar' : 'oak';
         const sp = kind === 'poplar' ? 8 : 11;
         for (let s = Math.ceil(s0 / sp) * sp; s < s1; s += sp) addTree(s, lat + (rng() - 0.5), kind, 0.85 + rng() * 0.3);
@@ -684,12 +812,12 @@ export class Scenery {
       }
       if (rng() < 0.22) {
         const fs = s0 + rng() * CHUNK, fl = sg * (E + 70 + rng() * 160);
-        if (!this.inEstate(fs, fl, 40) && !inJunction(fs, fl, 40)) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
+        if (!this.inEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
       }
     }
     // distribution centres (F-40): each box is built whole by the chunk holding its centre;
     // the young trees along the service road stream with the chunks
-    for (const est of this.estatesNear(s0, s1)) {
+    for (const est of SP ? [] : this.estatesNear(s0, s1)) {
       for (const box of est.boxes) if (box.sC >= s0 && box.sC < s1) this.distributionCentre(est, box, group, ch, bucket, ox, oz);
       // a junction estate gets a straight service road from the crossing road to its car park
       if (est.j) {
@@ -708,16 +836,23 @@ export class Scenery {
         trees.push({ x: p.x - ox + p.nx * lat, z: p.z - oz + p.nz * lat, kind: 'oak', scale: 0.4 + rng() * 0.15, rot: rng() * 6.28 });
       }
     }
+    // ---- F-30: the split's own pieces (lines, cushion, signs, gantries, connector, tree belt)
+    if (SP) {
+      const sign = (tex, w, h, x, y, z, yaw) => this.signMesh(group, ch, tex, w, h, x, y, z, yaw, 0.35);
+      buildSplitPieces(SP, { s0, s1, road, bucket, mat, local, rows, sweep, ox, oz, group, ch, sign, addTreeRaw, n });
+    }
     this.buildTrees(trees, group);
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
-    if (hash01(tb, 31) < 0.4) {
-      const sg = hash01(tb, 32) < 0.5 ? 1 : -1;
-      const latBase = sg * (380 + hash01(tb, 33) * 450);
-      for (let s = Math.ceil(s0 / 420) * 420; s < s1; s += 420) {
-        const local3 = local(s, latBase + (hash01(Math.round(s), 34) - 0.5) * 60, -1.7);
-        this.turbine(local3, bucket, group, idx);
+    if (hs(tb, 31) < 0.4) {
+      const sg = hs(tb, 32) < 0.5 ? 1 : -1;
+      const latBase = sg * (380 + hs(tb, 33) * 450);
+      for (let s = Math.ceil(Math.max(s0, sFrom) / 420) * 420; s < s1; s += 420) {
+        const lt = latBase + (hash01(Math.round(s), 34) - 0.5) * 60;
+        if (SP && SP.blocked(s, lt)) continue;
+        const local3 = local(s, lt, -1.7);
+        this.turbine(local3, bucket, group, key);
       }
     }
 
@@ -725,7 +860,7 @@ export class Scenery {
     for (const [name, b] of Object.entries(B)) {
       if (b.empty) continue;
       const mesh = new THREE.Mesh(b.build(), this.M[name]);
-      mesh.receiveShadow = ['asphalt', 'grass', 'concrete', 'fields', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE].includes(name);
+      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'concrete', 'fields', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE].includes(name);
       mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', ...FUTURE_CAST].includes(name);
       if (name === 'pool' || name === 'poolWhite') mesh.renderOrder = 4;
       group.add(mesh);
@@ -990,7 +1125,7 @@ export class Scenery {
   distributionCentre(est, box, group, ch, bucket, ox, oz) {
     const rng = mulberry32(box.look);
     const pick = (list) => list[Math.floor(rng() * list.length)];
-    const p = this.road.sample(box.sC, {});
+    const p = this.cRoad.sample(box.sC, {});
     const cx = p.x - ox, cz = p.z - oz;
     const { sg, d0 } = est;
     const { L, D, H } = box;
@@ -1138,7 +1273,7 @@ export class Scenery {
   }
 
   overpass(s, local, bucket, ox, oz, K, opts = {}) {
-    const p = this.road.sample(s, {});
+    const p = this.cRoad.sample(s, {});
     const x = p.x - ox, z = p.z - oz;
     const G = guardrailLat();
     const conc = bucket('concrete');
@@ -1193,7 +1328,7 @@ export class Scenery {
   }
 
   gantryFrame(s, ox, oz, bucket, height = 7.2) {
-    const p = this.road.sample(s, {});
+    const p = this.cRoad.sample(s, {});
     const x = p.x - ox, z = p.z - oz;
     const G = guardrailLat();
     const g = bucket('gantry');
@@ -1233,15 +1368,15 @@ export class Scenery {
     return mesh;
   }
 
-  matrixGantry(s, group, ch, ox, oz, bucket, K) {
+  matrixGantry(s, group, ch, ox, oz, bucket, K, n = nLanes()) {
     const p = this.gantryFrame(s, ox, oz, bucket);
     const dark = bucket('dark');
     const mats = [];
     this.msiSigns.set(Math.round((s - 160) / 500), { ch, mats, s });
-    for (let i = 0; i < CONFIG.lanes; i++) {
+    for (let i = 0; i < n; i++) {
       // the promised world's left lane has no face: the cars' own displays took over
-      if (this.promisedTrack() && i === CONFIG.lanes - 1) continue;
-      const lat = laneLat(i);
+      if (this.promisedTrack() && i === n - 1) continue;
+      const lat = laneLat(i, n);
       const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
       dark.addGeo(new THREE.BoxGeometry(1.5, 1.5, 0.3), mat(x, 6.1, z, p.h));
       const t = TX.matrixTexture('');
@@ -1256,29 +1391,32 @@ export class Scenery {
     }
   }
 
-  anwbGantry(s, group, ch, ox, oz, bucket, K) {
+  anwbGantry(s, group, ch, ox, oz, bucket, K, n = nLanes()) {
     const p = this.gantryFrame(s, ox, oz, bucket, 8.6);
     const places = DUTCH_PLACES[Math.floor(hash01(K, 13) * DUTCH_PLACES.length)];
     const route = ROUTES[Math.floor(hash01(K, 14) * ROUTES.length)];
     // in the promised world the board spans only the lanes not under the guideway
-    const nl = this.promisedTrack() ? CONFIG.lanes - 1 : CONFIG.lanes;
+    const nl = this.promisedTrack() ? n - 1 : n;
     const w = nl * CONFIG.laneWidth + 0.6;
     const h = 3.3;
-    const lat = innerEdge() + (CONFIG.lanes - nl) * CONFIG.laneWidth + (nl * CONFIG.laneWidth) / 2;
+    const lat = innerEdge() + (n - nl) * CONFIG.laneWidth + (nl * CONFIG.laneWidth) / 2;
     const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
     const t = TX.anwbTexture(places, route, w, h);
     bucket('signBack').addGeo(new THREE.BoxGeometry(w, h, 0.15), mat(x, 7.0, z, p.h));
     this.signMesh(group, ch, t, w, h, x - p.tx * 0.12, 7.0, z - p.tz * 0.12, p.h + Math.PI, 0.3);
   }
 
-  speedSigns(s, group, ch, ox, oz, bucket) {
-    const p = this.road.sample(s, {});
-    const G = guardrailLat();
+  speedSigns(s, group, ch, ox, oz, bucket, n = nLanes(), plain = false) {
+    const p = this.cRoad.sample(s, {});
+    const G = guardrailLat(n);
     const posts = bucket('post');
-    const signs = [
-      [CONFIG.speedLimitDay, '6-19 h', 0],
-      [CONFIG.speedLimitNight, '19-6 h', 1.1],
-    ];
+    // (F-30: the narrow class is a plain 100, no time plates)
+    const signs = plain
+      ? [[100, '', 0]]
+      : [
+          [CONFIG.speedLimitDay, '6-19 h', 0],
+          [CONFIG.speedLimitNight, '19-6 h', 1.1],
+        ];
     for (const [lim, sub, off] of signs) {
       const lat = G + 1.4 + off;
       const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
@@ -1411,5 +1549,20 @@ function makeTreeGeos() {
     b.addGeo(crown, mat(0, 11, 0, 0), [0.22, 0.34, 0.14]);
     out.poplar = b.build();
   }
+  return out;
+}
+
+/** Consecutive runs of rows where ok(row) holds. */
+function runsOf(rows, ok) {
+  const out = [];
+  let cur = [];
+  for (const r of rows) {
+    if (ok(r)) cur.push(r);
+    else if (cur.length) {
+      out.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length) out.push(cur);
   return out;
 }

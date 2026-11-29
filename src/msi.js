@@ -13,6 +13,7 @@
 // when they can read the next sign (~250 m). Pure logic, no rendering.
 import { CONFIG } from './config.js';
 import { KMH } from './util.js';
+import { inSplitZone } from './junctions.js';
 
 export const GANTRY_EVERY = 500;
 export const GANTRY_OFFSET = 160;
@@ -60,7 +61,7 @@ export class MSI {
     if (this.timer > 0) return;
     this.timer = 1;
     const tr = this.traffic;
-    const N = CONFIG.lanes;
+    const N = tr.N; // (F-30: the lanes of the road these signs are over)
     const iA = gantryIndexAt(sCenter - 1200), iB = gantryIndexAt(sCenter + 2000) + 1;
 
     // --- queue detection: mean speed on the 500 m after each gantry
@@ -121,6 +122,8 @@ export class MSI {
       const after = get(i + 1);
       for (const f of after) if (f.face === '') f.face = 'end';
     }
+    // F-30: a split zone has no matrix gantries (none are drawn there), so no faces either
+    for (const i of [...next.keys()]) if (inSplitZone(gantryS(i))) next.delete(i);
     // changed?
     let changed = next.size !== this.faces.size;
     if (!changed) {

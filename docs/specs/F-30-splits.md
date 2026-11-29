@@ -253,29 +253,29 @@ time. So:
 
 ## 6. Steps
 
-### Step 1: the split you can drive (*proposal* throughout)
+### Step 1: the split you can drive (*proposal* throughout) — *built* 2026-11-29
 
-1. **Write the lane representation down first.** Before code, the builder reads the lane
+1. **Write the lane representation down first.** *built* Before code, the builder reads the lane
    assumptions in the 14 `CONFIG.lanes` files and `traffic.js`, and writes into this plan (a new
    section 9) how lanes are numbered across the split, the cut and the re-base, and how "rightmost
    lane of my group" is asked. 5.5 is the proposal; the builder may choose another representation
    that keeps the rules in 5.5 and says why.
-2. **`src/route.js`:** edges, nodes, classes, lazy generation, the route frame with the `Road`-like
+2. **`src/route.js`:** *built* edges, nodes, classes, lazy generation, the route frame with the `Road`-like
    API. With `CONFIG.splits` off it returns exactly what `Road` does (a check in `worldtest`).
-3. **Lane layout by `s`:** `layout.js` and the files listed in 5.6 ask the layout at `s` instead of
+3. **Lane layout by `s`:** *built* `layout.js` and the files listed in 5.6 ask the layout at `s` instead of
    `CONFIG.lanes`. With splits off nothing changes.
-4. **Scenery:** everything in 5.3 and 5.4 drawn, both branches ahead before you choose, the cut
+4. **Scenery:** *built* everything in 5.3 and 5.4 drawn, both branches ahead before you choose, the cut
    after. Draw calls within the `npm run perf` budget at density 25 standing in the split zone.
-5. **Player:** drive into either branch; barriers, the cushion, the hard shoulder per group; HUD
+5. **Player:** *built* drive into either branch; barriers, the cushion, the hard shoulder per group; HUD
    limit from the class of the edge you're on.
-6. **Choose, cut, re-base** (5.5) for the player and the traffic window; the journal's `route`
+6. **Choose, cut, re-base** *built* (5.5) for the player and the traffic window; the journal's `route`
    events.
-7. **Traffic, the minimum:** AI cars stay in lanes 0..2 before the gore (−1 and −2 are not theirs
+7. **Traffic, the minimum:** *built* AI cars stay in lanes 0..2 before the gore (−1 and −2 are not theirs
    yet); past the gore the spawner fills each branch by its own class and demand, so the branch
    ahead of you is not empty; after a re-base traffic is the branch's class (limit, lanes).
    Oncoming traffic as today on the trunk; the branch's oncoming carriageway (and the flyover)
    carries no traffic yet.
-8. **`?scenario=split`:** day, density 10, start at `g − 3000` in lane 1 at 100 km/h, so you meet
+8. **`?scenario=split`:** *built* day, density 10, start at `g − 3000` in lane 1 at 100 km/h, so you meet
    the split within two minutes.
 
 Checks for step 1: `npm run build`; with splits off, `simtest`, `personas`, `moments`, `bottest`,
@@ -364,6 +364,93 @@ and under the bridge, or move into the right two lanes and bear off onto the 2-l
 plain 100 signs; the other road disappears behind the trees. Then play free: a split every 15–25 km,
 the first within about 7 minutes. After step 2, watch the cars around you sort themselves into the
 two lane groups from the first gantry on.
+
+## 9. The lane representation (step 1.1, written by the builder 2026-11-29)
+
+Read before code: `layout.js`, the 14 `CONFIG.lanes` files and `traffic.js`. What they assume:
+lanes are `0..N−1` from the right with one `N` for the whole world; `Traffic` keeps its own
+`laneCount` (`this.N`) and a single extra list for lane −1 (the strip, the exit lane); the sim is
+one-dimensional per lane (`u`, `lane`, `latLocal`) and only `trafficView`, `spray`, `player` and
+the scenery turn `(s, lat)` into the world, through one `road`. Everything else (lane change,
+keep right, lorry lanes, MSI, the lane map, perception) only ever asks "which lane, out of `N`".
+
+The builder keeps the rules of 5.5 but changes **where the frame switches**, so the sim needs no
+lists for lanes −2 or for two groups in one `Traffic`:
+
+- **Before the gore, one frame.** The trunk's lanes stay `0..N−1`; the branch lanes are −1 and
+  −2 (`laneLat` already works there), and only the player uses them in this step: no AI lane change
+  ever goes below 0 (as today), so "−1 and −2 are not theirs" holds by construction. The player in
+  lane −1/−2 is in no AI lane list (as on the hard shoulder today).
+- **Past the gore, every road is its own `Traffic` with its own frame.** The branch gets a second
+  `Traffic` (`dir +1`, its class's lanes `0..m−1`, its limit, its own seed and a `road` of its own:
+  the branch centre line). It exists only while a split is in range, so a run with no split in range
+  spends no ids and no rng draws. Its spawning is bounded to the branch past the gore
+  (`traffic.bounds`), never closer than 700 m to you, so nobody appears in sight.
+- **The player switches frame at the nose.** The group your car's centre is in when you cross the
+  gore nose is your route (5.5). Taking the branch, your `lat` is re-measured from the branch centre
+  line and your lane renumbered (−1 → 1, −2 → 0, i.e. `+m`): the same place, a different ruler.
+  From that moment `sim.traffic` is the branch's `Traffic`, `nLanes()` (the layout's lane count,
+  which replaces `CONFIG.lanes` everywhere outside the tools) is the branch's, and the limit is its
+  class's. The trunk's `Traffic` steps on beside it as the cut-off road. Taking the continuing road
+  changes nothing.
+- **The cut** is a bound on the road you didn't take: no spawning past the gore, vehicles past
+  `g + 1500` removed; that `Traffic` is dropped once empty. Its scenery chunks past the cut go.
+- **The re-base** (5.5's condition: `sPlayer − rangeBehind − 250 > g + 300` and the cut-off road
+  empty) is what's left: the route's own centre line becomes the branch's everywhere (behind the gore
+  it is the trunk offset by `N` lanes, so nothing jumps), the oncoming `Traffic` takes the branch's
+  lanes and limit and starts spawning again (between the choice and the re-base it is the trunk's
+  oncoming carriageway, cut like your own), and the journal writes the `route` event. Positions
+  never change, only which line measures them.
+- **"The rightmost lane of my group"** is lane 0 of the `Traffic` the vehicle is in; "the lanes I
+  may use" are `0..traffic.N−1`, plus −1/−2 for the player inside the split zone, asked of
+  `route.layoutAt(s)` (count, extra lanes on the right, the gore, the barriers).
+
+Why: the plan's version (one `Traffic`, lanes −1/−2 past the gore in the old frame until the
+re-base) needs every lane loop in `traffic.js` to learn negative lanes and groups now, for cars
+that in this step never use them. With a `Traffic` per road, step 2's car bound for the branch
+moves to −1/−2 in the trunk's `Traffic` before the gore (as an exiting car moves to −1 now) and is
+handed to the branch's `Traffic` at the nose, like the player.
+
+## 10. What step 1 built (2026-11-29)
+
+- **Lanes (1.1):** section 9: a `Traffic` per road past the gore, the player re-measured at the
+  nose; `nLanes()` in `layout.js` replaces `CONFIG.lanes` outside the tools.
+- **Route (1.2):** `src/route.js`: `Route` (the `Road` API, nodes, `layoutAt`, `barriersAt`,
+  `choose`, `rebase`), `BranchRoad`, the split's geometry tables and the connector. Changed from
+  5.3: past its turn-away the branch holds its angle to the trunk (following the trunk's curves)
+  to about `g + 3000`, the whole drawn zone, and takes its own curves only out of sight. With the
+  branch straight from `g + 415`, a trunk bending right brought the roads back to 41 m apart at
+  `g + 900` (worldtest found it), and they could cross while both were drawn.
+- **Zone (5.3):** junctions, viaducts, matrix gantries (drawn and, in `msi.js`, their faces),
+  random closures, the F-48 spine and its convoys (main track and junction branches) keep out.
+  The spine is dropped per 200 m scenery chunk, so its convoys stop on the same chunk edges.
+- **Scenery (1.4):** `src/splitScenery.js` and the per-road chunks in `scenery.js`: the extra
+  lanes with tapers, the gantries and the 2 km sign, gore and cushion, both roads' guardrails,
+  the flyover, the tree belt, the cut. The asphalt past the texture's edge (`asphaltX`) repeats
+  instead of smearing.
+- **Player, choose, cut, re-base, traffic (1.5–1.7):** `session.js` (`updateSplits`,
+  `crossNose`, `chooseSplit`, `rebase`), `traffic.js` (`bounds`, `maintainBounded`,
+  `setLaneCount`), `player.js` (barriers by `s`, split lanes), the journal's `route` events (v3
+  only with splits on).
+- **Scenario (1.8):** `?scenario=split`, the first gore 3000 m ahead; Backspace reloads it (a
+  chosen split can't be un-chosen in place). The dev teleport doesn't work inside a scenario (it
+  re-applies the scenario start), and after a choice it doesn't reset the route; free play has
+  splits too.
+- **Review (Codex):** 4 findings. Fixed the one that held in another form: restarting the split
+  scenario in place after a choice (now a reload). Dismissed: the player's `lat` is re-measured at
+  the nose (`player.js` re-projects once the route switches); the chosen node stays in the route
+  (`choose` drops only later ones); the continuing road is the same class, so its oncoming side
+  needs no change.
+- **Checks:** `tools/splitprobe.js` (3 seeds × continue/branch: chose, re-based, lanes and limit
+  the branch's, the window refilled after the cut, 0 crashes; 90 s). `worldtest` grew section 5
+  (8: splits off identical to `Road`; 500 km taking each branch in turn, 25 nodes). `perf` grew
+  a *dense split zone* case: 1,165 draw calls at density 25 (budget 1,500), but 1.56 M triangles
+  a frame against 0.85 M on plain road; worth a look if the split zone drops frames.
+  With splits off, `simtest`, `personas`, `moments`, `bottest`, `onrampsuite` and `exitsuite` print
+  exactly what they print on the commit before (diffed; `onrampsuite`'s one FAIL, stops per merge at
+  density 12, is there before too). First full check timings, run in parallel: `simtest` 21 s,
+  `personas` 6 s, `moments` 5 s, `bottest` 26 s, `worldtest` 6 s, `onrampsuite` 359 s, `exitsuite`
+  392 s.
 
 ## Needs first
 

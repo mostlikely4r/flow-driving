@@ -19,6 +19,9 @@ import { Road } from '../src/road.js';
 import { innerEdge, pavementEdge, guardrailLat } from '../src/layout.js';
 import { junctionsNear, junction, nearestGantry, roadSegments, BRIDGE_UNDER, DECK_Y } from '../src/junctions.js';
 import { VARIANTS } from '../src/variants.js';
+import { Route, SPLIT } from '../src/route.js';
+import { laneLat, outerEdgeLine, setRouteLanes } from '../src/layout.js';
+import { overpassS, inSplitZone, setSplitZones } from '../src/junctions.js';
 import {
   BRANCH_HALF,
   CONVOY_SPEED,
@@ -280,11 +283,139 @@ for (const t of tSamples) {
 if (!docked) fail('no car ever docked from a join');
 if (!branchCars) fail('no car ever rode a branch');
 
+// ------------------------------------------------------------------ 5. the splits (F-30)
+// With splits off the route is its Road, sample for sample. With splits on,
+// 500 km of route taking each branch in turn: every line continuous, the
+// re-base moves nothing, the zone keeps junctions, viaducts, gantries,
+// closures and the guideway out, the flyover clears the road it crosses.
+const SPLIT_KM = 500;
+let splitStats = { nodes: 0, branch: 0, classes: new Set(), spacing: [] };
+{
+  const seed = 7;
+  const r0 = new Road(seed), r1 = new Route(seed, { splits: false });
+  const a = {}, b = {};
+  for (let s = -500; s < 20000; s += 7.3) {
+    r0.sample(s, a);
+    r1.sample(s, b);
+    if (a.x !== b.x || a.z !== b.z || a.h !== b.h || a.k !== b.k) {
+      fail(`splits off: route.sample(${s.toFixed(1)}) differs from Road`);
+      break;
+    }
+    const pa = r0.project(a.x + 3, a.z - 2, s, {}), pb = r1.project(b.x + 3, b.z - 2, s, {});
+    if (pa.s !== pb.s || pa.lat !== pb.lat) {
+      fail(`splits off: route.project near ${s.toFixed(1)} differs from Road`);
+      break;
+    }
+  }
+  if (inSplitZone(0, 1e7)) fail('splits off: a split zone exists');
+}
+{
+  const W = CONFIG.laneWidth;
+  const route = new Route(11, { splits: true });
+  // a line, every metre over [a, b]: no gap or kink; curvature limit inside [za, zb]
+  const walkLine = (line, a, b, za, zb, tag) => {
+    const p = {}, q = {};
+    line.sample(a, p);
+    for (let s = a + 1; s <= b; s += 1) {
+      line.sample(s, q);
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (Math.abs(d - 1) > 0.01) return fail(`${tag}: a ${(d - 1).toFixed(3)} m gap at s ${s}`);
+      const dh = Math.atan2(Math.sin(q.h - p.h), Math.cos(q.h - p.h));
+      if (Math.abs(dh - 0.5 * (p.k + q.k)) > 0.001) return fail(`${tag}: heading jumps ${dh.toFixed(4)} rad at s ${s}`);
+      if (s > za && s < zb && Math.abs(q.k) > 1 / 750 + 1e-9) return fail(`${tag}: radius ${(1 / Math.abs(q.k)).toFixed(0)} m at s ${s}, under 750`);
+      Object.assign(p, q);
+    }
+  };
+  let prevG = null, k = 0;
+  let s = 0;
+  while (s < SPLIT_KM * 1000) {
+    route.ensureNodes(s + 30000);
+    const node = route.pendingNode(s);
+    if (!node) {
+      fail(`no split after s ${s}`);
+      break;
+    }
+    const { g } = node;
+    const gap = prevG == null ? g : g - prevG;
+    splitStats.spacing.push(gap);
+    if (prevG == null ? gap < 8000 || gap > 12000 : gap < 15000 || gap > 25000) fail(`node ${node.id}: ${(gap / 1000).toFixed(1)} km after the last`);
+    prevG = g;
+    splitStats.nodes++;
+    splitStats.classes.add(node.edge.cls);
+    splitStats.classes.add(node.branch.cls);
+    const N = node.edge.lanes, m = node.branch.lanes;
+    const tag = `node ${node.id} (${node.edge.cls} → ${node.branch.cls})`;
+    // the zone: no junction, viaduct, matrix gantry or closure in [g − 4000, g + 2500]
+    const za = g - 4000, zb = g + 2500;
+    if (junctionsNear(za, zb).length) fail(`${tag}: a junction in the split zone`);
+    for (let K = Math.floor(za / 1000); K <= Math.floor(zb / 1000); K++) {
+      const so = overpassS(K);
+      if (so != null && so > za - 100 && so < zb + 100) fail(`${tag}: a viaduct at ${so}`);
+    }
+    for (let x = za + 1; x <= zb; x += 50) if (!inSplitZone(x)) fail(`${tag}: s ${x} is not in the zone (gantries and closures would be)`);
+    // the guideway's convoys stop for the zone
+    setRouteLanes(N);
+    const cz = convoyCars(node.edge.road, 30, za + 1, zb - 1);
+    if (cz.length) fail(`${tag}: ${cz.length} convoy cars in the split zone, first at s ${cz[0].s.toFixed(0)}${cz[0].branch ? ' (a branch)' : ''}`);
+    setRouteLanes(null);
+    // lines: the trunk through the zone, the branch from its start, joined smoothly at sD
+    walkLine(node.edge.road, za, zb, za, zb, `${tag} trunk`);
+    walkLine(node.branch.road, node.sD - 300, zb + 500, za, zb, `${tag} branch`);
+    // the branches draw apart: 60 m by the tree belt
+    const w9 = node.geo.wedgeT(g + SPLIT.beltM);
+    if (w9 < 60) fail(`${tag}: only ${w9.toFixed(1)} m between the roads at g + ${SPLIT.beltM}`);
+    // the flyover: 4.8 m under its deck wherever it is over a carriageway it crosses
+    const c = node.geo.conn;
+    const pav = outerEdgeLine(N) + CONFIG.hardShoulder + 0.5;
+    let minClear = Infinity;
+    for (let x = c.sB; x <= c.sA; x += 2) {
+      const lat = c.latAt(x), y = c.yAt(x);
+      if (Math.abs(lat) - c.half < pav && Math.abs(lat) + c.half > 0.3 && Math.abs(lat) < pav + 2) {
+        // (it lands beside the oncoming carriageway: only the stretch that spans it counts)
+        if (lat > -pav - 2 + c.half && y > 0.5) minClear = Math.min(minClear, y - (DECK_Y - BRIDGE_UNDER));
+      }
+    }
+    if (!(minClear >= BRIDGE_UNDER - 1e-6)) fail(`${tag}: the flyover leaves ${minClear.toFixed(2)} m over the carriageway`);
+    // choose; on the branch the re-base must move nothing
+    const which = k++ % 2 ? 'branch' : 'continue';
+    const before = [];
+    for (let x = g - 3000; x <= g - 300; x += 250) for (let i = 0; i < N; i++) before.push(route.toWorld(x, laneLat(i, N), {}));
+    route.choose(node, which);
+    if (which === 'branch') {
+      splitStats.branch++;
+      // past the nose the branch's lane m−1, seen from the trunk, is lane −1 moved out by the wedge
+      for (const x of [g + 0.5, g + 100, g + 400]) {
+        const pA = route.toWorld(x, laneLat(m - 1, m), {});
+        const pr = node.edge.road.project(pA.x, pA.z, x, {});
+        const dl = pr.lat - (laneLat(-1, N) + node.geo.wedgeT(pr.s));
+        if (Math.abs(dl) > 0.05) fail(`${tag}: at g + ${(x - g).toFixed(0)} the branch's lane ${m - 1} is ${dl.toFixed(2)} m off lane −1 and the wedge`);
+      }
+      route.rebase(node);
+      let j = 0, worst = 0;
+      for (let x = g - 3000; x <= g - 300; x += 250) {
+        for (let i = 0; i < N; i++) {
+          const pb = before[j++];
+          // lane i of the old road is lane i + m of the branch's frame behind the gore
+          const pa = route.toWorld(x, laneLat(i + m, m), {});
+          worst = Math.max(worst, Math.hypot(pa.x - pb.x, pa.z - pb.z));
+        }
+      }
+      if (worst > 0.01) fail(`${tag}: the re-base moves the road behind by ${worst.toFixed(3)} m`);
+      if (route.edge !== node.branch) fail(`${tag}: after the re-base the route is not the branch`);
+    }
+    s = g + 1;
+  }
+  setSplitZones(null);
+  setRouteLanes(null);
+  if (!splitStats.classes.has('A-wide') || !splitStats.classes.has('A-narrow')) fail('splits: only one road class in 500 km');
+}
+
 // ------------------------------------------------------------------ report
 console.log(`sim modules walked: ${reached.length} (${reached.filter((f) => f.startsWith('src/')).length} in src/)`);
 console.log(`track: ${S1 - S0} m walked, high on ${highM} m; ${bridges.length} bridges checked for ${HEADROOM} m headroom`);
 console.log(`branches: ${nBranches} on ${plans.length} junction sides over 20 km`);
 console.log(`convoys: ${checkedCars} car-poses on the track (${docked} docked from a join), ${branchCars} on branches, ${tSamples.length} moments`);
+console.log(`splits: ${splitStats.nodes} nodes in ${SPLIT_KM} km (${splitStats.branch} taken off), spacing ${(Math.min(...splitStats.spacing.slice(1)) / 1000).toFixed(1)}–${(Math.max(...splitStats.spacing.slice(1)) / 1000).toFixed(1)} km`);
 if (failures.length) {
   console.log(`\n${failures.length} problem(s):`);
   for (const f of failures.slice(0, 25)) console.log(`  - ${f}`);

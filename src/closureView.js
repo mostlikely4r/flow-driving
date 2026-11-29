@@ -3,7 +3,7 @@
 // the lane line for the rest of the closed stretch.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { laneLat } from './layout.js';
+import { laneLat, nLanes } from './layout.js';
 
 function arrowBoardTexture(dir) {
   const c = document.createElement('canvas');
@@ -74,11 +74,11 @@ export class ClosureView {
         this.items.delete(c);
       }
     }
-    for (const c of closures) if (!this.items.has(c) && c.lane < CONFIG.lanes) this.build(c);
+    for (const c of closures) if (!this.items.has(c) && c.lane < nLanes()) this.build(c);
   }
 
   build(c) {
-    const N = CONFIG.lanes;
+    const N = nLanes();
     const W = CONFIG.laneWidth;
     const group = new THREE.Group();
     const latC = laneLat(c.lane);
