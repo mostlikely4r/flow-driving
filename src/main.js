@@ -497,6 +497,15 @@ let time = 0;
 let lastBlink = false;
 let mode = null;
 
+// N walks these in order; 'grey' (F-64) is the dry overcast day, which is the
+// light most Dutch motorway driving actually happens in.
+const TIME_TOAST = {
+  day: 'Day · limit 100',
+  grey: 'Grey · limit 100',
+  dusk: 'Dusk · limit 130',
+  night: 'Night · limit 130',
+};
+
 function applyTime(m) {
   mode = m;
   env.setMode(m, CONFIG.world);
@@ -813,11 +822,11 @@ function handlePresses(pad) {
         hud.setView(VIEW_NAMES[VIEWS[viewIdx]]);
         break;
       case 'KeyN': {
-        const order = ['day', 'dusk', 'night'];
+        const order = ['day', 'grey', 'dusk', 'night'];
         const next = order[(order.indexOf(mode) + 1) % order.length];
         saveSetting('timeOfDay', next);
         applyTime(next);
-        hud.toast(next === 'day' ? 'Day · limit 100' : next === 'dusk' ? 'Dusk · limit 130' : 'Night · limit 130');
+        hud.toast(TIME_TOAST[next]);
         break;
       }
       case 'F9':

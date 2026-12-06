@@ -8,7 +8,7 @@
 // A `Sim` is the small bundle of state a drive needs:
 //   { road, player, traffic, msi, rng, time, closureDist, lastGantry, journal,
 //     notices, scenario }
-import { CONFIG, speedLimitKmh } from './config.js';
+import { CONFIG, speedLimitKmh, isDaylight } from './config.js';
 import { pedalStep } from './input.js';
 import { Route } from './route.js';
 import { setRouteLanes, nLanes } from './layout.js';
@@ -103,15 +103,15 @@ export function applyTimeSim(sim, tod) {
   for (const t of [sim.traffic, ...(sim.others || [])]) {
     t.night = night;
     t.densityScale = night ? CONFIG.nightTraffic : tod === 'dusk' ? 0.8 : 1;
-    t.setLimit(t.edge && sim.route ? classLimit(t.edge, tod) : tod === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight);
+    t.setLimit(t.edge && sim.route ? classLimit(t.edge, tod) : isDaylight(tod) ? CONFIG.speedLimitDay : CONFIG.speedLimitNight);
   }
-  sim.player.lightsOn = tod !== 'day';
+  sim.player.lightsOn = !isDaylight(tod);
 }
 
 /** F-30: a road class's limit at a time of day (the narrow class is 100 at all hours). */
 export function classLimit(edge, tod = CONFIG.timeOfDay) {
   if (edge.plain) return 100;
-  return tod === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
+  return isDaylight(tod) ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
 }
 
 /** F-30: the route a sim drives. With splits off it is exactly the `Road` it always was. */

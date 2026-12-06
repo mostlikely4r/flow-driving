@@ -1179,3 +1179,26 @@ From I-2, 2026-11-28 (a drive). Placement bugs in the scenery; the sim output mu
 - On the off-ramp, a small hectometre post stands behind the real one.
 
 Later slice: signs of any kind on the opposite carriageway (there are none now).
+
+## F-64 · Grey day
+- status: built
+- priority: P2
+- value: 3
+- effort: S
+- risk: Low
+- pillar: Authentic
+- milestone: M2
+
+A fourth time of day: the dry overcast one. Most Dutch motorway driving happens in flat grey light,
+and on such a day the sky is exactly the colour of the haze, so the horizon dissolves instead of
+cutting a line across it. From the drive photo of 2026-12-06 (A12, late autumn).
+
+Built 2026-12-06: `grey` in `MODES` (`src/environment.js`) — a dim sun with no shadows, a flat grey
+dome and the background set to the fog colour, fog in to 2.8 km, exposure 0.58 — on the N cycle
+between day and dusk, and in the menu's Time of day row. It is daylight, so the limit stays 100 and
+the lights stay off: `isDaylight()` in `src/config.js`, used by the sim, the journal and `scenario`.
+None of the other three modes changed, so the drive hashes hold. Rain on top of it just closes the
+fog in further.
+
+Still open from that photo, as its own item: the autumn wood (rust foliage and a taller, denser
+verge belt), and the dried washer arc on the glass, which belongs with the wipers in F-24 slice 2.

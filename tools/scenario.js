@@ -3,7 +3,7 @@
 // player watching); you=ai lets an ordinary AI driver play you.
 // Usage: npm run scenario <name> [sec=60] [limit=100] [you=lane|ai] [tag.param=value ...]
 import { Traffic, gapBetween, leaderIn } from '../src/traffic.js';
-import { CONFIG } from '../src/config.js';
+import { CONFIG, isDaylight } from '../src/config.js';
 import { KMH } from '../src/util.js';
 import { SCENARIOS, applyScenario } from '../src/scenarios.js';
 
@@ -16,7 +16,7 @@ if (!sc) {
   process.exit(1);
 }
 CONFIG.lanes = sc.lanes;
-const limit = +(args.limit || (sc.timeOfDay === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight));
+const limit = +(args.limit || (isDaylight(sc.timeOfDay) ? CONFIG.speedLimitDay : CONFIG.speedLimitNight));
 const seconds = +(args.sec || 60);
 const tr = new Traffic({ dir: 1, density: 0, ahead: 2000, behind: 1000, seed: 1, limitKmh: limit });
 const vehicles = applyScenario(tr, sc, 0, { includeYou: true });

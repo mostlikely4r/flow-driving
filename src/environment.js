@@ -15,6 +15,17 @@ const MODES = {
     sun: 0xffa060, sunI: 1.5, hemiSky: 0x5c6a8f, hemiGround: 0x2c2a22, hemiI: 0.45,
     fog: 0x8a7e86, fogNear: 200, fogFar: 3000, exposure: 0.75, bloom: 0.35, envI: 0.6,
   },
+  /**
+   * F-64: a dry overcast day — the A12 in November, which is most of the year.
+   * No sun disc and no shadows: the sky is one flat grey and it is the same grey
+   * as the haze, so the horizon dissolves instead of cutting a line across it.
+   * Daylight, so the limit and the lights stay those of `day`.
+   */
+  grey: {
+    elevation: 62, azimuth: 200, turbidity: 20, rayleigh: 0.45, mie: 0.025, mieG: 0.55,
+    sun: 0xd8dde3, sunI: 0.7, hemiSky: 0xa9b1ba, hemiGround: 0x4b4f47, hemiI: 1.25,
+    fog: 0xaeb6bb, fogNear: 200, fogFar: 2800, exposure: 0.58, bloom: 0.08, envI: 0.8,
+  },
   night: {
     sun: 0x8ea6e0, sunI: 0.035, hemiSky: 0x1d2742, hemiGround: 0x070806, hemiI: 0.035,
     fog: 0x030408, fogNear: 60, fogFar: 2600, exposure: 1.0, bloom: 0.75, envI: 0.12,
@@ -171,8 +182,8 @@ export class Environment {
       ns.scale.setScalar(0.02);
       if (rain) ns.children[1].visible = false; // no stars through the cloud
       sc.add(ns);
-    } else if (rain) {
-      // overcast: an even grey dome, a little lighter overhead
+    } else if (rain || mode === 'grey') {
+      // overcast: an even grey dome, a little lighter overhead (F-64: dry grey too)
       sc.add(new THREE.Mesh(new THREE.SphereGeometry(100, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(m.fog).multiplyScalar(1.1), side: THREE.BackSide })));
     } else {
       const sky = new Sky();
@@ -213,8 +224,10 @@ export class Environment {
     this.rain = !!rain;
     const m = this.modeTable(mode, world, this.rain);
     const night = mode === 'night';
+    // F-64: no sun disc when it is grey, and the fog colour is the whole sky
+    const overcast = this.rain || mode === 'grey';
     // in the rain the day sky is an even overcast grey: the background is the fog colour
-    this.sky.visible = !night && !this.rain;
+    this.sky.visible = !night && !overcast;
     this.nightSky.visible = night;
     // the stars and the moon are behind the cloud in the rain
     for (const c of this.nightSky.children.slice(1)) c.visible = !this.rain;
@@ -226,14 +239,14 @@ export class Environment {
     }
     this.sun.color.set(m.sun);
     this.sun.intensity = m.sunI;
-    this.sun.castShadow = CONFIG.shadows && !night && !this.rain; // overcast: no hard shadows
+    this.sun.castShadow = CONFIG.shadows && !night && !overcast; // overcast: no hard shadows
     this.hemi.color.set(m.hemiSky);
     this.hemi.groundColor.set(m.hemiGround);
     this.hemi.intensity = m.hemiI;
     this.scene.fog.color.set(m.fog);
     this.scene.fog.near = m.fogNear;
     this.scene.fog.far = m.fogFar;
-    this.scene.background = night ? new THREE.Color(0x010204) : this.rain ? new THREE.Color(m.fog) : null;
+    this.scene.background = night ? new THREE.Color(0x010204) : overcast ? new THREE.Color(m.fog) : null;
     this.scene.environment = this.envFor(mode, world, this.rain);
     this.scene.environmentIntensity = m.envI;
     this.renderer.toneMappingExposure = m.exposure;

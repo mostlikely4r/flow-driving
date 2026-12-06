@@ -13,7 +13,8 @@ export const DEFAULTS = {
   splits: false,
 
   // --- time of day & limits (Dutch: 100 from 6-19h, 130 at night) ---
-  timeOfDay: 'day', // 'day' | 'dusk' | 'night'
+  // 'grey' is the dry overcast day (F-64): daylight, so the same 100 as 'day'.
+  timeOfDay: 'day', // 'day' | 'grey' | 'dusk' | 'night'
 
   // --- F-24 rain: a toggle, not a weather timeline ---
   // Every number in `wet` is a proposal from general driving research, held to
@@ -228,6 +229,11 @@ export function resetSettings() {
   }
 }
 
+/** F-64: day and the grey overcast day are the 100 hours; dusk and night are 130. */
+export function isDaylight(tod = CONFIG.timeOfDay) {
+  return tod === 'day' || tod === 'grey';
+}
+
 export function speedLimitKmh() {
-  return CONFIG.timeOfDay === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
+  return isDaylight() ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
 }

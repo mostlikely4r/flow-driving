@@ -19,7 +19,7 @@
 // sample or at any moment since the previous one, and the exact on/off moments
 // are `brake-on` / `brake-off` events. A tap shorter than 1/hz s would otherwise
 // fall between two samples and leave no trace.
-import { CONFIG, DEFAULTS } from './config.js';
+import { CONFIG, DEFAULTS, isDaylight } from './config.js';
 import { KMH } from './util.js';
 import { laneLat, nLanes } from './layout.js';
 
@@ -137,7 +137,7 @@ export class Journal {
         ...(CONFIG.splits ? { splits: true } : {}),
         laneWidth: CONFIG.laneWidth,
         playerLen,
-        limitKmh: limitKmh ?? (timeOfDay === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight),
+        limitKmh: limitKmh ?? (isDaylight(timeOfDay) ? CONFIG.speedLimitDay : CONFIG.speedLimitNight),
         startedAt: new Date().toISOString(),
         config: configDiff(),
         moments: { ...CONFIG.moments },
@@ -397,7 +397,7 @@ export class Journal {
 
 /** Fallback when the caller did not pass a limit; keeps journal.js DOM-free. */
 function playerLimitKmh() {
-  return CONFIG.timeOfDay === 'day' ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
+  return isDaylight() ? CONFIG.speedLimitDay : CONFIG.speedLimitNight;
 }
 
 // ------------------------------------------------------------------ helpers
