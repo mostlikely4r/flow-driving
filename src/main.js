@@ -59,6 +59,7 @@ const SCENARIO = SCENARIOS[SCENARIO_NAME] || null;
 if (SCENARIO) {
   CONFIG.lanes = SCENARIO.lanes;
   if (SCENARIO.splits) CONFIG.splits = true; // (F-30: so the journal says so)
+  if (SCENARIO.junctionDrive) CONFIG.junctionDrive = true; // (F-65)
   if (SCENARIO.timeOfDay) CONFIG.timeOfDay = SCENARIO.timeOfDay;
 }
 
@@ -98,6 +99,8 @@ const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
 // F-30: free play in the browser meets a split every 15-25 km; a scenario or a
 // replay only when it says so (a replay takes it from its config)
 if (!REPLAY && !SCENARIO) CONFIG.splits = true;
+// F-65: and the junctions are places you can drive into and out of
+if (!REPLAY && !SCENARIO) CONFIG.junctionDrive = true;
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
 const scenery = new Scenery(scene, road);
@@ -1031,8 +1034,8 @@ function updateCamera(dt, pad) {
     chaseYaw += dy * approach(4, dt);
     const yawC = chaseYaw + lookYaw;
     const px = playerVis.front.position.x, pz = playerVis.front.position.z;
-    camera.position.set(px - Math.sin(yawC) * 7.6, 2.55, pz - Math.cos(yawC) * 7.6);
-    camera.lookAt(_v3.set(px + Math.sin(yawC) * 6, 1.1, pz + Math.cos(yawC) * 6));
+    camera.position.set(px - Math.sin(yawC) * 7.6, 2.55 + player.y, pz - Math.cos(yawC) * 7.6);
+    camera.lookAt(_v3.set(px + Math.sin(yawC) * 6, 1.1 + player.y, pz + Math.cos(yawC) * 6));
     camera.near = 0.3;
   }
   camera.updateProjectionMatrix();
@@ -1065,9 +1068,7 @@ function frame(now) {
     stepSim(sim, dt, ctl);
     // F-30: taking a split's branch hands you to that road's traffic
     traffic = sim.traffic;
-    // the other carriageway, same substep count (it has no effect on your lane)
-    const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
-    for (let i = 0; i < tsub; i++) oncoming.step(dt / tsub, player.s, null);
+    // (the other carriageway is stepped inside stepSim, F-65: it can be yours)
     stats.update(dt, player, traffic, (t, k) => hud.toast(t, k));
     for (const n of sim.notices.splice(0)) {
       if (n.type === 'red-cross') {
@@ -1106,7 +1107,7 @@ function frame(now) {
   // ----- visuals
   const night = mode !== 'day';
   const lights = player.lightsOn;
-  TrafficView.pose(playerVis, player.x, player.z, player.yaw, clamp(-player.acc * 0.004, -0.012, 0.018), 0);
+  TrafficView.pose(playerVis, player.x, player.z, player.yaw, clamp(-player.acc * 0.004, -0.012, 0.018), 0, player.y);
   steeringWheel.rotation.z = -player.steerVis * 1.6;
   // The real lights stay weak so a white van ahead isn't blown out; the road
   // itself is lit by a ground beam below and the retroreflective lines.
@@ -1116,8 +1117,8 @@ function frame(now) {
   {
     let near = Infinity;
     for (const veh of traffic.vehicles) {
-      const dl = veh.u - player.s - (veh.len + player.len) / 2;
-      const dlat = Math.abs(veh.latLocal - player.lat);
+      const dl = veh.u - player.u - (veh.len + player.len) / 2;
+      const dlat = Math.abs(veh.latLocal - player.latLocal);
       if (dl < -1 || dl > 40 || dlat > 4.5) continue;
       near = Math.min(near, Math.max(0.5, dl) * (dlat > 2 ? 1.8 : 1));
     }
@@ -1127,7 +1128,7 @@ function frame(now) {
   for (const l of headLows) l.intensity = lights ? 16 * headDim : 0;
   {
     const bu = scenery.M.marking.userData.beam;
-    bu.uBeamPos.value.set(player.x, 0, player.z);
+    bu.uBeamPos.value.set(player.x, player.y, player.z);
     bu.uBeamDir.value.set(Math.sin(player.yaw), Math.cos(player.yaw));
     bu.uBeam.value = lights ? (mode === 'night' ? 1 : mode === 'dusk' ? 0.35 : 0) : 0;
     bu.uHigh.value = player.highBeam || player.flashT > 0 ? 1 : 0;
@@ -1215,7 +1216,7 @@ function frame(now) {
     hud.showStats(stats);
   }
 
-  laneMap.update(dt, traffic, player, traffic.limitKmh, paused || !started);
+  laneMap.update(dt, player.dir < 0 && oncoming ? oncoming : traffic, player, traffic.limitKmh, paused || !started);
 
   // ----- render
   const v = VIEWS[viewIdx];

@@ -109,3 +109,18 @@ standstill.)
 `npm run dev`, menu → Traffic 25, drive a minute in the cockpit view with the fps counter on: it
 should hold 60, and nothing about the cars (colours, lights, indicators, the patser's smoked tail
 lamps, trailers swinging) looks different. Then at night.
+
+## P-10 · The junction you can drive
+- from: Q-29
+- plan: docs/specs/F-65-aansluiting.md
+- added: 2026-12-06
+
+`npm run dev`, then take the first exit (or open `?dev&scenario=junction`). Pull into the exit
+lane, climb the exit road and drive round the roundabout: the crossing road to the left leads past
+the trees to the distribution centre; the on-ramp is half a ring round and puts you back on the
+motorway; three-quarters round, over the bridge, is the second roundabout, and its on-ramp drops
+you onto the other carriageway — with the traffic going the other way, and the bridge now behind
+your shoulder. Does the ring read as a Dutch one from the seat, does the exit road feel like a road
+and not a ramp in a game, is the crossing road worth driving 200 m for, and does the flip feel like
+a turn-around and not a teleport? The cars still vanish at the give-way at the top: AI on the ring
+is the next slice.

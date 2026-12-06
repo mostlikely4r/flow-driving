@@ -68,9 +68,9 @@ export class LaneMap {
     for (const veh of traffic.vehicles) {
       // during a lane change, count the car in the lane it's mostly in
       const lane = veh.state === 'move' && veh.lcT > 0.5 ? veh.targetLane : veh.lane;
-      row.set(veh.id, { lane, s: traffic.dir * veh.u, v: veh.v });
+      row.set(veh.id, { lane, s: veh.u, v: veh.v }); // (F-65: in the travel frame, so the other carriageway reads too)
     }
-    row.set(-1, { lane: player.lane, s: player.s, v: player.v });
+    row.set(-1, { lane: player.lane, s: player.u, v: player.v });
     this.rows.unshift(row);
     if (this.rows.length > ROWS) this.rows.length = ROWS;
     this.diagDirty = true;
@@ -113,7 +113,7 @@ export class LaneMap {
 
     const pad = 8;
     const iw = W - 2 * pad;
-    const s0 = player.s - this.span * (1 - AHEAD);
+    const s0 = player.u - this.span * (1 - AHEAD);
     const pxm = iw / this.span;
     const X = (s) => pad + (s - s0) * pxm;
 
@@ -122,8 +122,8 @@ export class LaneMap {
     c.fillStyle = 'rgba(220, 230, 240, 0.75)';
     c.textBaseline = 'middle';
     const step = this.span <= 150 ? 25 : this.span <= 300 ? 50 : this.span <= 600 ? 100 : this.span <= 1200 ? 200 : 500;
-    for (let m = Math.ceil((s0 - player.s) / step) * step; m <= this.span * AHEAD; m += step) {
-      const x = X(player.s + m);
+    for (let m = Math.ceil((s0 - player.u) / step) * step; m <= this.span * AHEAD; m += step) {
+      const x = X(player.u + m);
       c.fillRect(x, top - 5, 1, 4);
       if (m !== 0 && x < W - 190) c.fillText(`${m > 0 ? '+' : ''}${m}`, x + 2, top - 10);
     }
@@ -321,10 +321,10 @@ export class LaneMap {
     const TAG = { leasebak: 'L', patser: 'P', pensioner: 'O', sok: 'S', family: 'F', whitevan: 'W', ev: 'E' };
     for (const veh of traffic.vehicles) {
       const tag = veh.drives ? TAG[veh.drives] : veh.type === 'truck' ? 'T' : veh.type === 'van' ? 'v' : '';
-      drawVeh(traffic.dir * veh.u, veh.latLocal, veh.len, veh.width || 1.8, veh.v, veh.brake, veh.indicator, false, tag, !!veh.exit);
+      drawVeh(veh.u, veh.latLocal, veh.len, veh.width || 1.8, veh.v, veh.brake, veh.indicator, false, tag, !!veh.exit);
     }
     const pBrake = player.brake > 0.05 || (player.acc < -1 && !player.cc.on);
-    drawVeh(player.s, player.lat, player.len, player.width, player.v, pBrake, player.ind, true, 'YOU');
+    drawVeh(player.u, player.latLocal, player.len, player.width, player.v, pBrake, player.ind, true, 'YOU');
 
     if (this.mode === 2) this.drawDiagram(c, W, mapH, X, pad, iw, player, limit, dpr);
   }
@@ -339,7 +339,7 @@ export class LaneMap {
     const lane = player.lane;
     const H = ROWS;
     const spanS = Math.max(600, this.span * 1.5); // metres shown vertically
-    const sTop = player.s + spanS * 0.45, sBot = player.s - spanS * 0.55;
+    const sTop = player.u + spanS * 0.45, sBot = player.u - spanS * 0.55;
     c.fillStyle = 'rgba(220, 230, 240, 0.75)';
     c.font = '600 10px system-ui, sans-serif';
     c.fillText(`time-space · your lane (${lane}) · ${(ROWS * SAMPLE_DT) | 0} s → now · road ${Math.round(spanS)} m (ahead up) · flat line = stopped · waves creep down`, pad, y0 + 8);

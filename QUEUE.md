@@ -86,6 +86,19 @@ Tier pair: an architecture choice (a second traffic model) the rest of the sim l
 
 ## Done
 
+## Q-29 · The aansluiting you can drive: exit, roundabout, the other way · build
+- state: done
+- done: 2026-12-06
+- who: strong
+- backlog: F-65
+- plan: docs/specs/F-65-aansluiting.md
+- added: 2026-12-06
+
+Step 1: the drivable junction (both roundabouts, both on-ramps, the crossing road, the other
+carriageway), drawn and driven from the same marks; `?scenario=junction`; `npm run junction`.
+Changes F-31's decided "you only rejoin in the direction you were going". AI on the ring is the
+next slice.
+
 ## Q-27 · Rolling zip, slice 1: calm queues and the zip at the red cross · build
 - state: done
 - done: 2026-11-29

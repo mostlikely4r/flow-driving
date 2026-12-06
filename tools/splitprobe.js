@@ -67,7 +67,7 @@ function run(seed, group) {
     if (!p.cc.on) p.toggleCruise();
     p.cc.set = 100;
     stepSim(sim, dt, ctl);
-    for (let k = 0; k < 2; k++) onc.step(dt / 2, p.s, null);
+    // (the oncoming carriageway is stepped inside stepSim now: F-65)
     for (const ev of drainEvents(sim)) {
       if (ev.type === 'crash') {
         crashes++;

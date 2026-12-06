@@ -63,6 +63,7 @@ export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random,
   if (sc && sc.lanes) CONFIG.lanes = sc.lanes;
   if (timeOfDay) CONFIG.timeOfDay = timeOfDay;
   setRouteLanes(null);
+  CONFIG.junctionDrive = !!(sc && sc.junctionDrive); // (F-65: per sim, not sticky)
 
   // F-30: the route (with splits only when asked: the scenario, the caller, or CONFIG)
   const road = makeRoute(seed, sc, splits);
@@ -124,6 +125,8 @@ export function makeRoute(seed, sc = null, splits = null) {
 /** The limit that applies to you right now: matrix sign over your lane, or the normal one. */
 export function playerLimit(sim) {
   const p = sim.player;
+  // F-65: on the other carriageway there are no matrix signs of yours: the road's own limit
+  if (p.dir < 0) return speedLimitKmh();
   const lim = sim.msi ? sim.msi.limitAt(p.s, p.lane) : null;
   // F-30: the class of the road you are on sets the limit (the narrow class: 100 at all hours)
   const base = sim.route ? classLimit(sim.route.edgeAt(p.s)) : speedLimitKmh();
@@ -133,14 +136,19 @@ export function playerLimit(sim) {
 /** One frame of physics: player ≤ 1/120, traffic ≤ 1/30, then signs, closures, journal. */
 export function stepSim(sim, dt, ctl) {
   const p = sim.player;
+  // F-65: driving the other carriageway, its traffic is the one around you
+  const near = p.dir < 0 && sim.oncoming ? sim.oncoming : sim.traffic;
   const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
   const h = dt / sub;
-  for (let i = 0; i < sub; i++) p.update(h, ctl, sim.traffic);
-  if (sim.route) updateSplits(sim);
+  for (let i = 0; i < sub; i++) p.update(h, ctl, near);
+  if (sim.route && p.dir > 0) updateSplits(sim);
   const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
   for (let i = 0; i < tsub; i++) {
-    sim.traffic.step(dt / tsub, p.s, p.proxy);
+    sim.traffic.step(dt / tsub, p.s, p.dir > 0 ? p.proxy : null);
     for (const o of sim.others) o.step(dt / tsub, p.s, null);
+    // the other carriageway: stepped here (it used to be main.js's own loop), with
+    // your proxy when you are on it
+    if (sim.oncoming) sim.oncoming.step(dt / tsub, p.s, p.dir < 0 ? p.proxy : null);
   }
   if (sim.msi) sim.msi.update(dt, p.s);
   updateClosures(sim, dt);
@@ -157,7 +165,7 @@ export function stepSim(sim, dt, ctl) {
  */
 export function updateClosures(sim, dt) {
   const { player, traffic } = sim;
-  if (!sim.scenario && nLanes() >= 2) {
+  if (!sim.scenario && nLanes() >= 2 && player.dir > 0) {
     sim.closureDist += player.v * dt;
     if (sim.closureDist > 1000) {
       sim.closureDist -= 1000;

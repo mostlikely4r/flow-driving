@@ -9,6 +9,13 @@ that plan's sections 5.1–5.6 first. Talked through with the user on 2026-11-27
 yes to in the talk. *Proposal* marks the planner's own; the builder may change a proposal's numbers
 or mechanism if the code or a measurement says so, and notes why in this file and the BACKLOG line.
 
+**Changed by F-65 (2026-12-06):** the two *decided* rules "you only rejoin the motorway in the
+direction you were going" and "the far roundabout's on-ramp is closed" are dropped. The user asked
+for the full intersection: both on-ramps open, and the other carriageway drivable the other way.
+That is built (for the player) in `docs/specs/F-65-aansluiting.md`, on today's junction, so this
+plan's sections 1, 5.5 and 7 read as history where they say the far side is closed. What stays
+here is the N-road beyond the roundabout.
+
 ## 1. Why
 
 What the user said (2026-11-27):

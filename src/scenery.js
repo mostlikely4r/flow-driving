@@ -33,7 +33,9 @@ import {
   crossRoadY,
   DUTCH_PLACES as DUTCH_PLACES_J,
   ROUTES as ROUTES_J,
+  RAMP_TOP_LAT,
 } from './junctions.js';
+import { ringsOf, RING, ARM_END } from './junctionDrive.js';
 
 export const CHUNK = 200;
 // Most Dutch motorways are unlit nowadays; lighting stays near junctions.
@@ -257,6 +259,10 @@ export class Scenery {
     M.dockLamp = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xeef4ff, emissiveIntensity: 0 });
     // F-30: the split's crash cushion and the connector's surface (a touch above the ground it joins)
     M.cushion = new THREE.MeshStandardMaterial({ color: 0xf0c419, roughness: 0.6 });
+    // F-65: the roundabout's red setts, its kerbs and the barrier at the crossing road's end
+    M.sett = new THREE.MeshStandardMaterial({ color: 0x8d4a3c, roughness: 0.92 });
+    M.kerb = new THREE.MeshStandardMaterial({ color: 0xb8b5ab, roughness: 0.8 });
+    M.barrierRed = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.55 });
     M.connAsphalt = new THREE.MeshStandardMaterial({ color: 0x3e3f42, roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     M.poolWhite = M.pool.clone();
     M.poolWhite.color.set(0xcfe0ff);
@@ -882,6 +888,105 @@ export class Scenery {
     for (const sg of [1, -1]) this.junctionRoad(j, sg, c0, c1, { bucket, ox, oz, road });
     this.junctionPavement(j, c0, c1, { bucket, ox, oz, road, local });
     this.junctionSigns(j, c0, c1, { group, ch, bucket, ox, oz, road });
+    // F-65: the two roundabouts on the embankment and the crossing road's ends
+    if (Math.abs(j.sBridge - c0) < 400 || Math.abs(j.sBridge - c1) < 400) {
+      this.junctionRoundabouts(j, { bucket, ox, oz, road });
+      this.junctionArmEnds(j, { bucket, ox, oz, road });
+    }
+  }
+
+  /**
+   * The two roundabouts of an aansluiting (F-65): a circular embankment top,
+   * the ring road with its edge lines, the red sett apron, the raised island,
+   * the give-way teeth at the four arms and two masts.
+   */
+  junctionRoundabouts(j, { bucket, ox, oz, road }) {
+    const p = road.sample(j.sBridge, {});
+    const y0 = crossRoadY(Math.abs(RAMP_TOP_LAT()));
+    const asph = bucket('asphalt');
+    const mk = bucket('marking');
+    const grass = bucket('grass');
+    const kerb = bucket('kerb');
+    const sett = bucket('sett');
+    const steel = bucket('steel');
+    const posts = bucket('post');
+    const lamp = bucket('lampHead');
+    const N = 48;
+    const TAU = Math.PI * 2;
+    for (const ring of ringsOf(j)) {
+      const latC = ring.lat;
+      const P = (ds, dl, y) => [
+        p.x - ox + p.tx * ds + p.nx * (latC + dl), y,
+        p.z - oz + p.tz * ds + p.nz * (latC + dl),
+      ];
+      const at = (r, a, y) => P(Math.cos(a) * r, Math.sin(a) * r, y);
+      // the circular top of the embankment, and its side down to the polder
+      for (let i = 0; i < N; i++) {
+        const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
+        groundQuad(grass, P(0, 0, y0 - 0.02), at(RING.rPlateau, a0, y0 - 0.02), at(RING.rPlateau, a1, y0 - 0.02), P(0, 0, y0 - 0.02));
+        const A = at(RING.rPlateau, a0, y0 - 0.02), B = at(RING.rPlateau, a1, y0 - 0.02);
+        grass.quad([A[0], -0.3, A[2]], [B[0], -0.3, B[2]], B, A, [0, 0], [1, 0], [1, 1], [0, 1]);
+      }
+      const annulus = (r0, r1, y, b, uv = 16) => {
+        for (let i = 0; i < N; i++) {
+          const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
+          const A0 = at(r0, a0, y), A1 = at(r1, a0, y), B1 = at(r1, a1, y), B0 = at(r0, a1, y);
+          const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+          groundQuad(b, A0, A1, B1, B0, [
+            [(c0 * r0) / uv, (s0 * r0) / uv], [(c0 * r1) / uv, (s0 * r1) / uv],
+            [(c1 * r1) / uv, (s1 * r1) / uv], [(c1 * r0) / uv, (s1 * r0) / uv],
+          ]);
+        }
+      };
+      annulus(RING.rIsland, RING.rOuter, y0, asph);
+      annulus(RING.rIsland, RING.rIsland + 0.15, y0 + 0.012, mk);
+      annulus(RING.rOuter - 0.15, RING.rOuter, y0 + 0.012, mk);
+      annulus(RING.rApron, RING.rIsland, y0 + 0.03, sett);
+      for (let i = 0; i < N; i++) { // the island itself, raised behind its kerb
+        const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
+        groundQuad(grass, P(0, 0, y0 + 0.12), at(RING.rApron, a0, y0 + 0.12), at(RING.rApron, a1, y0 + 0.12), P(0, 0, y0 + 0.12));
+        const A = at(RING.rApron, a0, y0 + 0.12), B = at(RING.rApron, a1, y0 + 0.12);
+        kerb.quad([A[0], y0 + 0.03, A[2]], [B[0], y0 + 0.03, B[2]], B, A, [0, 0], [1, 0], [1, 1], [0, 1]);
+      }
+      // give-way teeth across the entering lane of each of the four arms
+      for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const arm = (r, t) => P(ca * r - sa * t, sa * r + ca * t, y0 + 0.014);
+        for (let k = -2; k <= 2; k++) {
+          const t0 = k * 0.9 - 0.22, t1 = k * 0.9 + 0.22;
+          groundQuad(mk, arm(RING.rOuter + 0.35, t0), arm(RING.rOuter + 1.25, t0), arm(RING.rOuter + 1.25, t1), arm(RING.rOuter + 0.35, t1));
+        }
+      }
+      // two masts on the plateau, over the ring
+      for (const a of [0.8, 3.9]) {
+        const b = at(RING.rOuter + 3.2, a, y0);
+        posts.addGeo(new THREE.CylinderGeometry(0.09, 0.12, 7.4, 6), mat(b[0], y0 + 3.7, b[2], 0));
+        steel.addGeo(new THREE.BoxGeometry(0.12, 0.12, 2.0), mat(b[0] + Math.cos(a) * -1.0, y0 + 7.35, b[2] + Math.sin(a) * -1.0, a + Math.PI / 2));
+        lamp.addGeo(new THREE.BoxGeometry(0.55, 0.16, 0.3), mat(b[0] + Math.cos(a) * -1.9, y0 + 7.2, b[2] + Math.sin(a) * -1.9, a + Math.PI / 2));
+      }
+    }
+  }
+
+  /** The crossing road stops at the drawn world: a red-and-white barrier says so (F-65). */
+  junctionArmEnds(j, { bucket, ox, oz, road }) {
+    const p = road.sample(j.sBridge, {});
+    const steel = bucket('steel');
+    const red = bucket('barrierRed');
+    const white = bucket('marking');
+    for (const sg of [1, -1]) {
+      const lat = sg * (ARM_END - 1.6);
+      const y = crossRoadY(ARM_END - 1.6);
+      for (let k = 0; k < 6; k++) { // six boards across the road's width (which is along s)
+        const ds0 = -3.3 + k * 1.1, ds1 = ds0 + 1.05;
+        const P = (ds, yy) => [p.x - ox + p.tx * ds + p.nx * lat, yy, p.z - oz + p.tz * ds + p.nz * lat];
+        (k % 2 ? red : white).quad(P(ds0, y + 0.5), P(ds1, y + 0.5), P(ds1, y + 0.95), P(ds0, y + 0.95), [0, 0], [1, 0], [1, 1], [0, 1]);
+      }
+      for (const ds of [-3.3, 3.3]) {
+        const P = (d) => [p.x - ox + p.tx * d + p.nx * lat, 0, p.z - oz + p.tz * d + p.nz * lat];
+        const q = P(ds);
+        steel.addGeo(new THREE.BoxGeometry(0.14, 1.05, 0.14), mat(q[0], y + 0.5, q[2], 0));
+      }
+    }
   }
 
   /** The bridge over the motorway and the crossing road on top of it. */
@@ -898,11 +1003,14 @@ export class Scenery {
     const asph = bucket('asphalt');
     const mk = bucket('marking');
     const P = (t, off, y) => [x + rx * t + wx * off, y, z + rz * t + wz * off];
+    // (F-65: the crossing road's asphalt stops where each roundabout's ring begins)
+    const rings = ringsOf(j);
+    const inRing = (t) => rings.some((r) => Math.abs(t - r.lat) < RING.rOuter + 0.6);
     let prev = null;
     for (let t = -300; t <= 300 + 1e-6; t += 10) {
       const y = yAt(Math.abs(t));
       const row = { t, a: P(t, -halfW, y), b: P(t, halfW, y) };
-      if (prev) {
+      if (prev && !inRing(t) && !inRing(prev.t)) {
         groundQuad(asph, prev.a, prev.b, row.b, row.a, [[0, prev.t / 16], [1, prev.t / 16], [1, row.t / 16], [0, row.t / 16]]);
         // centre line down the crossing road
         if (Math.abs(t) > G + 7) {
@@ -931,10 +1039,14 @@ export class Scenery {
       // the road widens to about 6 m up on the embankment, as the strip's own width at the gore
       const halfAt = (q) => CONFIG.laneWidth / 2 + 1.25 * clamp(q.y / DECK_Y, 0, 1);
       const rowsN = [];
+      // F-65: the ribbon stops where its roundabout's ring begins (the ring's own
+      // asphalt takes over, so no edge line runs across it to the island)
+      const ring = { s: j.sBridge, lat: sg * RAMP_TOP_LAT() };
       for (let s = a0; s <= b0 + 1e-6; s += 5) {
         const ss = Math.min(s, b0);
         const p = road.sample(ss, {});
         const q = seg.at(ss);
+        if (Math.hypot(ss - ring.s, q.lat - ring.lat) < RING.rOuter + 0.4) continue;
         const hw = halfAt(q);
         const y = q.y + 0.01;
         const toe = 2 * Math.max(0, q.y + 0.3);

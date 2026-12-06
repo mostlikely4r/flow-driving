@@ -27,7 +27,8 @@
     "bottest": "node tools/bottest.js",
     "perf": "node tools/perf.js",
     "rain": "node tools/rain.js",
-    "jams": "node tools/jams.js"
+    "jams": "node tools/jams.js",
+    "junction": "node tools/junction.js"
   },
   "dependencies": {
     "three": "^0.170.0"

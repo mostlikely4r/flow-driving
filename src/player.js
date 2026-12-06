@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 import { KMH, clamp, wrapAngle } from './util.js';
 import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes } from './layout.js';
 import { leaderIn, gapBetween, idm } from './traffic.js';
+import { junctionDriveAt } from './junctionDrive.js';
 
 const MASS = 1480;
 const POWER = 115e3; // W
@@ -25,6 +26,14 @@ export class Player {
     this.width = 1.84;
     this.s = 0;
     this.lat = laneLat(Math.min(1, nLanes() - 1));
+    // F-65: the direction you travel in. +1 our carriageway, −1 the other one
+    // after the far on-ramp. `u` and `latLocal` are the travel frame's
+    // coordinates (u = dir * s, latLocal = dir * lat), as a Traffic uses them.
+    this.dir = 1;
+    this.u = this.s;
+    this.latLocal = this.lat;
+    this.y = 0; // height of the surface under the car (a junction's embankment)
+    this.drive = null; // the junction surface the car is on (null: the motorway)
     const p = road.toWorld(this.s, this.lat);
     this.x = p.x;
     this.z = p.z;
@@ -73,7 +82,8 @@ export class Player {
 
   /** Put the car in the centre of a lane at a speed with cruise engaged (scenarios). */
   placeInLane(lane, kmh) {
-    this.lat = laneLat(lane);
+    this.latLocal = laneLat(lane);
+    this.lat = this.dir * this.latLocal;
     const p = this.road.toWorld(this.s, this.lat);
     this.x = p.x;
     this.z = p.z;
@@ -146,6 +156,7 @@ export class Player {
   update(dt, ctl, traffic) {
     this.clock += dt;
     const road = this.road;
+    let dir = this.dir; // (the far ramp's foot may flip it below)
     // ---- steering
     let steer;
     if (ctl.analog) {
@@ -171,8 +182,9 @@ export class Player {
     const rp = road.project(this.x, this.z, this.s);
     this.roadH = rp.h;
     let yawRate = -v * kappa;
-    if (CONFIG.steeringAssist >= 1) yawRate += v * rp.k;
-    const err = wrapAngle(this.yaw - rp.h);
+    // F-65: driving the other way, the road's curvature is seen reversed
+    if (CONFIG.steeringAssist >= 1) yawRate += v * rp.k * dir;
+    const err = wrapAngle(this.yaw - rp.h - (dir < 0 ? Math.PI : 0));
     this.headingErr = err;
     if (Math.abs(steer) < 0.02) this.noInputT += dt;
     else this.noInputT = 0;
@@ -230,30 +242,76 @@ export class Player {
     this.s = pp.s;
     this.lat = pp.lat;
     // F-30: crossing a gore nose picks the road (and may re-measure lat from the branch)
-    const rt = this.onRoute ? this.onRoute(this, sPrev) : null;
+    const rt = this.onRoute && dir > 0 ? this.onRoute(this, sPrev) : null;
     if (rt) {
       pp = road.project(this.x, this.z, this.s);
       if (rt.traffic) traffic = rt.traffic; // (on the branch, the cars around you are the branch's)
     }
     this.s = pp.s;
     this.lat = pp.lat;
-    this.vAlong = this.v * Math.cos(wrapAngle(this.yaw - pp.h));
+    this.u = dir * this.s;
+    this.latLocal = dir * this.lat;
+    // F-65: off the motorway the road's own direction means little (a roundabout,
+    // the crossing road): the HUD shows the speed the car is actually doing.
+    this.vAlong = this.drive ? this.v : this.v * Math.cos(wrapAngle(this.yaw - pp.h - (dir < 0 ? Math.PI : 0)));
 
-    // ---- barriers (F-30: they move with a split's lanes, and converge at its nose)
+    // ---- barriers, and the junction's own surfaces (F-65)
     const hw = this.width / 2;
-    const bar = road.barriersAt ? road.barriersAt(this.s) : null;
-    const minLat = (bar ? bar.lo : 0.32) + hw;
-    const maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
-    if (this.lat < minLat || this.lat > maxLat) {
-      const target = clamp(this.lat, minLat, maxLat);
-      const d = target - this.lat;
-      const p = road.sample(this.s);
-      this.x += p.nx * d;
-      this.z += p.nz * d;
-      this.lat = target;
-      const e2 = wrapAngle(this.yaw - pp.h);
-      this.yaw -= e2 * Math.min(1, 6 * dt);
+    this.drive = junctionDriveAt(this.s, this.lat, hw, this.y);
+    let clamped = false;
+    if (this.drive) {
+      const d = this.drive;
+      // a corridor: a raised ribbon's own rail, the bridge parapets, the arm's end
+      if (d.latLo != null && this.lat < d.latLo) {
+        this.lat = d.latLo;
+        clamped = true;
+      } else if (d.latHi != null && this.lat > d.latHi) {
+        this.lat = d.latHi;
+        clamped = true;
+      }
+      const dsb = this.s - d.junction.sBridge;
+      if (d.dLo != null && dsb < d.dLo) {
+        this.s = d.junction.sBridge + d.dLo;
+        clamped = true;
+      } else if (d.dHi != null && dsb > d.dHi) {
+        this.s = d.junction.sBridge + d.dHi;
+        clamped = true;
+      }
+      this.y = d.y;
+      // grass, an apron or the island: the car drags and slows
+      if ((d.kind === 'grass' || d.kind === 'island') && this.v > 4) this.v -= 3.2 * dt;
+      // the foot of the far on-ramp: you are on the other carriageway now
+      if (d.flip && this.dir > 0) this.dir = -1;
+      this.drive = d;
+    } else {
+      // (F-30: a split's rails move with its lanes and converge at its nose;
+      // driving the other way, the split's rails are not yours)
+      const bar = dir > 0 && road.barriersAt ? road.barriersAt(this.s) : null;
+      const minLat = (bar ? bar.lo : 0.32) + hw;
+      const maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
+      // F-65: with the junctions drivable, the outer side is not a wall: you can
+      // run onto the verge and into the polder (it drags, and you can come back).
+      // The median barrier still holds.
+      const offRoad = CONFIG.junctionDrive && this.latLocal > maxLat;
+      if (this.latLocal < minLat) {
+        this.latLocal = minLat;
+        this.lat = this.dir * this.latLocal;
+        clamped = true;
+      } else if (!offRoad && this.latLocal > maxLat) {
+        this.latLocal = maxLat;
+        this.lat = this.dir * this.latLocal;
+        clamped = true;
+      }
+      this.y = offRoad ? -0.24 : 0;
+      if (offRoad && this.v > 4) this.v -= 3.2 * dt;
+    }
+    if (clamped) {
       this.v *= 1 - 0.9 * dt;
+      const p = road.sample(this.s);
+      this.x = p.x + p.nx * this.lat;
+      this.z = p.z + p.nz * this.lat;
+      const e2 = wrapAngle(this.yaw - pp.h - (this.dir < 0 ? Math.PI : 0));
+      this.yaw -= e2 * Math.min(1, 6 * dt);
       this.scrapeT = 0.15;
       if (this.clock - this.lastHit > 0.7) {
         this.emit('scrape', {});
@@ -261,21 +319,24 @@ export class Player {
       }
     }
     this.scrapeT = Math.max(0, this.scrapeT - dt);
+    dir = this.dir;
+    this.u = dir * this.s;
+    this.latLocal = dir * this.lat;
 
     // ---- collisions with traffic in our direction
     this.collide(traffic);
 
     // ---- lanes (F-30: inside a split zone the lanes −1, −2 on the right are lanes too)
-    const lo = road.layoutAt ? road.layoutAt(this.s).lo : 0;
-    this.lane = laneAt(this.lat, nLanes(), lo);
-    this.lanesOcc = lanesOccupied(this.lat, hw, 0.3, nLanes(), lo);
+    const lo = road.layoutAt && dir > 0 ? road.layoutAt(this.s).lo : 0;
+    this.lane = laneAt(this.latLocal, nLanes(), lo);
+    this.lanesOcc = lanesOccupied(this.latLocal, hw, 0.3, nLanes(), lo);
     if (this.lanesOcc.length === 0 && this.lane >= 0) this.lanesOcc = [this.lane];
 
     // ---- indicators: auto cancel after completing a lane change
     if (this.ind !== 0) {
       this.indT += dt;
       const cur = this.lane;
-      if (cur !== this.indStartLane && cur >= lo && Math.abs(this.lat - laneLat(cur)) < 0.55 && Math.abs(err) < 0.03) {
+      if (cur !== this.indStartLane && cur >= lo && Math.abs(this.latLocal - laneLat(cur)) < 0.55 && Math.abs(err) < 0.03) {
         this.ind = 0;
         this.emit('indicator', { dir: 0, auto: true });
       }
@@ -301,7 +362,7 @@ export class Player {
 
     // ---- proxy for the traffic model
     const px = this.proxy;
-    px.u = this.s;
+    px.u = this.u;
     px.v = Math.max(0, this.vAlong);
     px.v0 = Math.max(px.v, this.cc.on ? this.cc.set * KMH : px.v) + 0.5;
     px.lanesOcc = this.lanesOcc;
@@ -335,17 +396,20 @@ export class Player {
 
   collide(traffic) {
     const hw = this.width / 2;
-    // lane closures: the arrow-board truck at the start is solid
-    for (const c of traffic.closures || []) {
-      const dlat = c.obs.latLocal - this.lat;
+    const dir = this.dir;
+    const hTravel = this.roadH + (dir < 0 ? Math.PI : 0);
+    // lane closures: the arrow-board truck at the start is solid (ours only)
+    for (const c of dir > 0 ? traffic.closures || [] : []) {
+      const dlat = c.obs.latLocal - this.latLocal;
       if (Math.abs(dlat) > c.obs.width / 2 + hw - 0.05) continue;
-      const front = this.s + this.len / 2;
-      if (front > c.s0 && this.s - this.len / 2 < c.s0 + 6.5) {
+      const front = this.u + this.len / 2;
+      if (front > c.s0 && this.u - this.len / 2 < c.s0 + 6.5) {
         const p = this.road.sample(this.s);
         const pen = front - c.s0;
-        this.x -= p.tx * pen;
-        this.z -= p.tz * pen;
-        this.s -= pen;
+        this.x -= p.tx * pen * dir;
+        this.z -= p.tz * pen * dir;
+        this.u -= pen;
+        this.s = dir * this.u;
         const hit = this.v;
         this.v = 0;
         if (hit > 1 && this.clock - this.lastHit > 0.9) {
@@ -359,26 +423,28 @@ export class Player {
     // out at the end of the run-out is AI-only, and nothing here may trap a
     // player who cannot reverse.)
     for (const veh of traffic.vehicles) {
-      const dl = veh.u - this.s;
+      const dl = veh.u - this.u;
       if (Math.abs(dl) > 25) continue;
       const penL = (veh.len + this.len) / 2 - Math.abs(dl);
-      const dlat = veh.latLocal - this.lat;
+      const dlat = veh.latLocal - this.latLocal;
       const penW = (veh.width / 2 + hw) - Math.abs(dlat) - 0.05;
       if (penL <= 0 || penW <= 0) continue;
       const p = this.road.sample(this.s);
       if (penW < penL && penW < 1.0) {
         // side swipe: push apart laterally
         const d = -Math.sign(dlat) * penW;
-        this.x += p.nx * d;
-        this.z += p.nz * d;
-        this.lat += d;
-        this.yaw -= wrapAngle(this.yaw - p.h) * 0.5;
+        this.x += p.nx * d * dir;
+        this.z += p.nz * d * dir;
+        this.latLocal += d;
+        this.lat = dir * this.latLocal;
+        this.yaw -= wrapAngle(this.yaw - hTravel) * 0.5;
         this.v *= 0.985;
       } else if (dl > 0) {
         // we ran into the one ahead
-        this.x -= p.tx * penL;
-        this.z -= p.tz * penL;
-        this.s -= penL;
+        this.x -= p.tx * penL * dir;
+        this.z -= p.tz * penL * dir;
+        this.u -= penL;
+        this.s = dir * this.u;
         const vRel = this.v - veh.v;
         this.v = Math.max(0, veh.v - 0.8);
         veh.v += Math.max(0, vRel) * 0.3;

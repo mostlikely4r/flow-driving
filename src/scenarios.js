@@ -283,6 +283,25 @@ export const SCENARIOS = {
     vehicles: [],
   },
 
+  junction: {
+    title: 'The junction you can drive',
+    about:
+      'Eight hundred metres before the exit in lane 0 at 100. Take the exit lane, climb the exit road and drive '
+      + 'round the roundabout on the embankment: back onto the motorway by the on-ramp, along the crossing road '
+      + 'towards the fields and the distribution centre, or over the bridge to the far roundabout and down its '
+      + 'on-ramp onto the other carriageway. Everything you can see there, you can drive on.',
+    lanes: 3,
+    timeOfDay: 'day',
+    seed: 33,
+    density: 10,
+    fill: true, // generated traffic, as free play has it
+    fillClear: true,
+    junctionDrive: true, // (F-65) the junctions are drivable
+    junctions: [{ b: 0, exitShare: 0.2 }],
+    player: { s: 1180, lane: 0, kmh: 100, want: 104 },
+    vehicles: [],
+  },
+
   slot: {
     title: 'Lining up for the slot',
     about:

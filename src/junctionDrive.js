@@ -1,0 +1,162 @@
+// The junction you can drive (F-65): the surfaces of one aansluiting, in the
+// motorway's own (s, lat) frame.
+//
+// No rendering and no Three.js: the player asks what is under the car, the
+// scenery asks where the two roundabouts and their plateaus are, and a headless
+// probe asks the same. Every mark comes from `junctions.js`, so the ribbon you
+// drive up is exactly the ribbon that is drawn.
+//
+// The two roundabouts (a haltercombinatie): one on each side of the bridge, at
+// (sBridge, ±RAMP_TOP_LAT()). Each has four entries: the exit road (in), the
+// on-ramp (out), the crossing road to the bridge (inwards) and the crossing
+// road to the polder, the estate or the fields (outwards).
+import { CONFIG } from './config.js';
+import { guardrailLat } from './layout.js';
+import { junctionsNear, exitPath, rampPath, crossRoadY, mirrorS, RAMP_TOP_LAT } from './junctions.js';
+
+/** The roundabout's rings (metres from its centre). */
+export const RING = {
+  rOuter: 17, // outer edge of the ring's asphalt
+  rIsland: 11, // the apron's inner edge, where the red setts end
+  rApron: 9, // the raised island's edge
+  lsInner: 0.15, // the white edge line inside the ring road
+  rPlateau: 21, // the circular embankment top under the ring
+};
+
+/** Where the crossing road stops: the drawn world's edge (a barrier stands there). */
+export const ARM_END = 296;
+
+/** The half width of a ramp or exit ribbon's asphalt. */
+export const RIBBON_HW = 3.7;
+
+const ribbonHalf = (y) => 1.75 + 1.25 * Math.min(1, Math.max(0, y / 6.05));
+
+/** One roundabout of junction j: centre and the height of its surface. */
+export function ringOf(j, sg) {
+  const lat = sg * RAMP_TOP_LAT();
+  return { j, sg, s: j.sBridge, lat, y: crossRoadY(Math.abs(lat)) };
+}
+
+/** The two roundabouts of a junction, near first. */
+export const ringsOf = (j) => [ringOf(j, 1), ringOf(j, -1)];
+
+/**
+ * Where a ramp or an exit road is at s, in the motorway's frame, for one
+ * carriageway (sg = +1 yours, −1 the other). Null outside its span.
+ * `which` is 'exit' or 'ramp'.
+ */
+export function armAt(j, sg, which, s) {
+  const mir = (x) => mirrorS(j, x);
+  if (which === 'exit') {
+    if (sg > 0) {
+      if (s < j.exitGore || s > j.sBridge) return null;
+      const p = exitPath(j, Math.min(s, j.exitTop));
+      return { lat: p.lat, y: p.y };
+    }
+    if (s < j.sBridge || s > mir(j.exitGore)) return null;
+    const p = exitPath(j, mir(s));
+    return { lat: -p.lat, y: p.y };
+  }
+  if (sg > 0) {
+    if (s < j.rampTop || s > j.s0) return null;
+    const p = rampPath(j, s);
+    return { lat: p.lat, y: p.y };
+  }
+  if (s < mir(j.s0) || s > mir(j.rampTop)) return null;
+  const p = rampPath(j, mir(s));
+  return { lat: -p.lat, y: p.y };
+}
+
+/**
+ * The surface at (s, lat) of one junction, or null when the point is not on the
+ * junction's roads, its embankment or its roundabouts.
+ *
+ * `yNow` is the height the car is at now: the crossing road runs 6 m over the
+ * motorway, so a point is only taken to be ON the deck when the car is already
+ * up there (or is off the motorway's own band). That keeps a car driving under
+ * the bridge at y = 0.
+ *
+ * The record: { y, kind, latLo, latHi, dLo, dHi } — latLo/latHi clamp lat (a
+ * corridor, a rail or the crossing road's end), dLo/dHi clamp s − sBridge (the
+ * bridge parapets). kind: 'asphalt' | 'apron' | 'island' | 'grass'.
+ */
+export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0) {
+  const dsb = s - j.sBridge;
+  const G = guardrailLat();
+  const offBand = Math.abs(lat) > G + 0.5;
+  const fits = (y) => offBand || Math.abs(y - yNow) < 2.5;
+
+  // 1. the two roundabouts
+  for (const sg of [1, -1]) {
+    const c = ringOf(j, sg);
+    if (Math.abs(dsb) > RING.rOuter + 4) continue;
+    const d = Math.hypot(dsb, lat - c.lat);
+    if (d > RING.rOuter + 1.2 || !fits(c.y)) continue;
+    if (d <= RING.rApron) return { y: c.y + 0.12, kind: 'island', ring: sg, junction: j };
+    if (d <= RING.rIsland) return { y: c.y + 0.03, kind: 'apron', ring: sg, junction: j };
+    return { y: c.y, kind: 'asphalt', ring: sg, junction: j };
+  }
+
+  // 2. the crossing road, from the far arm to the near one (over the deck)
+  if (Math.abs(dsb) <= 3.6 && Math.abs(lat) <= ARM_END) {
+    const y = crossRoadY(Math.abs(lat));
+    if (fits(y)) {
+      const deck = y > 2;
+      return {
+        y, kind: 'asphalt', cross: true, junction: j,
+        // the car's length runs along lat here: stop its nose at the barrier
+        latLo: -ARM_END + 4, latHi: ARM_END - 4,
+        dLo: deck ? -3.15 + hw : null, dHi: deck ? 3.15 - hw : null,
+      };
+    }
+  }
+
+  // 3. the four ribbons: the exit road and the on-ramp of each carriageway, and
+  // the 1:2 sides of their embankments (the toe the scenery draws under them)
+  for (const sg of [1, -1]) {
+    for (const which of ['exit', 'ramp']) {
+      const a = armAt(j, sg, which, s);
+      if (!a) continue;
+      const dl = lat - a.lat;
+      if (Math.abs(dl) <= RIBBON_HW && fits(a.y)) {
+        const h = ribbonHalf(a.y);
+        const raised = a.y > 1;
+        return {
+          y: a.y, kind: 'asphalt', junction: j, sg, arm: which,
+          ribbon: which === 'exit' ? (sg > 0 ? 'exit' : 'exitFar') : (sg > 0 ? 'ramp' : 'rampFar'),
+          latLo: raised ? a.lat - h + hw : null,
+          latHi: raised ? a.lat + h - hw : null,
+          // the foot of the far ramp: the way onto the other carriageway
+          flip: sg < 0 && which === 'ramp' && a.y < 0.6,
+        };
+      }
+      if (a.y > 0.5 && Math.abs(dl) <= RIBBON_HW + 2 * a.y + 3) {
+        return { y: Math.max(-0.24, a.y - (Math.abs(dl) - RIBBON_HW) * 0.5), kind: 'grass', junction: j };
+      }
+    }
+  }
+
+  // 4. the embankment: the crossing road's 14 m wide top (and its 1:2 side down
+  // to the polder), the roundabouts' circular plateaus, the polder around them
+  const l = Math.abs(lat);
+  if (l <= G) return null; // the motorway itself
+  if (Math.abs(dsb) <= 7 && l <= 140) return { y: l < G + 7 ? -0.24 : crossRoadY(l), kind: 'grass', junction: j };
+  for (const sg of [1, -1]) {
+    const c = ringOf(j, sg);
+    if (Math.hypot(dsb, lat - c.lat) <= RING.rPlateau) return { y: c.y, kind: 'grass', junction: j };
+  }
+  return { y: -0.24, kind: 'grass', junction: j };
+}
+
+/**
+ * What the player's car is on at (s, lat), if anything: the first junction near
+ * s that offers a surface. Null: the ordinary motorway rules apply.
+ */
+export function junctionDriveAt(s, lat, hw = 0.92, yNow = 0) {
+  if (!CONFIG.junctionDrive) return null;
+  for (const j of junctionsNear(s, s)) {
+    const r = surfaceAt(j, s, lat, hw, yNow);
+    if (r) return r;
+  }
+  return null;
+}

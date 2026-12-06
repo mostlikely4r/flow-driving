@@ -572,9 +572,12 @@ Slice 1 specced 2026-11-27 ([docs/specs/F-31-nroad.md](docs/specs/F-31-nroad.md)
 graph: a roundabout at the top of the exit ramp (traffic lights later), a 2x1 N-road at 80 with
 no overtaking (overtaking personas later), going on forever with a roundabout every 2–5 km, minor
 side arms that drop out of sight, about every third roundabout back onto a motorway, a parallel
-road with cyclists and tractors that never cross your path yet. You only rejoin the motorway in
-the direction you were going: the far on-ramp is closed with a barrier until turning around comes
-with the map. Queued as Q-23 (step 1, to drive) and Q-24 (cyclists, the way back, bot, tool).
+road with cyclists and tractors that never cross your path yet. Queued as Q-23 (step 1, to drive)
+and Q-24 (cyclists, the way back, bot, tool).
+
+Changed 2026-12-06 by F-65: "you only rejoin the motorway in the direction you were going" and the
+closed far on-ramp are dropped. The player drives the junction itself (both roundabouts, both
+on-ramps, the other carriageway) in F-65; what is left here is the N-road beyond the roundabout.
 
 ## F-32 · Overhead lane map + time-space diagram
 - status: built
@@ -1202,3 +1205,31 @@ fog in further.
 
 Still open from that photo, as its own item: the autumn wood (rust foliage and a taller, denser
 verge belt), and the dried washer arc on the glass, which belongs with the wipers in F-24 slice 2.
+
+## F-65 · The aansluiting you can drive: exit, roundabout, the other way
+- status: building
+- priority: P1
+- value: 5
+- effort: L
+- risk: Med
+- pillar: Authentic
+- milestone: M3
+- plan: docs/specs/F-65-aansluiting.md
+
+The full intersection experience at every normal junction: you take the exit, climb the exit road,
+drive round the roundabout on the embankment and leave by any arm — back onto the motorway, along
+the crossing road to the fields and the distribution centre, or over the bridge to the second
+roundabout and down its on-ramp onto the *other* carriageway, where you drive on in the other
+direction. The junction stops being scenery: what you see is what you drive on.
+
+Built 2026-12-06 (step 1): `src/junctionDrive.js` (the four ribbons, the two rings, the crossing
+road and the embankment in the motorway's own frame, from the same marks the scenery draws),
+`CONFIG.junctionDrive` (on in free play and `?scenario=junction`, off in every tool so all
+baselines hold), the player's `dir`/`u`/`latLocal` frame with `y` from the surface (grass drags,
+the ribbon rails and the bridge parapets clamp, the crossing road ends at a drawn barrier), the
+flip onto the other carriageway at the far ramp's foot with that carriageway's traffic around you,
+the two roundabouts drawn (plateau, ring, red setts, kerb, island, haaietanden, masts) with the
+crossing road and the ribbons clipped where the rings begin, and `npm run junction` (3 seeds: the
+whole loop, 0 collisions, one flip). The outer side is no longer a wall: off the road the car drags
+in the polder instead of being snapped back. Not yet: AI on the ring or the crossing road, priority
+rules, the bot driving it.

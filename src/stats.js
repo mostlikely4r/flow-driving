@@ -56,7 +56,7 @@ export class Stats {
       let blocked = false;
       for (const veh of traffic.vehicles) {
         if (veh.lane !== rl && !(veh.state === 'move' && veh.targetLane === rl)) continue;
-        const g = veh.u - player.s;
+        const g = veh.u - player.u;
         if (g > -15 && g < 25) {
           blocked = true; // something alongside
           break;
@@ -82,7 +82,7 @@ export class Stats {
 
     // undertaking (overtaking on the right) at speed
     for (const veh of traffic.vehicles) {
-      const du = veh.u - player.s;
+      const du = veh.u - player.u;
       if (Math.abs(du) > 40) {
         this.side.delete(veh.id);
         continue;

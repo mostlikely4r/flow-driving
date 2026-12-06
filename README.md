@@ -77,7 +77,10 @@ Everything below is how the simulation works, what to tune, and the tools that c
   viaducts, noise walls, lit stretches, farms, poplars, wind turbines, distribution centres
   (estates of 1-3 boxes with docks, trailers, an office and a lit logo) and **junctions** every
   3-6 km: exit signs, *afritbakens*, an exit lane, a bridge, and an on-ramp road that AI cars drive
-  down onto the acceleration strip.
+  down onto the acceleration strip. The junction is a place **you can drive** (F-65): up the exit
+  road, round either of its two roundabouts on the embankment, out along the crossing road, back
+  onto the motorway, or over the bridge and down the far on-ramp onto the other carriageway, to
+  drive on in the other direction. `npm run junction` drives that loop headless.
 - Day (limit 100), dusk and night (limit 130). Live interior and side mirrors.
 - **Rain** (a menu toggle, or `?rain=1` in dev): most drivers leave longer gaps, drive a few km/h
   slower and pull away more gently, a pensioner a lot and a patser hardly at all. Lorries throw
@@ -96,6 +99,7 @@ npm run personas
 npm run moments
 npm run bottest
 npm run worldtest
+npm run junction
 ```
 
 `npm run playtest` is the long one (minutes of traffic per seed, written to `playtests/bot/`).
@@ -103,6 +107,9 @@ npm run worldtest
 closure, and fails when the wet traffic leaves the ranges in `docs/specs/F-24-rain.md` (gaps,
 speeds, closure throughput, time in a lorry's spray). `wet.<key>=<n>` tries another wet number.
 
+`npm run junction` (about a minute) drives the aansluiting the way a player does — out, round both
+roundabouts, over the bridge, down the far on-ramp and away — and fails on a hole or a step in the
+surface, a wrong height, a missed direction flip or a collision (options: `seeds=1,2,3`).
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may

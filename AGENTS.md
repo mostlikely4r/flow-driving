@@ -48,7 +48,7 @@ Read by `/spec` and `/build`.
   for the traffic model, `personas` for archetypes, `moments` for detectors, `bottest` for the
   bot).
 - **Full check:** `npm run build`, `npm run simtest`, `npm run personas`, `npm run moments`,
-  `npm run bottest` and `npm run worldtest`. Note in the plan how long they took the first time, so
+  `npm run bottest`, `npm run worldtest` and `npm run junction`. Note in the plan how long they took the first time, so
   this list can be trimmed.
 - **Background only:** `npm run playtest` runs and other multi-minute drives, with output to a log.
 - **Review:** from the repo root, against the uncommitted tree. Run `git add -N <new files>`

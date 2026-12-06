@@ -11,6 +11,11 @@ export const DEFAULTS = {
   // F-30: the road splits (wegsplitsing) every 15-25 km. On in free play in the
   // browser (main.js), off for every tool and scenario that doesn't ask for it.
   splits: false,
+  // F-65: the aansluiting is a place you can drive into and out of (the exit
+  // road, both roundabouts, the crossing road, both on-ramps, and the other
+  // carriageway after the far one). On in free play in the browser and in
+  // `?scenario=junction`; off for every tool and every other scenario.
+  junctionDrive: false,
 
   // --- time of day & limits (Dutch: 100 from 6-19h, 130 at night) ---
   // 'grey' is the dry overcast day (F-64): daylight, so the same 100 as 'day'.
