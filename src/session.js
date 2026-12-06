@@ -18,11 +18,12 @@ import { MSI, gantryIndexAt } from './msi.js';
 import { Journal } from './journal.js';
 import { SCENARIOS, applyScenario } from './scenarios.js';
 import { junctionsNear, junctionHasEstate, inSplitZone } from './junctions.js';
+import { JunctionRings, roundaboutOn } from './roundabout.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
 /** Wrap already-built sim objects. Used by main.js, which owns the scene. */
-export function bindSim({ road, player, traffic, msi = null, rng = Math.random, journal = null, scenario = null, oncoming = null }) {
+export function bindSim({ road, player, traffic, msi = null, rng = Math.random, journal = null, scenario = null, oncoming = null, seed = null }) {
   const route = road && road.splits ? road : null;
   const sim = {
     road,
@@ -39,9 +40,11 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
     journal: journal || new Journal(),
     notices: [], // sim-level things the renderer/HUD may want to show
     scenario: scenario || null,
+    seed: seed ?? CONFIG.seed,
     rain: !!traffic.wet, // F-24 (applyWeatherSim keeps it in step with the traffic)
     ramps: new Map(), // junction block -> the ramp the sim has for it (F-20)
     exits: new Map(), // junction block -> the exit the sim has for it (F-21)
+    rings: new Map(), // junction block -> its roundabouts' traffic (F-31 5.4)
   };
   if (route) {
     traffic.edge = route.edge;
@@ -86,7 +89,7 @@ export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random,
   } else {
     traffic.initialFill(player.s, player.proxy);
   }
-  const sim = bindSim({ road, player, traffic, msi, rng, scenario: sc ? sc : null });
+  const sim = bindSim({ road, player, traffic, msi, rng, scenario: sc ? sc : null, seed });
   applyTimeSim(sim, timeOfDay || CONFIG.timeOfDay);
   applyWeatherSim(sim, rain);
   return sim;
@@ -154,6 +157,7 @@ export function stepSim(sim, dt, ctl) {
   updateClosures(sim, dt);
   updateJunctionRamps(sim);
   updateJunctionExits(sim);
+  updateJunctionRings(sim, dt);
   sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
   sim.time += dt;
 }
@@ -239,6 +243,37 @@ export function updateJunctionExits(sim) {
     if (x.sTop >= player.s - CONFIG.rangeBehind - 200) continue;
     traffic.removeExit(x);
     sim.exits.delete(b);
+  }
+}
+
+/**
+ * The roundabouts' traffic (F-31 5.4), per junction block, kept while the
+ * junction is in the simulated range and dropped with its cars once it is far
+ * behind. Only when the roundabouts carry traffic (`roundaboutOn()`: the
+ * drivable junction with `CONFIG.roundabouts.enabled`), so every other tool and
+ * scenario is untouched.
+ */
+export function updateJunctionRings(sim, dt) {
+  if (!roundaboutOn()) return;
+  const { player, traffic } = sim;
+  const keep = CONFIG.rangeAhead + 1500;
+  const sMin = player.s - CONFIG.rangeBehind - 400;
+  const sMax = player.s + CONFIG.rangeAhead + 600;
+  for (const j of junctionsNear(sMin, sMax)) {
+    if (j.sBridge < sMin || j.sBridge > sMax) continue;
+    if (sim.rings.has(j.b)) continue;
+    const jt = new JunctionRings(j, traffic, { seed: ((sim.seed ?? CONFIG.seed) + j.b * 2654435761) >>> 0 });
+    // (the local road's arrivals start at a random moment, from the junction's own seed)
+    for (const r of jt.rings) r.spawnT = jt.rng() * (60 / Math.max(0.01, CONFIG.roundabouts.localPerMin));
+    sim.rings.set(j.b, jt);
+  }
+  const env = { player };
+  for (const [b, jt] of sim.rings) {
+    jt.step(dt, env);
+    if (Math.abs(jt.j.sBridge - player.s) > keep) {
+      jt.dispose();
+      sim.rings.delete(b);
+    }
   }
 }
 

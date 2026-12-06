@@ -14,6 +14,7 @@ import { innerEdge, nLanes } from './layout.js';
 import { Environment } from './environment.js';
 import { GlowSystem, BeamSystem } from './fx.js';
 import { TrafficView } from './trafficView.js';
+import { drawRings } from './roundaboutView.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
 import { createVehicleVisual, initVehicleMaterials, setVehicleNight, setLayerRecursive } from './vehicles.js';
 import { setMaxAnisotropy, matrixTexture } from './textures.js';
@@ -465,7 +466,7 @@ const stats = new Stats();
 // journal to the dev server (playtests/human/).
 const journal = new Journal();
 // From here on the frame goes through session.js: the same sim the bot drives.
-sim = bindSim({ road, player, traffic, msi, rng: SIM_RNG, journal, scenario: SCENARIO, oncoming });
+sim = bindSim({ road, player, traffic, msi, rng: SIM_RNG, journal, scenario: SCENARIO, oncoming, seed: CONFIG.seed });
 let debriefOpen = false;
 let calmPick = 0;
 const overlay = new Overlay(document.getElementById('overlay'));
@@ -1147,8 +1148,11 @@ function frame(now) {
   beams.begin(camWorld);
   // the promised world's convoys go into the same batches as the traffic (F-48)
   const allTraffic = [sim.traffic, ...sim.others, oncoming];
-  view.update(allTraffic, player.s, camWorld, night, time, (v) =>
-    scenery.drawConvoys(v, night, camWorld, TrafficView.pose, TrafficView.glowPart, inMirrorRange));
+  view.update(allTraffic, player.s, camWorld, night, time, (v) => {
+    scenery.drawConvoys(v, night, camWorld, TrafficView.pose, TrafficView.glowPart, inMirrorRange);
+    // F-31 5.4: the roundabouts' cars, in the same batches
+    drawRings(v, sim.rings, road, player.s, camWorld, night, time);
+  });
   spray.update(allTraffic, road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
   wipers.update(paused ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
   updateStreetLamps(mode === 'night', mode === 'dusk');

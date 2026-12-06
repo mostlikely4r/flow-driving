@@ -100,6 +100,7 @@ npm run moments
 npm run bottest
 npm run worldtest
 npm run junction
+npm run roundabout
 ```
 
 `npm run playtest` is the long one (minutes of traffic per seed, written to `playtests/bot/`).
@@ -109,7 +110,13 @@ speeds, closure throughput, time in a lorry's spray). `wet.<key>=<n>` tries anot
 
 `npm run junction` (about a minute) drives the aansluiting the way a player does — out, round both
 roundabouts, over the bridge, down the far on-ramp and away — and fails on a hole or a step in the
-surface, a wrong height, a missed direction flip or a collision (options: `seeds=1,2,3`).
+surface, a wrong height, a missed direction flip or a collision (options: `seeds=1,2,3`). It drives
+the rings alone, with their traffic switched off.
+`npm run roundabout` (about 2.5 minutes) lets those roundabouts run on 3 seeds and fails when two
+cars touch on a ring, a ring car stands still for 2 s, the give-way median wait with a clear ring
+is over 0.5 s, a car leaves after less than 1 s of indicator, the on-ramp stops carrying about
+`rampPerMin`, the traffic's window drifts, or a ring or arm car is not drawn on the surface it
+drives on (options: `seeds=1,2,3 min=5`).
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may

@@ -98,6 +98,20 @@ play at Traffic 9 with a closure: you slow down through the merge but don't stop
 stands 540 m before the cones, so the zip is there, and a third of the zippers still start from a
 standstill.)
 
+## P-11 · The roundabout with traffic on it
+- from: Q-29
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-12-06
+
+`npm run dev` and take the first exit (or `?scenario=junction`), or just stand on the motorway and
+watch the on-ramp. The roundabouts carry cars now: they come up the exit road behind you, out of the
+local road, and over the bridge, wait at the shark's teeth for a gap, go round at about 28, put the
+right indicator on from the arm before theirs, and leave onto the on-ramp, the bridge or the local
+road. On the on-ramp the cars now come round the roundabout first instead of appearing at the top.
+Is the gap they take the one you would take? Does anyone pull out in front of a car already on the
+ring? Does a car that misses the on-ramp going round again read right? And does the local road's
+traffic fade out of sight behind the poplars, or can you see it appear and vanish at the barrier?
+
 ## Passed
 
 ## P-2 · Busy traffic at 60 fps, cars still look the same

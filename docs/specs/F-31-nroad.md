@@ -9,6 +9,10 @@ that plan's sections 5.1–5.6 first. Talked through with the user on 2026-11-27
 yes to in the talk. *Proposal* marks the planner's own; the builder may change a proposal's numbers
 or mechanism if the code or a measurement says so, and notes why in this file and the BACKLOG line.
 
+**Built 2026-12-06:** 5.4's roundabout as traffic, on today's aansluiting (F-65 left "AI on the
+roundabout" to this section). The design is written down in section 9; the N-road itself (edges,
+classes, the T-junction, the parallel road) is still Q-23. `npm run roundabout` measures it.
+
 **Changed by F-65 (2026-12-06):** the two *decided* rules "you only rejoin the motorway in the
 direction you were going" and "the far roundabout's on-ramp is closed" are dropped. The user asked
 for the full intersection: both on-ramps open, and the other carriageway drivable the other way.
@@ -389,3 +393,113 @@ roundabout signed for a motorway that takes you back up an on-ramp.
   the night drive.
 - Cyclist crossings, traffic lights, overtaking personas, turbo roundabouts: section 7.
 - The promised N-road in the F9 world (F-60).
+
+## 9. The roundabout as traffic (written by the builder 2026-12-06)
+
+This slice is 5.4 alone: the roundabout with cars on it, at the aansluiting F-65 built. The N-road
+beyond it (edges, classes, reach, the T-junction, the parallel road) is still Q-23, so the ring is
+driven from the carriageway's exit road and the crossing road rather than from an N-road arm.
+
+### 9.1 The ring (`src/roundabout.js`, Three-free)
+
+One ring is one lane on an arc. Its centre line is `rMid = (rOuter + rIsland) / 2 = 15.25 m`
+(5.4's 18 m outer, 5.5 m lane, 2 m apron: `RING` in `junctionDrive.js` was moved from F-65's
+17/6/2 to the plan's numbers, and both drawn rings follow from it).
+
+A car on the ring owns **`travel`**, the metres it has driven since it entered; its angle is
+`entryAngle + travel / rMid`, and its destination is a distance too, not an angle:
+
+- `dExit`: the arc from the entry to the arm it leaves by;
+- `dInd`: the arc to the arm before that — right indicator on from there (`travel >= dInd`).
+  A car taking the first arm therefore indicates from the moment it enters, as it should.
+
+Following is IDM on the arc (gap = the arc to the next car, less both lengths), and a car on the
+ring never gives way: that is what keeps the ring flowing and makes gridlock impossible.
+
+The arms, by angle in the motorway's own (s, lat) plane, travel increasing:
+
+| | near ring (your carriageway) | far ring (the other one) |
+|---|---|---|
+| exit road (in) | π | 0 |
+| on-ramp (out) | 0 | π |
+| crossing road, local (in/out) | π/2 | −π/2 |
+| bridge link (out/in) | −π/2 | π/2 |
+
+From the exit road you meet the bridge first, then the on-ramp, then the local road: the third arm
+is the way out to the polder, as on a real Dutch roundabout.
+
+### 9.2 Entering (5.4's rule)
+
+At the give-way line a car waits until every ring car is either far enough upstream or already far
+enough past it:
+
+- a car upstream arrives after `(cirumference − arc since it passed this entry) / v`, and needs
+  more than the driver's critical gap: `gapS = [3.0, 4.5] s`, from `veh.T` (a tailgater enters
+  sooner than a careful driver);
+- a car that just passed the entry is in the way while its bumper gap is under
+  `max(8 m, 1.1 × v)` — the one case an angle check gets wrong;
+- behind a car that entered less than `followS = [2.0, 2.5] s` ago, the follow-up gap is enough.
+
+A car on an arm comes down to `enterKmh` 30 at the line and, with no gap, stops *at* the line
+(never 10 m short).
+
+### 9.3 The arms and the handovers
+
+- **Exit road (in).** The exiting car in the carriageway's `Traffic` (lane −1, `veh.exit`, at the
+  give-way obstacle) is taken out of that `Traffic` **without** `onRemove` — it keeps its visual and
+  its identity — and becomes a ring car at the entry angle with its own speed. `updateGiveWay`,
+  which used to let it vanish, stands down while `roundaboutOn()`.
+- **On-ramp (out).** Back into `Traffic.insertAt(rampTop, −1)` and then the ramp lane, the strip and
+  the merge work exactly as before. A failed insert (no room) sends the car on to the next arm
+  (5.4's rule; `nextExit` measures the arc from the arm it could not take). The on-ramp's Poisson
+  timer is switched off (`r.timer = false`) so the ramp is fed only by the ring: 5.5's "on-ramp AI
+  comes from the roundabout".
+- **Bridge (out/in).** Onto the other ring's bridge arm at its far end, 100 m of crossing road
+  later, and gives way there like any other arm. Two-way: each direction drives the right-hand half.
+- **Local road (in/out).** 210 m of crossing road out to the arm's end, where the traffic is cut;
+  the same place brings cars in, at `localPerMin` per roundabout. This inflow is what keeps the
+  on-ramp at about `CONFIG.rampPerMin` and what makes the rings carry cars when no exit is near.
+  A poplar corridor along each end (in `scenery.js`) hides the cut.
+
+The player's own car, while it is on a ring, joins the ring's car list as a phantom: ring cars
+follow it and entering cars give way to it.
+
+### 9.4 Numbers (proposal, measured with `npm run roundabout`)
+
+`CONFIG.roundabouts`: ring 28 km/h (lorry 18), 30 at the line, 45 out along the local road,
+5 cars/min from the local road per roundabout, critical gap 3.0–4.5 s, follow-up 2.0–2.5 s.
+Destination roll at entry (5.4's roll, once): the continuing way is the bridge (0.3) or the local
+road (0.3); the on-ramp 0.4 on your carriageway, and on the far one the bridge and the local road
+only. Measured on-ramp flow 5.0–7.0 veh/min against `rampPerMin` 6.
+
+### 9.5 What the rest of the code sees
+
+- `src/roundabout.js` — `Ring`, `JunctionRings`, `roundaboutOn()`; `src/roundaboutView.js` poses the
+  cars into the instanced batches (F-54), so a roundabout costs no draw calls of its own.
+- `src/session.js` — `sim.rings`, one `JunctionRings` per junction block in range, stepped after
+  the traffic; dropped with its cars once the junction is 1.5 km behind.
+- `src/traffic.js` — no give-way vanish and no ramp timer while `roundaboutOn()`.
+- `src/config.js` — `CONFIG.roundabouts` (`enabled`, the speeds, the gap, `localPerMin`).
+- `src/junctionDrive.js` — `RING` at 5.4's geometry.
+- `src/scenery.js` — the rings redraw from `RING`; the poplar corridor at the crossing road's ends.
+- `npm run junction` drives the rings alone (`CONFIG.roundabouts.enabled = false`): it is the
+  surface probe, and it never gives way to traffic.
+
+### 9.6 Not in this slice
+
+- The T-junction's give-way (there is no N-road arm yet) and the parallel road (5.7).
+- The **far ring's on-ramp**: the other carriageway's ramp lane is not simulated (step 2, the way
+  back onto a motorway), so a car on the far ring rolls the local road or the bridge.
+- The other carriageway's **exits** do not feed the far ring yet (that `Traffic` has no exits).
+- The local road's real cut: today it is the arm's end barrier, 210 m out, behind the poplars.
+- Overtaking (one lane, so there is none) and traffic lights (7).
+
+### 9.7 Checks run 2026-12-06
+
+`npm run build` 3 s; `npm run roundabout` (3 seeds × 6 min + a pose check, ~150 s): 0 frames with
+two cars touching (closest bumper gap 6.6 m), 0 ring standstills over 2 s, median give-way wait
+0.02 s (clear-ring 0.02 s, 100+ cars), shortest indicator 2.6 s before leaving, on-ramp 5.2–6.7
+veh/min, window vehicles within 10% after the first minute, 1,689 ring/arm car-marks all on the
+junction's asphalt at the right height with a tangential nose. `npm run junction` 35 s for 3 seeds
+(PASS). With the roundabouts off, `simtest`, `personas`, `moments`, `bottest` and `worldtest` print
+their usual numbers.

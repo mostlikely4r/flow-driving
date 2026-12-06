@@ -28,7 +28,8 @@
     "perf": "node tools/perf.js",
     "rain": "node tools/rain.js",
     "jams": "node tools/jams.js",
-    "junction": "node tools/junction.js"
+    "junction": "node tools/junction.js",
+    "roundabout": "node tools/roundabout.js"
   },
   "dependencies": {
     "three": "^0.170.0"

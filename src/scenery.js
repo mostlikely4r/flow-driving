@@ -821,6 +821,21 @@ export class Scenery {
         if (!this.inEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
       }
     }
+    // F-31 5.4: a poplar corridor along each end of the crossing road, out past
+    // the roundabouts. The roundabout's local traffic is cut behind it, so a car
+    // arrives and goes out of sight rather than out of the world.
+    for (const j of junctionsNear(s0 - ARM_END - 40, s1 + ARM_END + 40)) {
+      if (j.sBridge < s0 - 40 || j.sBridge > s1 + 40) continue;
+      for (const sg of [1, -1]) {
+        for (let m = 100; m < ARM_END - 2; m += 9) {
+          for (const side of [-6.6, 6.6]) {
+            const kind = m > 130 ? 'poplar' : 'oak';
+            if (this.inEstate(j.sBridge + side, sg * m, 8)) continue; // (not on the estate's service road)
+            addTreeRaw(j.sBridge + side + (rng() - 0.5) * 2, sg * (m + (rng() - 0.5) * 2), kind, 0.85 + rng() * 0.3);
+          }
+        }
+      }
+    }
     // distribution centres (F-40): each box is built whole by the chunk holding its centre;
     // the young trees along the service road stream with the chunks
     for (const est of SP ? [] : this.estatesNear(s0, s1)) {

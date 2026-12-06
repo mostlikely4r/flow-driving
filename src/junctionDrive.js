@@ -14,13 +14,16 @@ import { CONFIG } from './config.js';
 import { guardrailLat } from './layout.js';
 import { junctionsNear, exitPath, rampPath, crossRoadY, mirrorS, RAMP_TOP_LAT } from './junctions.js';
 
-/** The roundabout's rings (metres from its centre). */
+// The roundabout's rings (metres from its centre), F-31 5.4's geometry: outer
+// radius 18 m, a 5.5 m ring lane, a 2 m overrunnable apron in red setts and the
+// raised island inside it. (F-65 drew 17/6/2; the ring narrowed to the plan's
+// lane when the traffic came, 2026-12-06.)
 export const RING = {
-  rOuter: 17, // outer edge of the ring's asphalt
-  rIsland: 11, // the apron's inner edge, where the red setts end
-  rApron: 9, // the raised island's edge
+  rOuter: 18, // outer edge of the ring's asphalt
+  rIsland: 12.5, // the apron's inner edge, where the red setts end
+  rApron: 10.5, // the raised island's edge
   lsInner: 0.15, // the white edge line inside the ring road
-  rPlateau: 21, // the circular embankment top under the ring
+  rPlateau: 22, // the circular embankment top under the ring
 };
 
 /** Where the crossing road stops: the drawn world's edge (a barrier stands there). */

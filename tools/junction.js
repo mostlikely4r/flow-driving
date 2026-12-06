@@ -20,6 +20,10 @@ import { Traffic } from '../src/traffic.js';
 import { junction, exitPath, rampPath, mirrorS, RAMP_TOP_LAT, crossRoadY } from '../src/junctions.js';
 import { ringsOf, surfaceAt, RING, ARM_END } from '../src/junctionDrive.js';
 
+// The probe drives the rings alone (it never gives way): the traffic on them is
+// checked by `npm run roundabout` (F-31 5.4).
+CONFIG.roundabouts.enabled = false;
+
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const seeds = (args.seeds || '1,2,3').split(',').map(Number);
 const failures = [];

@@ -15,6 +15,7 @@
 import { CONFIG } from './config.js';
 import { KMH, mulberry32, gauss, clamp, pickWeighted, lcProfile, lcProfileDeriv } from './util.js';
 import { laneLat, nLanes } from './layout.js';
+import { roundaboutOn } from './roundabout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
 import { VARIANTS, TYPE_VARIANTS } from './variants.js';
 import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
@@ -212,7 +213,10 @@ export class Traffic {
       signalLane: -1,
       indicator: 0,
     };
-    const r = { sTop, s0, s1, sEnd, roadM, runoutM, obs, perMin, truckShare, spawnT: this.rampGap(perMin), retryT: 0, due: false, held: false };
+    // F-31 5.4: with the roundabouts carrying traffic the on-ramp's cars come
+    // from the ring instead of the Poisson timer
+    const timer = !roundaboutOn();
+    const r = { sTop, s0, s1, sEnd, roadM, runoutM, obs, perMin, truckShare, spawnT: this.rampGap(perMin), retryT: 0, due: false, held: false, timer };
     this.ramps.push(r);
     return r;
   }
@@ -1937,6 +1941,10 @@ export class Traffic {
    * you are near the top nobody disappears in front of you: they wait their turn.
    */
   updateGiveWay(sPlayer) {
+    // F-31 5.4: with the roundabouts carrying traffic, the car at the give-way
+    // line is taken onto the ring by its junction (src/roundabout.js) and never
+    // simply disappears
+    if (roundaboutOn()) return;
     const dt = 0.2;
     const [lo, hi] = CONFIG.exitWaitS;
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
@@ -1969,6 +1977,7 @@ export class Traffic {
   updateRamps(sMin, sMax, sPlayer) {
     const dt = 0.2;
     for (const r of this.ramps) {
+      if (r.timer === false) continue; // the roundabout feeds this one (F-31 5.4)
       if (r.sTop > sMax || r.sEnd < sMin - 250) continue;
       if (r.retryT > 0) {
         r.retryT -= dt;

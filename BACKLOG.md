@@ -557,7 +557,7 @@ at the nose, the cut and the re-base, a `Traffic` per road past the gore, `?scen
 play meets a split every 15–25 km. AI cars don't choose a branch yet (Q-22).
 
 ## F-31 · Player takes an exit onto an N-road
-- status: specced
+- status: building
 - priority: P2
 - value: 4
 - effort: L
@@ -578,6 +578,15 @@ and Q-24 (cyclists, the way back, bot, tool).
 Changed 2026-12-06 by F-65: "you only rejoin the motorway in the direction you were going" and the
 closed far on-ramp are dropped. The player drives the junction itself (both roundabouts, both
 on-ramps, the other carriageway) in F-65; what is left here is the N-road beyond the roundabout.
+
+Slice 5.4 built 2026-12-06, on F-65's aansluiting: the roundabout carries traffic now. `src/roundabout.js`
+(ring at 5.4's 18/5.5/2, entry by critical gap, IDM on the arc, right indicator from the arm before,
+destinations rolled once), `src/roundaboutView.js` in the same instanced batches, `sim.rings` in
+`session.js`. Cars come off the exit road and the crossing road, leave onto the on-ramp, over the
+bridge or out along the local road; the on-ramp's timer is gone and the ring feeds it (~6/min).
+`npm run roundabout` checks it (0 touches, no 2 s standstill, 0.02 s give-way median, 2.6 s
+indicator, poses on the drawn surface). Not yet: the far on-ramp, the other carriageway's exits at
+the far ring, a real cut on the local road. The N-road itself is still Q-23.
 
 ## F-32 · Overhead lane map + time-space diagram
 - status: built

@@ -57,6 +57,10 @@ at every junction with the closed far on-ramp, exiting AI going round and away, 
 cuts and re-base, `?scenario=nroad`. N-roads off must keep every baseline identical. Stop for the
 user to drive it.
 
+(5.4's roundabout as traffic is already built, on F-65's aansluiting: `src/roundabout.js` and
+`npm run roundabout` — reuse the ring, its entries and handovers for the N-road's roundabouts
+instead of writing a second one. See F-31 section 9.)
+
 Tier strong: a new node type with its own sim and handovers on top of the route frame; every tool baseline must hold.
 
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build

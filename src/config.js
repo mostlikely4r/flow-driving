@@ -16,6 +16,20 @@ export const DEFAULTS = {
   // carriageway after the far one). On in free play in the browser and in
   // `?scenario=junction`; off for every tool and every other scenario.
   junctionDrive: false,
+  // F-31 5.4: the roundabouts carry traffic (on with `junctionDrive`). Numbers
+  // are proposals: a car enters at the give-way line only with a critical gap,
+  // the ring runs at 28 (a lorry 18), and the local road brings in about 8 cars
+  // a minute per roundabout, which is what keeps the on-ramp at its usual flow.
+  roundabouts: {
+    enabled: true, // (the junction probe drives the rings alone: tools/junction.js turns it off)
+    ringKmh: 28, // a car's free speed on the ring
+    ringTruckKmh: 18,
+    enterKmh: 30, // at the give-way line
+    localKmh: 45, // leaving along the local road
+    localPerMin: 5, // arrivals from the local road, per roundabout (keeps the on-ramp near rampPerMin)
+    gapS: [3.0, 4.5], // critical gap, careful driver last
+    followS: [2.0, 2.5], // follow-up behind a car that just entered
+  },
 
   // --- time of day & limits (Dutch: 100 from 6-19h, 130 at night) ---
   // 'grey' is the dry overcast day (F-64): daylight, so the same 100 as 'day'.
