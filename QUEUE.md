@@ -2,6 +2,19 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
+- state: queued
+- who: strong
+- after: Q-21
+- backlog: F-30
+- plan: docs/specs/F-30-splits.md
+- added: 2026-11-27
+
+Steps 2 and 3: the destination roll and early lane choice, the bot's route choice, `npm run splits`
+with the pocket run, then oncoming traffic over the flyover with its lane drops.
+
+Tier strong: changes the lane-change decision and the spawner in the core traffic step.
+
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
 - who: strong
@@ -15,19 +28,6 @@ using both lanes to the end in a queue, the bot reading the boards, free play pl
 `?scenario=works`, the works lines in `jams`.
 
 Tier strong: a second closure kind through the sim, the MSI, the scenery and the bot.
-
-## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
-- state: queued
-- who: strong
-- after: Q-21
-- backlog: F-30
-- plan: docs/specs/F-30-splits.md
-- added: 2026-11-27
-
-Steps 2 and 3: the destination roll and early lane choice, the bot's route choice, `npm run splits`
-with the pocket run, then oncoming traffic over the flyover with its lane drops.
-
-Tier strong: changes the lane-change decision and the spawner in the core traffic step.
 
 ## Q-26 · Roadside furniture fixes · build
 - state: queued
