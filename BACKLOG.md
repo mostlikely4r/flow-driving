@@ -1173,7 +1173,7 @@ Real speedometers read 3–5% high (never under), so drivers set the cruise on w
 The cruise set speed and the journals would need to agree on which one they record.
 
 ## F-63 · Roadside furniture fixes
-- status: idea
+- status: built
 - priority: P2
 - value: 3
 - effort: M
@@ -1191,6 +1191,44 @@ From I-2, 2026-11-28 (a drive). Placement bugs in the scenery; the sim output mu
 - On the off-ramp, a small hectometre post stands behind the real one.
 
 Later slice: signs of any kind on the opposite carriageway (there are none now).
+
+Built 2026-12-10: `railGaps(j)` in `src/junctions.js` is the one place that says where the right
+guardrail opens at a junction (the exit gore to where the exit road clears, and the ramp's merge);
+the scenery cuts the rail, the reflectors and the hectometre boards there, and the player's physics
+uses the same gaps. The speed sign stands clear of the sound wall, and sound walls stay away from
+junctions. Bridge pillars stand square to the crossing road, on the verge and in the median with a
+foot, not in the lanes. Gantry legs get a foot in the median barrier. The ramp asphalt and the
+crossing road no longer streak (texture coordinates on the lane area, the ring uses the repeating
+copy). The deck gap was no longer to be seen after F-65. Sim output unchanged: all baselines hold.
+
+## F-66 · Look and feel pass: cars, cockpit, physics, night light
+- status: built
+- priority: P2
+- value: 4
+- effort: M
+- risk: Med
+- pillar: Authentic
+- milestone: M2
+
+From the user, 2026-12-10: car models looked rough, the cockpit had no back half, collisions felt
+fake, no reverse, the verge was a flat plane and the headlight pools were lopsided.
+
+Built 2026-12-10:
+- Cars (`src/vehicles.js`): two-part tyres with alloy rims (dish, five spokes, hub), a rounder
+  body bevel, lower intake and grille strip, bumper corners, sill cladding, belt seal, door
+  handles, roof rails on estates and SUVs, an exhaust. Same slots, so the instancing holds.
+- Cockpit (`src/main.js`): seats, console, rear bench with headrests, boot, rear doors, C and D
+  pillars and the tailgate, so looking back shows a car, and a full roof liner.
+- Physics (`src/player.js`): reverse (hold brake at a stop for half a second for R, hold throttle
+  for D; capped at 6 m/s), grip and drag by surface (asphalt, grass, ditch water), grade and cross
+  slope from the verge profile (`vergeY` in `src/layout.js`: shoulder, slope, ditch, field), body
+  pitch, roll and heave on springs (visual only), rail hits as an impulse with restitution and
+  friction (a glancing hit keeps most of the speed, a square one stops and spins), car contacts by
+  mass share (a lorry barely notices you). The right rail is solid except at `railGaps`; the
+  junction corridors keep the old scrape. Camera shake on a crash. The bot never reverses.
+- Night (`src/fx.js`, `src/environment.js`): the beam footprint is a 12-row fan, symmetric
+  instead of an affine-warped trapezoid; a longer, softer player beam; a cooler, darker moonlit
+  ambient so the beams carry the scene.
 
 ## F-64 · Grey day
 - status: built

@@ -112,15 +112,33 @@ export class GlowSystem {
   }
 }
 
+// A beam footprint is a trapezoid (narrow at the lamp, wide far out). Drawn as one
+// quad, the two triangles each map the texture affinely and differently, so the
+// pool came out lopsided: one half bright and long, the other short. Each beam is
+// cut into ROWS strips along its length and split down its centre line, with the
+// diagonals mirrored, so it is symmetric and the warp inside a strip is small.
+const ROWS = 12;
+const VPB = (ROWS + 1) * 3; // vertices per beam: left, centre, right on each row line
+const IPB = ROWS * 12; // indices per beam: two cells per row, two triangles each
+
 export class BeamSystem {
   constructor(capacity = 500) {
     this.cap = capacity;
-    this.pos = new Float32Array(capacity * 4 * 3);
-    this.uv = new Float32Array(capacity * 4 * 2);
-    this.col = new Float32Array(capacity * 4 * 3);
-    const idx = new Uint32Array(capacity * 6);
+    this.pos = new Float32Array(capacity * VPB * 3);
+    this.uv = new Float32Array(capacity * VPB * 2);
+    this.col = new Float32Array(capacity * VPB * 3);
+    const idx = new Uint32Array(capacity * IPB);
     for (let i = 0; i < capacity; i++) {
-      idx.set([i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2], i * 6);
+      const b = i * VPB;
+      let k = i * IPB;
+      for (let r = 0; r < ROWS; r++) {
+        const L0 = b + r * 3, C0 = L0 + 1, R0 = L0 + 2;
+        const L1 = L0 + 3, C1 = L1 + 1, R1 = L1 + 2;
+        // left cell (diagonal centre-near to left-far), right cell mirrored
+        idx.set([C0, L1, L0, C0, C1, L1], k);
+        idx.set([C0, R0, R1, C0, R1, C1], k + 6);
+        k += 12;
+      }
     }
     const g = new THREE.BufferGeometry();
     this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
@@ -154,32 +172,35 @@ export class BeamSystem {
     this.origin.copy(origin);
     this.mesh.position.copy(origin);
   }
-  /** Quad on the ground: from point (x,z) with forward (fx,fz), near/far distance, widths */
+  /** Beam on the ground: from point (x,z) with forward (fx,fz), near/far distance, widths */
   add(x, z, fx, fz, near, far, wNear, wFar, y, intensity, r = 1, g = 0.95, b = 0.85) {
     if (this.count >= this.cap) return;
     const i = this.count++;
     const rx = -fz, rz = fx; // right
     const o = this.origin;
     const P = this.pos, U = this.uv, C = this.col;
-    const set = (k, px, pz, u, v) => {
-      P[(i * 4 + k) * 3] = px - o.x;
-      P[(i * 4 + k) * 3 + 1] = y - o.y;
-      P[(i * 4 + k) * 3 + 2] = pz - o.z;
-      U[(i * 4 + k) * 2] = u;
-      U[(i * 4 + k) * 2 + 1] = v;
-      C[(i * 4 + k) * 3] = r * intensity;
-      C[(i * 4 + k) * 3 + 1] = g * intensity;
-      C[(i * 4 + k) * 3 + 2] = b * intensity;
-    };
-    const nx = x + fx * near, nz = z + fz * near;
-    const fx2 = x + fx * far, fz2 = z + fz * far;
-    set(0, nx - rx * wNear * 0.5, nz - rz * wNear * 0.5, 0, 0);
-    set(1, nx + rx * wNear * 0.5, nz + rz * wNear * 0.5, 1, 0);
-    set(2, fx2 + rx * wFar * 0.5, fz2 + rz * wFar * 0.5, 1, 1);
-    set(3, fx2 - rx * wFar * 0.5, fz2 - rz * wFar * 0.5, 0, 1);
+    const cr = r * intensity, cg = g * intensity, cb = b * intensity;
+    for (let row = 0; row <= ROWS; row++) {
+      const t = row / ROWS;
+      const d = near + (far - near) * t;
+      const hw = (wNear + (wFar - wNear) * t) * 0.5;
+      const cx = x + fx * d - o.x, cz = z + fz * d - o.z;
+      for (let c = 0; c < 3; c++) {
+        const side = c - 1; // -1 left edge, 0 centre, +1 right edge
+        const v = i * VPB + row * 3 + c;
+        P[v * 3] = cx + rx * hw * side;
+        P[v * 3 + 1] = y - o.y;
+        P[v * 3 + 2] = cz + rz * hw * side;
+        U[v * 2] = (side + 1) * 0.5;
+        U[v * 2 + 1] = t;
+        C[v * 3] = cr;
+        C[v * 3 + 1] = cg;
+        C[v * 3 + 2] = cb;
+      }
+    }
   }
   end() {
-    this.geo.setDrawRange(0, this.count * 6);
+    this.geo.setDrawRange(0, this.count * IPB);
     this.aPos.needsUpdate = true;
     this.aUv.needsUpdate = true;
     this.aCol.needsUpdate = true;

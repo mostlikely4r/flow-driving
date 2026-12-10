@@ -250,9 +250,59 @@ let dashCanvas, dashCtx, dashTex;
   floor.position.set(0, 0.32, -0.1);
   cockpit.add(floor);
   cockpit.add(header);
-  const liner = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.02, 2.2), lining);
-  liner.position.set(0, 1.42, -0.5);
+  // (to the tailgate's header and no further: the cockpit layer shows in the
+  // chase view too, and a longer liner stuck out behind the roof)
+  const liner = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.02, 2.62), lining);
+  liner.position.set(0, 1.42, -0.69);
   cockpit.add(liner);
+
+  // The back half of the estate, for looking over your shoulder or straight
+  // back (B): the seats, the rear doors, the C and D pillars, the boot and the
+  // tailgate's frame. The body shell is hidden from inside (LAYER_SELF), so
+  // without these the car simply ended behind your seat.
+  const fabric = new THREE.MeshStandardMaterial({ color: 0x2b2c30, roughness: 1 });
+  const box = (w, h, d, x, y, z, m, rx = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    mesh.rotation.x = rx;
+    cockpit.add(mesh);
+    return mesh;
+  };
+  // front seats: the passenger's in full; yours without its headrest (your
+  // head is in it), so looking back you see over your own shoulder
+  for (const sx of [1, -1]) {
+    const mine = sx > 0;
+    box(0.5, 0.12, 0.52, sx * 0.37, 0.5, -0.2, fabric); // cushion
+    box(0.5, mine ? 0.5 : 0.62, 0.12, sx * 0.37, mine ? 0.8 : 0.86, -0.52, fabric, -0.2); // backrest
+    box(0.06, mine ? 0.4 : 0.5, 0.1, sx * 0.62, mine ? 0.78 : 0.83, -0.5, fabric, -0.2); // side bolster
+    box(0.06, mine ? 0.4 : 0.5, 0.1, sx * 0.12, mine ? 0.78 : 0.83, -0.5, fabric, -0.2);
+    if (!mine) {
+      box(0.26, 0.17, 0.1, sx * 0.37, 1.27, -0.62, fabric, -0.1); // headrest
+      for (const k of [-1, 1]) box(0.012, 0.08, 0.012, sx * 0.37 + k * 0.07, 1.16, -0.6, dark);
+    }
+  }
+  box(0.2, 0.18, 0.5, 0, 0.45, -0.05, dark); // centre console
+  // rear bench, three headrests (the middle one low)
+  box(1.34, 0.14, 0.5, 0, 0.52, -1.38, fabric);
+  box(1.34, 0.58, 0.13, 0, 0.84, -1.68, fabric, -0.22);
+  for (const [hx, hy] of [[0.45, 1.2], [0, 1.15], [-0.45, 1.2]]) box(0.24, 0.14, 0.09, hx, hy, -1.78, fabric, -0.12);
+  // boot: load floor, the side trims and the luggage cover's rail
+  box(1.3, 0.04, 0.55, 0, 0.62, -2.05, dark);
+  for (const sx of [1, -1]) box(0.16, 0.38, 0.55, sx * 0.72, 0.82, -2.05, soft);
+  box(1.4, 0.02, 0.5, 0, 0.99, -2.03, dark); // luggage cover
+  // rear doors and the panels behind them, and the sill under the windows
+  for (const sx of [1, -1]) {
+    box(0.1, 0.42, 1.0, sx * 0.86, 0.75, -1.45, soft);
+    box(0.14, 0.05, 1.45, sx * 0.84, 0.97, -1.68, dark);
+    box(0.1, 0.42, 0.45, sx * 0.84, 0.75, -2.18, soft); // quarter panel
+    beam([sx * 0.84, 0.96, -1.95], [sx * 0.74, 1.42, -1.9], 0.05, 0.09, soft); // C pillar
+    beam([sx * 0.82, 0.96, -2.3], [sx * 0.72, 1.42, -2.08], 0.07, 0.16, dark); // D pillar
+  }
+  // tailgate frame around the rear window: sill, header, the panel below
+  box(1.46, 0.06, 0.12, 0, 0.98, -2.33, dark);
+  box(1.4, 0.07, 0.1, 0, 1.4, -2.04, dark);
+  box(1.5, 0.4, 0.06, 0, 0.78, -2.36, soft);
+  box(0.36, 0.05, 0.03, 0, 1.36, -2.13, dark); // the third brake light's housing
   // instrument panel (canvas)
   dashCanvas = document.createElement('canvas');
   dashCanvas.width = 512;
@@ -491,6 +541,7 @@ let viewIdx = 0;
 let paused = true;
 let started = false;
 let lookYaw = 0, lookPitch = 0;
+let shake = 0; // a knock shakes the view, 0..1
 let hornOn = false;
 // Shoulder check (F-13): tap Z / X for a quick glance over the shoulder at the
 // blind spot, hold to keep looking.
@@ -940,12 +991,12 @@ function drawDash() {
   g.fillStyle = '#e8f1ff';
   g.font = 'bold 84px Arial';
   g.textAlign = 'right';
-  g.fillText(String(Math.max(0, Math.round(player.speedKmh))), 300, 82);
+  g.fillText(String(Math.round(Math.abs(player.speedKmh))), 300, 82);
   g.font = '26px Arial';
   g.fillStyle = '#8aa0b8';
   g.textAlign = 'left';
   g.fillText('km/h', 310, 105);
-  g.fillText(`D${player.gear}`, 310, 55);
+  g.fillText(player.reversing ? 'R' : `D${player.gear}`, 310, 55);
   const cc = player.cc;
   g.font = 'bold 30px Arial';
   g.fillStyle = cc.on ? '#5bea7a' : cc.has ? '#7f8b96' : '#33393f';
@@ -1021,6 +1072,11 @@ function updateCamera(dt, pad) {
       // the window, so you see past the B-pillar into the blind spot
       const turn = Math.min(1, Math.abs(lookYaw) / 2.3);
       camera.position.set(0.37 + Math.sin(lookYaw) * 0.08 + Math.sign(lookYaw) * 0.07 * turn, 1.22 + 0.02 * turn, -0.17 + lean + 0.1 * turn);
+      if (shake > 0) {
+        const a = 0.035 * shake;
+        camera.position.x += (Math.random() - 0.5) * a;
+        camera.position.y += (Math.random() - 0.5) * a;
+      }
       camera.near = 0.06;
     } else {
       camera.position.set(0, 1.3, 1.0);
@@ -1100,6 +1156,10 @@ function frame(now) {
         audio.crash(e.strength);
         stats.collisions++;
         hud.toast('Collision!', 'bad');
+        shake = Math.max(shake, Math.min(1, e.strength / 2));
+      } else if (e.type === 'gear') {
+        audio.beep(e.reverse ? 900 : 1200, 0.05, 1);
+        hud.toast(e.reverse ? 'Reverse' : 'Drive');
       } else if (e.type === 'msg') hud.toast(e.text);
     }
     scenery.animate(dt);
@@ -1108,7 +1168,8 @@ function frame(now) {
   // ----- visuals
   const night = mode !== 'day';
   const lights = player.lightsOn;
-  TrafficView.pose(playerVis, player.x, player.z, player.yaw, clamp(-player.acc * 0.004, -0.012, 0.018), 0, player.y);
+  // the body on its springs (player.body: pedals, the ground, a knock)
+  TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch, player.body.roll, player.y + player.body.heave);
   steeringWheel.rotation.z = -player.steerVis * 1.6;
   // The real lights stay weak so a white van ahead isn't blown out; the road
   // itself is lit by a ground beam below and the retroreflective lines.
@@ -1126,7 +1187,7 @@ function frame(now) {
     const f = Math.pow(clamp(near / 32, 0.1, 1), 1.3);
     headDim += (f - headDim) * Math.min(1, dt * 5);
   }
-  for (const l of headLows) l.intensity = lights ? 16 * headDim : 0;
+  for (const l of headLows) l.intensity = lights ? 26 * headDim : 0;
   {
     const bu = scenery.M.marking.userData.beam;
     bu.uBeamPos.value.set(player.x, player.y, player.z);
@@ -1136,6 +1197,7 @@ function frame(now) {
   }
   headHigh.intensity = lights && (player.highBeam || player.flashT > 0) ? 110 : 0;
 
+  shake = Math.max(0, shake - dt * 2.5);
   updateCamera(dt, ctl.pad);
   playerVis.root.updateMatrixWorld(true);
   camera.getWorldPosition(camWorld);
@@ -1163,7 +1225,7 @@ function frame(now) {
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
     const high = player.highBeam || player.flashT > 0;
     const hx = player.x + fx * 2.4, hz = player.z + fz * 2.4;
-    beams.add(hx, hz, fx, fz, 0.3, 38, 2.4, 10.5, 0.035, 0.5);
+    beams.add(hx, hz, fx, fz, 0.3, 46, 3.0, 15, 0.035, 0.55);
     if (high) beams.add(hx, hz, fx, fz, 6, 110, 4, 22, 0.036, 0.35, 0.95, 0.97, 1);
   }
   glow.end();

@@ -27,7 +27,7 @@ const MODES = {
     fog: 0xaeb6bb, fogNear: 200, fogFar: 2800, exposure: 0.58, bloom: 0.08, envI: 0.8,
   },
   night: {
-    sun: 0x8ea6e0, sunI: 0.035, hemiSky: 0x1d2742, hemiGround: 0x070806, hemiI: 0.035,
+    sun: 0x8ea6e0, sunI: 0.06, hemiSky: 0x1d2742, hemiGround: 0x0b0c0a, hemiI: 0.055,
     fog: 0x030408, fogNear: 60, fogFar: 2600, exposure: 1.0, bloom: 0.75, envI: 0.12,
   },
 };

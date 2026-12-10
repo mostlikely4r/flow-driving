@@ -11,7 +11,7 @@
 // on-ramp (out), the crossing road to the bridge (inwards) and the crossing
 // road to the polder, the estate or the fields (outwards).
 import { CONFIG } from './config.js';
-import { guardrailLat } from './layout.js';
+import { guardrailLat, pavementEdge, vergeY, inDitch } from './layout.js';
 import { junctionsNear, exitPath, rampPath, crossRoadY, mirrorS, RAMP_TOP_LAT } from './junctions.js';
 
 // The roundabout's rings (metres from its centre), F-31 5.4's geometry: outer
@@ -134,7 +134,7 @@ export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0) {
         };
       }
       if (a.y > 0.5 && Math.abs(dl) <= RIBBON_HW + 2 * a.y + 3) {
-        return { y: Math.max(-0.24, a.y - (Math.abs(dl) - RIBBON_HW) * 0.5), kind: 'grass', junction: j };
+        return { y: Math.max(ground(lat), a.y - (Math.abs(dl) - RIBBON_HW) * 0.5), kind: 'grass', junction: j };
       }
     }
   }
@@ -143,12 +143,19 @@ export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0) {
   // to the polder), the roundabouts' circular plateaus, the polder around them
   const l = Math.abs(lat);
   if (l <= G) return null; // the motorway itself
-  if (Math.abs(dsb) <= 7 && l <= 140) return { y: l < G + 7 ? -0.24 : crossRoadY(l), kind: 'grass', junction: j };
+  if (Math.abs(dsb) <= 7 && l <= 140) return { y: l < G + 7 ? ground(lat) : crossRoadY(l), kind: 'grass', junction: j };
   for (const sg of [1, -1]) {
     const c = ringOf(j, sg);
     if (Math.hypot(dsb, lat - c.lat) <= RING.rPlateau) return { y: c.y, kind: 'grass', junction: j };
   }
-  return { y: -0.24, kind: 'grass', junction: j };
+  // the polder: the motorway's verge and ditch run on through the junction
+  const dE = l - pavementEdge();
+  return { y: ground(lat), kind: inDitch(dE) ? 'water' : 'grass', junction: j };
+}
+
+/** The verge, the ditch and the field beside the motorway, at lat (either side). */
+function ground(lat) {
+  return vergeY(Math.abs(lat) - pavementEdge());
 }
 
 /**

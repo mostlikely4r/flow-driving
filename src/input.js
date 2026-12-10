@@ -98,10 +98,11 @@ export class Input {
   controls(dt) {
     const pad = this.pollPad();
     if (pad && (Math.abs(pad.steer) > 0.06 || pad.throttle > 0.02 || pad.brake > 0.02)) {
-      return { steer: Math.abs(pad.steer) > 0.06 ? pad.steer : 0, throttle: pad.throttle, brake: pad.brake, analog: true, pad };
+      // (reverse: a person may select R at a stop; the bot's controls never say so)
+      return { steer: Math.abs(pad.steer) > 0.06 ? pad.steer : 0, throttle: pad.throttle, brake: pad.brake, analog: true, pad, reverse: true };
     }
     const ctl = pedalStep(this, { throttle: this.is('throttle'), brake: this.is('brake'), left: this.is('left'), right: this.is('right') }, dt);
-    return { ...ctl, pad };
+    return { ...ctl, pad, reverse: true };
   }
 
   pollPad() {

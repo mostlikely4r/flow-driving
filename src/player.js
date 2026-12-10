@@ -4,9 +4,10 @@
 // speed-sensitive steering and optional curve-following assist.
 import { CONFIG } from './config.js';
 import { KMH, clamp, wrapAngle } from './util.js';
-import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes } from './layout.js';
+import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes, pavementEdge, vergeY, inDitch } from './layout.js';
 import { leaderIn, gapBetween, idm } from './traffic.js';
 import { junctionDriveAt } from './junctionDrive.js';
+import { junctionsNear, mirrorS, railGaps } from './junctions.js';
 
 const MASS = 1480;
 const POWER = 115e3; // W
@@ -18,6 +19,44 @@ const WHEELBASE = 2.8;
 const GEARS = [3.6, 2.15, 1.45, 1.1, 0.88, 0.72];
 const FINAL = 3.4;
 const WHEEL_R = 0.32;
+const G = 9.81;
+const REV_MAX = 6; // m/s backwards (about 22 km/h)
+const TRACK = 1.56; // m between the wheels across
+
+/** Roughly what a vehicle weighs, from its size (kg). */
+export function massOf(veh) {
+  const L = veh.len;
+  if (L > 14) return 24000; // articulated lorry
+  if (L > 11) return 2900; // car and caravan
+  if (L > 8) return 12000; // rigid truck
+  if (L > 5.5) return 2400; // van
+  return 1450;
+}
+
+
+/** Small bumps in grass and soil (m), the same field wherever you drive it. */
+function bumps(s, lat) {
+  return (
+    0.028 * Math.sin(s * 1.9 + lat * 0.7) * Math.sin(lat * 2.3 - s * 0.45) +
+    0.022 * Math.sin(s * 0.83 - lat * 1.3 + 1.7) +
+    0.012 * Math.sin(s * 4.1 + lat * 3.7)
+  );
+}
+
+/** Is the right-hand guardrail standing at s for a car driving in direction dir? */
+function railAt(s, dir) {
+  for (const j of junctionsNear(s - 1500, s + 1500)) {
+    for (const [a, b] of railGaps(j)) {
+      let lo = a, hi = b;
+      if (dir < 0) {
+        lo = mirrorS(j, b);
+        hi = mirrorS(j, a);
+      }
+      if (s >= lo && s <= hi) return false;
+    }
+  }
+  return true;
+}
 
 export class Player {
   constructor(road) {
@@ -64,6 +103,22 @@ export class Player {
     this.flashT = 0;
     this.highBeam = false;
     this.lightsOn = false;
+    // Reverse gear (human driver only: ctl.reverse). Hold the brake at a stop
+    // to select R; the brake pedal then drives you backwards and the throttle
+    // brakes. Hold the throttle at a stop to go back to D.
+    this.reversing = false;
+    this.revHold = 0;
+    // After a knock: a sideways slide (m/s, + = to the car's right) and a yaw
+    // rate (rad/s) that the tyres scrub off. Zero in normal driving.
+    this.vLat = 0;
+    this.spin = 0;
+    // What is under the wheels: 'asphalt', 'grass' or 'water' (last step's),
+    // and the ground's slope along and across the car there.
+    this.surface = 'asphalt';
+    this.grade = 0;
+    this.cross = 0;
+    // Body motion on its springs, for the view only (nothing in the sim reads it)
+    this.body = { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0 };
     this.roadH = this.yaw;
     this.headingErr = 0;
     this.noInputT = 0;
@@ -175,13 +230,16 @@ export class Player {
       steer = this.steerIn * Math.abs(this.steerIn) * 0.6 + this.steerIn * 0.4;
     }
     const v = Math.max(this.v, 0);
-    const latMax = ctl.analog ? 6.0 : CONFIG.keyboardLatAccel;
-    let kappa = (steer * latMax) / Math.max(v, 8) ** 2; // right-positive curvature
+    // off the asphalt the tyres hold far less: the car runs wide
+    const grip = this.surface === 'asphalt' ? 1 : this.surface === 'water' ? 0.35 : 0.55;
+    const latMax = (ctl.analog ? 6.0 : CONFIG.keyboardLatAccel) * grip;
+    let kappa = (steer * latMax) / Math.max(Math.abs(this.v), 8) ** 2; // right-positive curvature
     kappa = clamp(kappa, -0.2, 0.2);
 
     const rp = road.project(this.x, this.z, this.s);
     this.roadH = rp.h;
-    let yawRate = -v * kappa;
+    // (signed: backing up, the same wheel turns the car the other way)
+    let yawRate = -this.v * kappa;
     // F-65: driving the other way, the road's curvature is seen reversed
     if (CONFIG.steeringAssist >= 1) yawRate += v * rp.k * dir;
     const err = wrapAngle(this.yaw - rp.h - (dir < 0 ? Math.PI : 0));
@@ -193,11 +251,21 @@ export class Player {
     }
     this.yaw += yawRate * dt;
     this.steerVis = steer;
+    // a knock's spin and slide, scrubbed off by the tyres
+    if (this.spin !== 0 || this.vLat !== 0) {
+      this.yaw += this.spin * dt;
+      this.spin *= Math.exp(-2.6 * grip * dt);
+      if (Math.abs(this.spin) < 0.002) this.spin = 0;
+      const scrub = 7.5 * grip * dt;
+      this.vLat = Math.abs(this.vLat) <= scrub ? 0 : this.vLat - Math.sign(this.vLat) * scrub;
+    }
 
     // ---- longitudinal
     let thr = ctl.throttle;
     let brk = ctl.brake;
-    if (brk > 0.04 && this.cc.on) {
+    if (ctl.reverse) this.selectGear(dt, thr, brk);
+    else if (this.reversing) this.reversing = false;
+    if (brk > 0.04 && this.cc.on && !this.reversing) {
       this.cc.on = false;
       this.emit('cc', { on: false, braked: true });
     }
@@ -226,17 +294,36 @@ export class Player {
     } else {
       this.cc.out = 0;
     }
-    this.throttle = thr;
-    this.brake = brk;
-    const fEngineBrake = thr < 0.02 ? 280 : 0;
-    let a = (thr * fAvail - fRes - fEngineBrake) / MASS - brk * BRAKE;
-    a = Math.min(a, 4.2);
-    this.v = Math.max(0, this.v + a * dt);
-    this.acc = a;
+    // the ground: grass and water drag, hills push (from last step's surface)
+    const off = this.surface !== 'asphalt';
+    const drag = this.surface === 'water' ? 1.6 + 0.3 * Math.abs(this.v) : off ? 0.9 + 0.1 * Math.abs(this.v) : 0;
+    const slope = off ? this.grade * G : 0;
+    if (this.reversing) {
+      // the pedals swap: brake drives you back, throttle brakes
+      const pRev = brk, pBrk = thr;
+      this.throttle = pRev;
+      this.brake = pBrk;
+      const vb = Math.max(0, -this.v);
+      const fRev = vb < REV_MAX ? Math.min(3800, 40e3 / Math.max(vb, 1)) : 0;
+      const fResB = 0.5 * 1.2 * CDA * vb * vb + CRR * MASS * G + (pRev < 0.02 ? 280 : 0);
+      // (aB is the acceleration backwards; a slope that climbs ahead helps it)
+      const aB = Math.min((pRev * fRev - fResB) / MASS, off ? 3 : 3.5) - pBrk * BRAKE - drag + slope;
+      this.v = -Math.max(0, vb + aB * dt);
+      this.acc = -aB;
+    } else {
+      this.throttle = thr;
+      this.brake = brk;
+      const fEngineBrake = thr < 0.02 ? 280 : 0;
+      let a = (thr * fAvail - fRes - fEngineBrake) / MASS - brk * BRAKE;
+      a = Math.min(a, off ? 3.2 : 4.2);
+      if (off) a -= drag + slope;
+      this.v = Math.max(0, this.v + a * dt);
+      this.acc = a;
+    }
 
     // ---- integrate position
-    this.x += Math.sin(this.yaw) * this.v * dt;
-    this.z += Math.cos(this.yaw) * this.v * dt;
+    this.x += Math.sin(this.yaw) * this.v * dt - Math.cos(this.yaw) * this.vLat * dt;
+    this.z += Math.cos(this.yaw) * this.v * dt + Math.sin(this.yaw) * this.vLat * dt;
     let pp = road.project(this.x, this.z, this.s);
     const sPrev = this.s;
     this.s = pp.s;
@@ -259,15 +346,20 @@ export class Player {
     const hw = this.width / 2;
     this.drive = junctionDriveAt(this.s, this.lat, hw, this.y);
     let clamped = false;
+    let wallLat = 0; // the wall is on the +lat (+1) or the −lat (−1) side
+    let surface = 'asphalt';
+    let groundAt = null; // the ground's height a distance across the road from the car
     if (this.drive) {
       const d = this.drive;
       // a corridor: a raised ribbon's own rail, the bridge parapets, the arm's end
       if (d.latLo != null && this.lat < d.latLo) {
         this.lat = d.latLo;
         clamped = true;
+        wallLat = -1;
       } else if (d.latHi != null && this.lat > d.latHi) {
         this.lat = d.latHi;
         clamped = true;
+        wallLat = 1;
       }
       const dsb = this.s - d.junction.sBridge;
       if (d.dLo != null && dsb < d.dLo) {
@@ -278,8 +370,14 @@ export class Player {
         clamped = true;
       }
       this.y = d.y;
-      // grass, an apron or the island: the car drags and slows
-      if ((d.kind === 'grass' || d.kind === 'island') && this.v > 4) this.v -= 3.2 * dt;
+      // grass, an apron or the island: the car drags and slows (in the next longitudinal step)
+      if (d.kind === 'grass' || d.kind === 'island') surface = 'grass';
+      else if (d.kind === 'water') surface = 'water';
+      // out in the polder the verge and its ditch run on: their slope pushes
+      // (an embankment's own side is left out: it is short, and steep only near the top)
+      if (surface !== 'asphalt' && Math.abs(d.y - vergeY(Math.abs(this.lat) - pavementEdge())) < 0.05) {
+        groundAt = (dl) => vergeY(Math.abs(this.lat + dl * this.dir) - pavementEdge());
+      }
       // the foot of the far on-ramp: you are on the other carriageway now
       if (d.flip && this.dir > 0) this.dir = -1;
       this.drive = d;
@@ -289,33 +387,60 @@ export class Player {
       const bar = dir > 0 && road.barriersAt ? road.barriersAt(this.s) : null;
       const minLat = (bar ? bar.lo : 0.32) + hw;
       const maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
-      // F-65: with the junctions drivable, the outer side is not a wall: you can
-      // run onto the verge and into the polder (it drags, and you can come back).
-      // The median barrier still holds.
-      const offRoad = CONFIG.junctionDrive && this.latLocal > maxLat;
+      // F-65: with the junctions drivable you can leave the motorway on the
+      // outer side, but only where the guardrail stops (where a ramp or an exit
+      // road leaves): the rail you can see is a rail you hit. The median
+      // barrier always holds.
+      const offRoad = CONFIG.junctionDrive && this.latLocal > maxLat && !bar && !railAt(this.s, dir);
       if (this.latLocal < minLat) {
         this.latLocal = minLat;
         this.lat = this.dir * this.latLocal;
         clamped = true;
+        wallLat = -this.dir;
       } else if (!offRoad && this.latLocal > maxLat) {
         this.latLocal = maxLat;
         this.lat = this.dir * this.latLocal;
         clamped = true;
+        wallLat = this.dir;
       }
-      this.y = offRoad ? -0.24 : 0;
-      if (offRoad && this.v > 4) this.v -= 3.2 * dt;
+      // the verge slopes down to the ditch and up again to the field
+      const dE = this.latLocal - pavementEdge();
+      this.y = vergeY(dE);
+      if (dE > 0.3) {
+        surface = inDitch(dE) ? 'water' : 'grass';
+        groundAt = (dl) => vergeY(dE + dl);
+      }
     }
+    // the grade under the car along its heading, and across it
+    const errNow = wrapAngle(this.yaw - pp.h - (this.dir < 0 ? Math.PI : 0));
+    if (groundAt) {
+      const k = -Math.sin(errNow) * (WHEELBASE / 2); // how far across the road the front axle sits from the middle
+      this.grade = (groundAt(k) - groundAt(-k)) / WHEELBASE;
+      const c = Math.cos(errNow) * (TRACK / 2);
+      this.cross = (groundAt(c) - groundAt(-c)) / TRACK;
+    } else {
+      this.grade = 0;
+      this.cross = 0;
+    }
+    this.surface = surface;
     if (clamped) {
-      this.v *= 1 - 0.9 * dt;
       const p = road.sample(this.s);
       this.x = p.x + p.nx * this.lat;
       this.z = p.z + p.nz * this.lat;
-      const e2 = wrapAngle(this.yaw - pp.h - (this.dir < 0 ? Math.PI : 0));
-      this.yaw -= e2 * Math.min(1, 6 * dt);
-      this.scrapeT = 0.15;
-      if (this.clock - this.lastHit > 0.7) {
-        this.emit('scrape', {});
-        this.lastHit = this.clock;
+      if (this.drive) {
+        // a junction's corridors curve, so their walls do not lie along s or
+        // lat: no impact there, the car scrapes and is turned along the road
+        this.v *= 1 - 0.9 * dt;
+        this.yaw -= errNow * Math.min(1, 6 * dt);
+        this.scrapeT = 0.15;
+        if (this.clock - this.lastHit > 0.7) {
+          this.emit('scrape', {});
+          this.lastHit = this.clock;
+        }
+      } else {
+        // the motorway's rails run along the road: the wall's normal, from
+        // the road into the wall
+        this.hitWall(p.nx * wallLat, p.nz * wallLat, errNow, dt);
       }
     }
     this.scrapeT = Math.max(0, this.scrapeT - dt);
@@ -345,7 +470,7 @@ export class Player {
 
     // ---- gearbox (for engine sound)
     this.shiftT = Math.max(0, this.shiftT - dt);
-    const wheelRpm = (this.v / (2 * Math.PI * WHEEL_R)) * 60;
+    const wheelRpm = (Math.abs(this.v) / (2 * Math.PI * WHEEL_R)) * 60;
     const rpmIn = (g) => wheelRpm * GEARS[g - 1] * FINAL;
     const up = 1900 + thr * 3300;
     const down = 1050 + thr * 1700;
@@ -359,6 +484,7 @@ export class Player {
       }
     }
     this.rpm = Math.max(800, rpmIn(this.gear));
+    this.updateBody(dt);
 
     // ---- proxy for the traffic model
     const px = this.proxy;
@@ -374,6 +500,94 @@ export class Player {
       if (sig < 0 || sig >= nLanes()) sig = -1;
     }
     px.signalLane = sig;
+  }
+
+  /** Gear selector at a standstill: hold the brake for R, the throttle for D. */
+  selectGear(dt, thr, brk) {
+    const stopped = Math.abs(this.v) < 0.35;
+    const want = !this.reversing ? brk > 0.3 && thr < 0.05 && !this.cc.on : thr > 0.3 && brk < 0.05;
+    if (stopped && want) {
+      this.revHold += dt;
+      if (this.revHold > (this.reversing ? 0.25 : 0.5)) {
+        this.reversing = !this.reversing;
+        this.revHold = 0;
+        this.v = 0;
+        this.emit('gear', { reverse: this.reversing });
+      }
+    } else this.revHold = 0;
+  }
+
+  /**
+   * Into a barrier whose normal (from the road into the wall) is (wx, wz). The
+   * speed into it bounces back a little (e = 0.25), the contact's friction eats
+   * some of the speed along it, and the corner that hit swings the nose away. A
+   * glancing touch is a scrape; a real impact is a crash.
+   */
+  hitWall(wx, wz, err, dt) {
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    let vx = sy * this.v - cy * this.vLat;
+    let vz = cy * this.v + sy * this.vLat;
+    const vn = vx * wx + vz * wz; // speed into the wall
+    if (vn > 0.05) {
+      const e = 0.25, mu = 0.35;
+      let tx = vx - vn * wx, tz = vz - vn * wz;
+      const vt = Math.hypot(tx, tz);
+      if (vt > 1e-6) {
+        tx /= vt;
+        tz /= vt;
+      }
+      const vt2 = Math.max(0, vt - mu * (1 + e) * vn);
+      vx = tx * vt2 - wx * e * vn;
+      vz = tz * vt2 - wz * e * vn;
+      // back into the car's frame: forward speed and sideways slide
+      this.v = vx * sy + vz * cy;
+      this.vLat = -vx * cy + vz * sy;
+      if (!this.reversing) this.v = Math.max(0, this.v);
+      // the corner that hit swings the nose away from the wall: a wall on the
+      // car's right turns it left (yaw up), going forwards
+      const onRight = wx * -cy + wz * sy;
+      this.spin = clamp(this.spin + Math.sign(onRight) * 0.09 * vn * (this.v < 0 ? -1 : 1), -2.2, 2.2);
+    }
+    // in steady contact the rail scrubs speed and turns you along it
+    this.v *= 1 - 0.6 * dt;
+    this.yaw -= err * Math.min(1, 3 * dt);
+    this.scrapeT = 0.15;
+    if (this.clock - this.lastHit > 0.7) {
+      this.lastHit = this.clock;
+      if (vn > 2.5) this.emit('crash', { strength: Math.min(3, vn / 4) });
+      else this.emit('scrape', {});
+    }
+  }
+
+  /** The body on its springs: pitch, roll and heave toward what the ground and the pedals ask. */
+  updateBody(dt) {
+    const b = this.body;
+    const off = this.surface !== 'asphalt';
+    let tp = clamp(-this.acc * 0.004, -0.012, 0.018);
+    let tr = 0, th = 0;
+    if (off) {
+      // the slope of the ground under the car, and the bumps in it
+      const s = this.s, l = this.lat, d = this.dir;
+      const front = bumps(s + (WHEELBASE / 2) * d, l), rear = bumps(s - (WHEELBASE / 2) * d, l);
+      const left = bumps(s, l - (TRACK / 2) * d), right = bumps(s, l + (TRACK / 2) * d);
+      tp += -Math.atan(this.grade) + (rear - front) / WHEELBASE;
+      // (+roll lifts the left side, model +x: ground lower on the right rolls it that way)
+      tr += -Math.atan(this.cross) - (right - left) / TRACK;
+      th = (front + rear + left + right) / 4;
+    }
+    // a knock rocks the body
+    tr += clamp(this.vLat * 0.02, -0.05, 0.05);
+    const k = off ? 220 : 140, c = off ? 13 : 16;
+    const n = Math.max(1, Math.ceil(dt / 0.01));
+    const h = dt / n;
+    for (let i = 0; i < n; i++) {
+      b.vp += (k * (tp - b.pitch) - c * b.vp) * h;
+      b.vr += (k * (tr - b.roll) - c * b.vr) * h;
+      b.vh += (k * (th - b.heave) - c * b.vh) * h;
+      b.pitch += b.vp * h;
+      b.roll += b.vr * h;
+      b.heave += b.vh * h;
+    }
   }
 
   findLeader(traffic) {
@@ -422,6 +636,7 @@ export class Player {
     // strip the hard shoulder is just the hard shoulder; the AI's stop marker
     // out at the end of the run-out is AI-only, and nothing here may trap a
     // player who cannot reverse.)
+    const m1 = MASS;
     for (const veh of traffic.vehicles) {
       const dl = veh.u - this.u;
       if (Math.abs(dl) > 25) continue;
@@ -430,34 +645,63 @@ export class Player {
       const penW = (veh.width / 2 + hw) - Math.abs(dlat) - 0.05;
       if (penL <= 0 || penW <= 0) continue;
       const p = this.road.sample(this.s);
+      const m2 = massOf(veh);
+      const share = m2 / (m1 + m2); // how much of a knock we take
+      // how far off-centre the other car is, -1..1 (+: to our right)
+      const off = clamp(dlat / (veh.width / 2 + hw), -1, 1);
+      let impact = 0;
       if (penW < penL && penW < 1.0) {
-        // side swipe: push apart laterally
-        const d = -Math.sign(dlat) * penW;
+        // side swipe: push apart, and the sideways speed between the two
+        // bounces (our own sideways speed: the heading off the road, and a slide)
+        const side = Math.sign(dlat) || 1;
+        const d = -side * penW;
         this.x += p.nx * d * dir;
         this.z += p.nz * d * dir;
         this.latLocal += d;
         this.lat = dir * this.latLocal;
-        this.yaw -= wrapAngle(this.yaw - hTravel) * 0.5;
-        this.v *= 0.985;
+        const vSide = -this.v * Math.sin(wrapAngle(this.yaw - hTravel)) + this.vLat;
+        const closing = vSide * side;
+        if (closing > 0) {
+          this.vLat -= side * (1 + 0.3) * closing * share;
+          impact = closing;
+        }
+        // the rub along the sides evens the two speeds a little
+        const dv = this.v - veh.v;
+        this.v -= dv * 0.12 * share;
+        veh.v = Math.max(0, veh.v + dv * 0.12 * (1 - share));
+        // the contact is ahead of or behind our middle: the nose swings
+        this.spin = clamp(this.spin + side * Math.sign(dl) * 0.12 * Math.max(closing, 0.5) * share, -2.2, 2.2);
+        this.yaw -= wrapAngle(this.yaw - hTravel) * 0.2;
       } else if (dl > 0) {
-        // we ran into the one ahead
+        // we ran into the one ahead: momentum shared, a little bounce (e 0.15)
         this.x -= p.tx * penL * dir;
         this.z -= p.tz * penL * dir;
         this.u -= penL;
         this.s = dir * this.u;
         const vRel = this.v - veh.v;
-        this.v = Math.max(0, veh.v - 0.8);
-        veh.v += Math.max(0, vRel) * 0.3;
+        if (vRel > 0) {
+          this.v -= (1 + 0.15) * vRel * share;
+          veh.v += (1 + 0.15) * vRel * (1 - share);
+          // hit off-centre, our nose is turned toward the side that hit
+          this.spin = clamp(this.spin - off * 0.1 * vRel * share, -2.2, 2.2);
+          this.vLat -= Math.sign(dlat) * Math.abs(off) * 0.25 * vRel * share;
+          impact = vRel;
+        }
       } else {
-        // hit from behind
+        // hit from behind: the same, the other way round
         veh.u -= penL;
         const vRel = veh.v - this.v;
-        veh.v = Math.max(0, this.v - 0.5);
-        this.v += Math.max(0, vRel) * 0.3;
+        if (vRel > 0) {
+          this.v += (1 + 0.15) * vRel * share;
+          veh.v = Math.max(0, veh.v - (1 + 0.15) * vRel * (1 - share));
+          // shoved at the back off-centre: the tail goes the other way
+          this.spin = clamp(this.spin + off * 0.1 * vRel * share, -2.2, 2.2);
+          impact = vRel;
+        }
       }
       if (this.clock - this.lastHit > 0.9) {
         this.lastHit = this.clock;
-        this.emit('crash', { strength: penL });
+        this.emit('crash', { strength: clamp(impact / 4, 0.3, 3) });
       }
     }
   }

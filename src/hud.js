@@ -44,7 +44,7 @@ export class Hud {
   }
 
   update(dt, player, limitKmh, blinkOn, extra) {
-    this.speed.textContent = Math.max(0, Math.round(player.speedKmh));
+    this.speed.textContent = Math.round(Math.abs(player.speedKmh));
     const cc = player.cc;
     const acc = CONFIG.adaptiveCruise;
     this.ccLabel.textContent = acc ? 'ACC' : 'CC';
@@ -71,7 +71,7 @@ export class Hud {
       this.gap.textContent = '—';
       this.gap.className = 'gap';
     }
-    this.gear.textContent = `D${player.gear}`;
+    this.gear.textContent = player.reversing ? 'R' : `D${player.gear}`;
     this.fpsAcc += dt;
     this.fpsN++;
     if (this.fpsAcc > 0.5) {
