@@ -44,14 +44,29 @@ class Parts {
     const ang = Math.atan2(-dy, dz);
     return this.add(slot, new THREE.BoxGeometry(w, t, len), x, cy, cz, ang, 0, 0);
   }
-  wheel(x, y, z, r, w, rimF = 0.62) {
-    const tyre = new THREE.CylinderGeometry(r, r, w, 18);
+  wheel(x, y, z, r, w, rimF = 0.62, alloy = false) {
+    // the tyre's shoulder is rounded: a slightly narrower tread band and a
+    // fuller sidewall, so a wheel seen from behind is not a hard-edged drum
+    const tyre = new THREE.CylinderGeometry(r * 0.985, r * 0.985, w, 24);
     this.add('trim', tyre, x, y, z, 0, 0, Math.PI / 2);
-    const rim = new THREE.CylinderGeometry(r * rimF, r * rimF, w + 0.012, 14);
+    this.add('trim', new THREE.CylinderGeometry(r, r, w * 0.82, 24), x, y, z, 0, 0, Math.PI / 2);
+    const rr = r * rimF;
+    const rim = new THREE.CylinderGeometry(rr, rr, w + 0.012, 20);
     this.add('chrome', rim, x, y, z, 0, 0, Math.PI / 2);
+    if (alloy) {
+      // an alloy: a dark dish inside the rim lip, five spokes and a centre cap.
+      // Both faces show it (the boxes run through the wheel).
+      this.add('trim', new THREE.CylinderGeometry(rr * 0.86, rr * 0.86, w + 0.02, 20), x, y, z, 0, 0, Math.PI / 2);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const len = rr * 0.86;
+        this.add('chrome', new THREE.BoxGeometry(w + 0.03, len, rr * 0.2), x, y + Math.cos(a) * len * 0.5, z + Math.sin(a) * len * 0.5, a, 0, 0);
+      }
+      this.add('chrome', new THREE.CylinderGeometry(rr * 0.24, rr * 0.24, w + 0.036, 12), x, y, z, 0, 0, Math.PI / 2);
+    }
     return this;
   }
-  extrudeSide(slot, pts, width, bevel = 0.04) {
+  extrudeSide(slot, pts, width, bevel = 0.04, segments = 2) {
     const shape = new THREE.Shape(pts.map(([zz, yy]) => new THREE.Vector2(zz, yy)));
     const bt = Math.min(bevel, width * 0.2);
     const geo = new THREE.ExtrudeGeometry(shape, {
@@ -59,7 +74,7 @@ class Parts {
       bevelEnabled: bevel > 0,
       bevelThickness: bt,
       bevelSize: bevel * 0.8,
-      bevelSegments: 2,
+      bevelSegments: segments,
       curveSegments: 4,
     });
     geo.translate(0, 0, -(width - 2 * bt) / 2);
@@ -82,8 +97,8 @@ class Parts {
 const CAR_SPECS = {
   hatch: { L: 4.1, W: 1.78, H: 1.47, belt: 0.95, clr: 0.17, hood: 0.95, ws: 0.82, deck: 0.22, rw: 0.38, noseH: 0.74, tailH: 1.0, wr: 0.31 },
   sedan: { L: 4.75, W: 1.83, H: 1.45, belt: 0.93, clr: 0.16, hood: 1.2, ws: 0.88, deck: 0.95, rw: 0.62, noseH: 0.72, tailH: 0.98, wr: 0.32 },
-  estate: { L: 4.8, W: 1.84, H: 1.5, belt: 0.95, clr: 0.16, hood: 1.12, ws: 0.86, deck: 0.12, rw: 0.22, noseH: 0.74, tailH: 1.02, wr: 0.32 },
-  suv: { L: 4.65, W: 1.9, H: 1.7, belt: 1.1, clr: 0.22, hood: 1.05, ws: 0.72, deck: 0.18, rw: 0.28, noseH: 0.95, tailH: 1.16, wr: 0.36 },
+  estate: { L: 4.8, W: 1.84, H: 1.5, belt: 0.95, clr: 0.16, hood: 1.12, ws: 0.86, deck: 0.12, rw: 0.22, noseH: 0.74, tailH: 1.02, wr: 0.32, rails: true },
+  suv: { L: 4.65, W: 1.9, H: 1.7, belt: 1.1, clr: 0.22, hood: 1.05, ws: 0.72, deck: 0.18, rw: 0.28, noseH: 0.95, tailH: 1.16, wr: 0.36, rails: true },
 };
 
 function emitter(kind, x, y, z, dz, size = 1) {
@@ -232,7 +247,7 @@ function buildCarBody(P, sp, em, extraRear = 0, sig = 'std') {
     [r + deck, belt],
     [r + 0.03, tailH],
     [r, clr + 0.24],
-  ], W, 0.05);
+  ], W, 0.08, 3);
   // greenhouse (glass)
   const ax = f - hood, bx = f - hood - ws, cx = r + deck + rw, dx = r + deck;
   P.extrudeSide('glass', [
@@ -249,11 +264,11 @@ function buildCarBody(P, sp, em, extraRear = 0, sig = 'std') {
     [bx + 0.02, H + 0.01],
   ], W - 0.16, 0.03);
   // pillars
+  const mid = (bx + cx) / 2 + 0.1;
   for (const sx of [1, -1]) {
     const px = sx * (W / 2 - 0.1);
     P.slab('paint', 0.08, ax, belt, bx, H, 0.07, px, 0.0); // A
     P.slab('paint', 0.1, dx, belt, cx, H, 0.07, px, 0.0); // C / D
-    const mid = (bx + cx) / 2 + 0.1;
     P.box('paint', 0.05, H - belt, 0.12, sx * (W / 2 - 0.08), (H + belt) / 2, mid); // B
     // side mirrors
     P.box('paint', 0.2, 0.11, 0.12, sx * (W / 2 + 0.07), belt + 0.06, ax - 0.12);
@@ -263,8 +278,8 @@ function buildCarBody(P, sp, em, extraRear = 0, sig = 'std') {
   }
   // wheels
   for (const sx of [1, -1]) {
-    P.wheel(sx * (W / 2 - 0.12), wr, wz1, wr, 0.22, sp.rimF);
-    P.wheel(sx * (W / 2 - 0.12), wr, wz2, wr, 0.22, sp.rimF);
+    P.wheel(sx * (W / 2 - 0.12), wr, wz1, wr, 0.22, sp.rimF ?? 0.66, true);
+    P.wheel(sx * (W / 2 - 0.12), wr, wz2, wr, 0.22, sp.rimF ?? 0.66, true);
   }
   wheelWell(P, W, clr, wz1, wr, ra);
   wheelWell(P, W, clr, wz2, wr, ra);
@@ -272,6 +287,30 @@ function buildCarBody(P, sp, em, extraRear = 0, sig = 'std') {
   P.box('trim', W - 0.1, 0.13, 0.08, 0, clr + 0.12, r - 0.03);
   P.box('trim', W - 0.1, 0.13, 0.08, 0, clr + 0.12, f + 0.02);
   P.box('trim', W * 0.48, 0.14, 0.04, 0, noseH - 0.27, f + 0.04);
+  // a lower air intake under the grille, wrapping bumper corners, a chrome
+  // strip across the grille
+  P.box('trim', W * 0.62, 0.09, 0.05, 0, clr + 0.2, f + 0.05);
+  P.box('chrome', W * 0.46, 0.018, 0.02, 0, noseH - 0.21, f + 0.065);
+  for (const sx of [1, -1]) {
+    P.box('trim', 0.07, 0.13, 0.5, sx * (W / 2 - 0.025), clr + 0.12, f - 0.2);
+    P.box('trim', 0.07, 0.13, 0.42, sx * (W / 2 - 0.025), clr + 0.12, r + 0.17);
+  }
+  // black sill cladding between the arches, the window seal along the belt,
+  // door handles, the rear door's shut line on the glass side
+  const sillA = wz2 + ra + 0.04, sillB = wz1 - ra - 0.04;
+  for (const sx of [1, -1]) {
+    P.box('trim', 0.03, 0.1, sillB - sillA, sx * (W / 2 + 0.005), clr + 0.07, (sillA + sillB) / 2);
+    P.box('trim', 0.025, 0.035, ax - dx - 0.1, sx * (W / 2 - 0.085), belt + 0.01, (ax + dx) / 2);
+    const handleY = belt - 0.09;
+    P.box('trim', 0.03, 0.03, 0.17, sx * (W / 2 + 0.01), handleY, mid + 0.14);
+    if (sp.doors !== 2) P.box('trim', 0.03, 0.03, 0.17, sx * (W / 2 + 0.01), handleY, mid - 0.82);
+  }
+  // roof rails on the estate and the SUV
+  if (sp.rails) {
+    for (const sx of [1, -1]) P.box('trim', 0.05, 0.05, bx - cx - 0.25, sx * (W / 2 - 0.2), H + 0.04, (bx + cx) / 2);
+  }
+  // exhaust tip
+  disc(P, 'chrome', 0.035, -(W / 2 - 0.38), clr + 0.08, r - 0.05, 0.12);
   // plates (Dutch yellow)
   P.box('plate', 0.52, 0.115, 0.02, 0, clr + 0.33, r - 0.06);
   P.box('plate', 0.52, 0.115, 0.02, 0, clr + 0.27, f + 0.07);
