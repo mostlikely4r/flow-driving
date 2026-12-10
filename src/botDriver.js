@@ -99,12 +99,19 @@ function idmAcc(v, v0, lead, prof) {
 }
 
 export class BotDriver {
-  constructor(profileName = 'forens', { seed = 0, overrides = {} } = {}) {
+  constructor(profileName = 'forens', { seed = 0, overrides = {}, route = 'continue' } = {}) {
     const base = PROFILES[profileName] || PROFILES.forens;
     this.name = PROFILES[profileName] ? profileName : 'forens';
     this.profile = { ...base, ...overrides };
     this.profile.homeLane = clamp(this.profile.homeLane | 0, 0, Math.max(0, nLanes() - 1));
     this.rng = mulberry32((seed | 0) + 4);
+    // F-30 step 2: which road to take at a split: 'continue', 'branch', or 'mix'
+    // (a coin per split, from its own stream so a drive without splits is unchanged)
+    this.route = route;
+    this.routeRng = mulberry32((seed | 0) + 9173);
+    this.routeKey = null;
+    this.routeNow = null;
+    this.frameN = 0;
     this.state = 'CRUISE';
     this.trace = [];
     this.time = 0;
@@ -158,7 +165,24 @@ export class BotDriver {
   }
 
   myLane(p) {
-    return clamp(p.self.lane, 0, p.self.lanes - 1);
+    return clamp(p.self.lane, p.self.lo ?? 0, p.self.lanes - 1);
+  }
+
+  /** A lane's centre as you see it (F-30: the split lanes draw away before the nose). */
+  latOf(p, lane) {
+    return laneLat(lane) + (lane < 0 ? p.self.wedge || 0 : 0);
+  }
+
+  /** F-30: the road this bot takes at the split ahead (null: none in sight). */
+  routeFor(p) {
+    const sp = p.self.split;
+    if (!sp) return null;
+    const key = Math.round(sp.g);
+    if (this.routeKey !== key) {
+      this.routeKey = key;
+      this.routeNow = this.route === 'mix' ? (this.routeRng() < 0.5 ? 'branch' : 'continue') : this.route === 'branch' ? 'branch' : 'continue';
+    }
+    return this.routeNow;
   }
 
   /** Indicator on in direction dir, without ever toggling the wrong way. */
@@ -279,7 +303,7 @@ export class BotDriver {
 
   /** Nearest car ahead in the lane we are driving in (or into), plus closures. */
   leader(p) {
-    const lane = clamp(this.laneTarget ?? this.myLane(p), 0, p.self.lanes - 1);
+    const lane = clamp(this.laneTarget ?? this.myLane(p), p.self.lo ?? 0, p.self.lanes - 1);
     const lv = p.lanes[lane];
     let best = lv && lv.ahead ? lv.ahead : null;
     for (const o of p.obstacles) {
@@ -309,9 +333,19 @@ export class BotDriver {
 
     const s = p.self;
     const prof = this.profile;
+    // F-30: past a nose onto the branch your lanes are renumbered (−1..−m → m−1..0)
+    if ((s.frameN || 0) !== this.frameN) {
+      const k = s.frameShift || 0;
+      this.frameN = s.frameN || 0;
+      if (this.laneTarget != null) this.laneTarget += k;
+      if (this.lc) {
+        this.lc.from += k;
+        this.lc.to += k;
+      }
+    }
     const lane = this.myLane(p);
     if (this.laneTarget == null) this.laneTarget = lane;
-    this.laneTarget = clamp(this.laneTarget, 0, s.lanes - 1);
+    this.laneTarget = clamp(this.laneTarget, s.lo ?? 0, s.lanes - 1);
 
     // ---------- remember a lane a red cross / arrow has marked closed
     this.noteClosedLane(p);
@@ -327,7 +361,8 @@ export class BotDriver {
     let want = roadTarget;
     if (this.mergeCap != null) want = Math.min(want, this.mergeCap);
     // no undertaking above 55 km/h: a slower car to the left caps our speed
-    if (lane < s.lanes - 1 && s.kmh > 55) {
+    // (a split's lanes and the road's own go different ways: no undertaking between them)
+    if (lane < s.lanes - 1 && s.kmh > 55 && lane !== -1) {
       const left = p.lanes[lane + 1] ? p.lanes[lane + 1].ahead : null;
       if (left && left.dl < 180 && left.kmh < s.kmh - 1) want = Math.min(want, Math.max(55, left.kmh - 1));
     }
@@ -396,7 +431,7 @@ export class BotDriver {
 
     // ---------- lateral: steer for the lane we chose
     const tight = this.state === 'MOVE' || this.state === 'ABORT' || this.state === 'SETTLE';
-    this.steerTo(p, laneLat(this.laneTarget), tight ? 0.1 : LANE_KEEP_M);
+    this.steerTo(p, this.latOf(p, this.laneTarget), tight ? 0.1 : LANE_KEEP_M);
 
     // ---------- flash at a left-lane dawdler
     this.runFlash(p, dt);
@@ -513,8 +548,8 @@ export class BotDriver {
     }
 
     if (this.state === 'MOVE') {
-      const targetLat = laneLat(lc.to);
-      const fromLat = laneLat(lc.from);
+      const targetLat = this.latOf(p, lc.to);
+      const fromLat = this.latOf(p, lc.from);
       const span = Math.abs(targetLat - fromLat) || 1;
       const progress = Math.min(1, Math.abs(s.lat - lc.startLat) / span);
       // the gap closing at the last moment: back out if we have not committed
@@ -538,7 +573,7 @@ export class BotDriver {
     }
 
     if (this.state === 'ABORT') {
-      const fromLat = laneLat(lc.from);
+      const fromLat = this.latOf(p, lc.from);
       if (Math.abs(s.lat - fromLat) < CENTRE_M && Math.abs(s.headingErr) < HEADING_EPS) {
         this.settleT = 0.6;
         this.setState('SETTLE', 'back in lane');
@@ -554,6 +589,22 @@ export class BotDriver {
     const lane = this.myLane(p);
     if (this.lc || this.lcCd > 0 || this.state === 'SETTLE' || this.state === 'PASSING' || this.state === 'ABORT') return;
     const roadTarget = this.roadTarget(p);
+
+    // 0. F-30: a split ahead. Bound for the branch: work right into its lanes as
+    // they open, before the solid line, and no overtaking on the way. In them,
+    // stay in them. Straight on: the split lanes are not ours (keep-right stops
+    // at lane 0 by itself).
+    const route = this.routeFor(p);
+    if (route === 'branch' || lane < 0) {
+      const sp = s.split;
+      const lo = s.lo ?? 0;
+      if (route === 'branch' && sp && lane > lo && sp.d > sp.solidM + Math.max(60, s.v * 4)) {
+        const ok = this.gapAccepted(p, lane - 1);
+        if (ok && this.hold('route', true, dt) >= prof.react) this.startPrep(p, lane - 1, 'route');
+        else if (!ok) this.hold('route', false, dt);
+      }
+      return;
+    }
 
     // 1. a closure in our lane: get out, even if the gap is not generous
     const threat = this.closureThreat(p);

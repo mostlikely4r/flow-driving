@@ -195,7 +195,13 @@ export class Route {
     return this.lineAt(s).toWorld(s, lat, out);
   }
   project(x, z, sGuess, out = {}) {
-    return this.lineAt(sGuess).project(x, z, sGuess, out);
+    const L = this.lineAt(sGuess);
+    const r = L.project(x, z, sGuess, out);
+    // (just past a chosen nose the branch's own arc length is a few dm short of
+    // the trunk's: keep the position on the branch's side of the switch, or the
+    // branch's lat would be read in the trunk's frame)
+    if (this.sw && L === this.sw.line && r.s < this.sw.s) r.s = this.sw.s;
+    return r;
   }
 
   // ---- nodes
@@ -286,6 +292,19 @@ export class Route {
     return { n, extra: 0, lo: 0, node: null };
   }
 
+  /**
+   * How far the split lanes have drawn away with the branch at s, before a
+   * nose still to choose (0 elsewhere): on top of laneLat for lanes −1..−m.
+   */
+  wedgeAt(s) {
+    if (!this.splits) return 0;
+    for (const node of this.nodesNear(s, s)) {
+      if (node.edge !== this.edge || node.chosen) continue;
+      if (s >= node.sD && s < node.g) return node.geo.wedgeT(s);
+    }
+    return 0;
+  }
+
   // ---- choosing and re-basing (5.5)
   /** You crossed the gore nose: the group your car was in is your route. */
   choose(node, which) {
@@ -350,6 +369,38 @@ export class Route {
     }
     return this.edge;
   }
+}
+
+/**
+ * F-30 step 3: where a car coming in over a split's join is, for s past the
+ * landing B (road s of the trunk; its nose at fc): on the connector over the
+ * trunk (lat and height from the connector), or past A out on the branch's own
+ * oncoming carriageway. `latLocal` is the car's own (oncoming frame: lanes
+ * −1, −2 outside lane 0 of an N-lane carriageway). {x, z, h, y, dlat}.
+ */
+export function joinPose(j, fc, latLocal, N, out = {}) {
+  const W = CONFIG.laneWidth;
+  // (across the centre of the added lanes: lane −1 is half a lane to the median side)
+  const off = innerEdge() + N * W + (j.m * W) / 2 - latLocal;
+  const c = j.c;
+  if (fc <= j.sA) {
+    const q = j.node.edge.road.sample(fc, {});
+    const lat = c.latAt(fc) + off;
+    out.x = q.x + q.nx * lat;
+    out.z = q.z + q.nz * lat;
+    out.h = q.h;
+    out.y = c.yAt(fc);
+    out.dlat = (c.latAt(fc + 2) - c.latAt(fc - 2)) / 4;
+    return out;
+  }
+  const q = j.node.branch.road.sample(j.sAb + (fc - j.sA), {});
+  const lat = -(innerEdge() + (j.m * W) / 2) + off;
+  out.x = q.x + q.nx * lat;
+  out.z = q.z + q.nz * lat;
+  out.h = q.h;
+  out.y = 0;
+  out.dlat = 0;
+  return out;
 }
 
 /** Width of the extra lanes on the right of the trunk at s, in lanes (0..m), before the nose. */

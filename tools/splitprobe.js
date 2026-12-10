@@ -16,7 +16,7 @@ import { KMH, clamp, wrapAngle } from '../src/util.js';
 import { laneLat, nLanes } from '../src/layout.js';
 import { createSim, stepSim, drainEvents, playerLimit } from '../src/session.js';
 import { Traffic } from '../src/traffic.js';
-import { SPLIT } from '../src/route.js';
+import { SPLIT, joinPose } from '../src/route.js';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const seeds = (args.seeds || '1,2,3').split(',').map(Number);
@@ -49,6 +49,8 @@ function run(seed, group) {
   const worldOf = (tr, veh) => {
     const road = tr.road || route;
     const s = tr.dir * veh.u;
+    // (step 3: coming in over the flyover, or out on the branch's oncoming side past A)
+    if (veh.conn && veh.lane < 0 && s > veh.conn.sB) return joinPose(veh.conn, s, veh.latLocal, tr.N);
     const q = road.sample(s, {});
     const lat = tr.dir * veh.latLocal;
     return { x: q.x + q.nx * lat, z: q.z + q.nz * lat };
@@ -88,8 +90,11 @@ function run(seed, group) {
     for (const tr of [sim.traffic, ...sim.others, onc]) {
       for (const veh of tr.vehicles) {
         seen.add(veh.id);
-        if (veh.lane < -1 || veh.lane >= tr.N || veh.targetLane >= tr.N) fail(`${tag}: vehicle ${veh.id} in lane ${veh.lane} of a ${tr.N}-lane road`);
-        if (veh.lane === -1 && !veh.ramp && !veh.exit) fail(`${tag}: vehicle ${veh.id} on the hard shoulder`);
+        // (step 2: a car bound for the branch is in the split's lanes −1..−m before the nose)
+        const lo = veh.splitTo ? -veh.splitTo.branch.lanes : veh.conn ? -veh.conn.m : -1;
+        if (veh.lane < lo || veh.lane >= tr.N || veh.targetLane >= tr.N || veh.targetLane < lo) fail(`${tag}: vehicle ${veh.id} in lane ${veh.lane} of a ${tr.N}-lane road`);
+        if (veh.lane === -1 && !veh.ramp && !veh.exit && !veh.splitTo && !veh.conn) fail(`${tag}: vehicle ${veh.id} on the hard shoulder`);
+        if (veh.lane < 0 && veh.splitTo && tr.dir * veh.u > veh.splitTo.g + 5) fail(`${tag}: vehicle ${veh.id} still in the trunk's lane ${veh.lane} ${(tr.dir * veh.u - veh.splitTo.g).toFixed(0)} m past the nose`);
         const w = worldOf(tr, veh);
         const pr = lastPos.get(veh.id);
         if (pr && Math.hypot(w.x - pr.x, w.z - pr.z) > pr.v * dt + 2.0) fail(`${tag}: vehicle ${veh.id} jumped ${Math.hypot(w.x - pr.x, w.z - pr.z).toFixed(1)} m at t ${t.toFixed(2)}`);

@@ -404,7 +404,10 @@ export class Player {
         wallLat = this.dir;
       }
       // the verge slopes down to the ditch and up again to the field
-      const dE = this.latLocal - pavementEdge();
+      // (F-30: in a split zone the pavement goes out with the rail: the split's
+      // lanes are asphalt, not verge)
+      const wideE = bar ? Math.max(0, bar.hi + 0.12 - guardrailLat()) : 0;
+      const dE = this.latLocal - pavementEdge() - wideE;
       this.y = vergeY(dE);
       if (dE > 0.3) {
         surface = inDitch(dE) ? 'water' : 'grass';
@@ -453,15 +456,21 @@ export class Player {
 
     // ---- lanes (F-30: inside a split zone the lanes −1, −2 on the right are lanes too)
     const lo = road.layoutAt && dir > 0 ? road.layoutAt(this.s).lo : 0;
-    this.lane = laneAt(this.latLocal, nLanes(), lo);
-    this.lanesOcc = lanesOccupied(this.latLocal, hw, 0.3, nLanes(), lo);
+    // (step 2: near the nose the split lanes have drawn away with the branch; read
+    // them where they are, so your lane is the lane the cars there see you in)
+    const wd = lo < 0 && road.wedgeAt ? road.wedgeAt(this.s) : 0;
+    const latL = wd > 0 && this.latLocal > innerEdge() + nLanes() * CONFIG.laneWidth + wd / 2 ? this.latLocal - wd : this.latLocal;
+    this.laneLo = lo;
+    this.wedge = wd;
+    this.lane = laneAt(latL, nLanes(), lo);
+    this.lanesOcc = lanesOccupied(latL, hw, 0.3, nLanes(), lo);
     if (this.lanesOcc.length === 0 && this.lane >= 0) this.lanesOcc = [this.lane];
 
     // ---- indicators: auto cancel after completing a lane change
     if (this.ind !== 0) {
       this.indT += dt;
       const cur = this.lane;
-      if (cur !== this.indStartLane && cur >= lo && Math.abs(this.latLocal - laneLat(cur)) < 0.55 && Math.abs(err) < 0.03) {
+      if (cur !== this.indStartLane && cur >= lo && Math.abs(latL - laneLat(cur)) < 0.55 && Math.abs(err) < 0.03) {
         this.ind = 0;
         this.emit('indicator', { dir: 0, auto: true });
       }

@@ -19,6 +19,7 @@ import { roundaboutOn } from './roundabout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
 import { VARIANTS, TYPE_VARIANTS } from './variants.js';
 import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
+import { SPLIT, extraLanes } from './route.js';
 
 const TYPE_PARAMS = {
   car: { a: 1.5, b: 2.1, s0: 2.0, Tmean: 1.25, Tsd: 0.3 },
@@ -100,6 +101,11 @@ export function idm(me, lead, Tmul = 1, gapOverride = null) {
 
 let NEXT_ID = 1;
 
+/** F-30 step 2: a split's counts (the `splits` tool reads them). */
+export function splitStats(n) {
+  return n.stats || (n.stats = { rolled: 0, bound: 0, taken: 0, missed: 0, stray: 0 });
+}
+
 export class Traffic {
   /**
    * @param {object} o
@@ -136,6 +142,15 @@ export class Traffic {
     this.road = null;
     this.edge = null;
     this.bounds = null;
+    // F-30 step 2: the splits this road is the trunk of (set by session.js each
+    // frame; null or empty: no split in range, and everything is as before), and
+    // the lists for the split lanes −2, −3 (lane −1 is `strip`)
+    this.splitNodes = null;
+    this.extra = [];
+    // F-30 step 3: the other carriageway of a split's branch joining this one
+    // (oncoming side): {node, c, sA, sB, sAb, ends, perMin, spawnT}
+    this.joins = [];
+    this.joinOrphans = false; // (join cars left on the road after their join is removed)
   }
 
   /**
@@ -330,6 +345,11 @@ export class Traffic {
    * the closure too), or Infinity. Lane -1 (the strip) keeps `closedAhead`.
    */
   zipLeft(veh, lane, s, within = 1500) {
+    // (F-30 step 3: a join's added lane ends like a closed one)
+    if (lane < 0 && veh.conn) {
+      const d = this.joinLaneLeft(veh);
+      return d < within ? d : Infinity;
+    }
     if (lane === -1) return this.closedAhead(-1, s, within);
     let d = Infinity;
     for (const c of this.closures) {
@@ -623,6 +643,7 @@ export class Traffic {
   // ---------------- lane lists ----------------
   /** The lane list for index `i`: lane -1 is the acceleration strip (F-20). */
   laneList(i) {
+    if (i < -1) return this.extra[-i - 2] || (this.extra[-i - 2] = []); // F-30: a split's lanes −2, −3
     return i === -1 ? this.strip : this.lanes[i];
   }
 
@@ -631,6 +652,7 @@ export class Traffic {
     if (this.lanes.length !== N) this.lanes = Array.from({ length: N }, () => []);
     for (const l of this.lanes) l.length = 0;
     this.strip.length = 0;
+    for (const l of this.extra) l.length = 0;
     for (const veh of this.vehicles) {
       this.laneList(veh.lane).push(veh);
       if (veh.state === 'move' && veh.targetLane !== veh.lane) this.laneList(veh.targetLane).push(veh);
@@ -644,12 +666,17 @@ export class Traffic {
         if (this.ramps.some((r) => s >= r.s0 - 20 && s <= r.sEnd + 20)
           || this.exits.some((x) => s >= x.sStart - 20 && s <= x.sGore + 20)) this.strip.push(player);
       }
+      // F-30: in a split's lanes before the nose, the cars there must see you too
+      if (this.splitNodes && this.splitNodes.length && player.lanesOcc.some((li) => li < 0) && this.splitAt(this.dir * player.u)) {
+        for (const li of player.lanesOcc) if (li < 0 && !this.laneList(li).includes(player)) this.laneList(li).push(player);
+      }
     }
     for (const c of this.closures) if (c.lane < N) this.lanes[c.lane].push(c.obs);
     for (const r of this.ramps) this.strip.push(r.obs);
     for (const x of this.exits) this.strip.push(x.obs);
     for (const l of this.lanes) l.sort((a, b) => a.u - b.u);
     this.strip.sort((a, b) => a.u - b.u);
+    for (const l of this.extra) l.sort((a, b) => a.u - b.u);
   }
 
   /** Expected cruising speed in a lane given its leader (anticipation term). */
@@ -750,19 +777,31 @@ export class Traffic {
         }
       }
     }
+    // F-30 step 3: the end of a join's added lane is a wall to stop before
+    if (veh.conn && veh.lane < 0) {
+      const dE = this.joinLaneLeft(veh);
+      if (dE < 400) {
+        const vl = veh.joinVirt || (veh.joinVirt = { u: 0, len: 0, v: 0, acc: 0 });
+        a = Math.min(a, idm(veh, vl, 1, Math.max(0.3, dE - 3)));
+      }
+    }
     veh.accPure = a;
     a = this.anticipate(veh, a);
     // cooperation: ease off to let a signalling vehicle ahead in the next lane merge in front
     if (veh.coop) {
       for (const side of [-1, 1]) {
         const ln = veh.lane + side;
-        if (ln < 0 || ln >= this.N) continue; // (the strip is not a lane to ease into)
-        const list = this.lanes[ln];
+        // (the strip is not a lane to ease into; F-30 step 3: a join's added lane is)
+        // (a join car keeps its own lane end once its join is gone: the car decides, not the join)
+        if (ln < -3 || ln >= this.N) continue;
+        if (ln < 0 && !this.joins.length && !this.joinOrphans) continue;
+        const list = this.laneList(ln);
         let i = firstAbove(list, veh.u - veh.len);
         for (let n = 0; n < 4 && i < list.length; n++, i++) {
           const e = list[i];
           // (signalLane -1 means "no signal", so a real one has to be >= 0)
           if (e === veh || e.signalLane < 0 || e.signalLane !== veh.lane) continue;
+          if (ln < 0 && !e.conn) continue; // (only a join's cars, never the strip's)
           const g = gapBetween(e, veh);
           if (g < 1 || g > 55) continue;
           // right up to a car that waits standing: easing off to a stop there
@@ -780,7 +819,8 @@ export class Traffic {
     // and lift a little when a faster car is passing, so it clears sooner.
     // Lining up (F-38) uses the same seeking before the signal is on.
     const seek = veh.state === 'signal' ? veh.targetLane : veh.lineUp ? veh.lineUp.lane : -1;
-    if (seek >= 0) {
+    // (F-30 step 3: a join's car seeks its gap into lane −1 too; −1 is otherwise "none")
+    if (seek >= 0 || (veh.conn && veh.state === 'signal' && seek < 0)) {
       const tl = this.laneList(seek);
       const nl = tl ? leaderIn(tl, veh) : null;
       if (nl && !nl.isPlayer && nl.v < veh.v + 2) {
@@ -792,6 +832,9 @@ export class Traffic {
         const g = gapBetween(veh, nf);
         if (g < 15) a = Math.min(a, -0.4);
       }
+      // (F-30 step 3: a join's car with a car alongside it in the lane it is
+      // going into drops back behind it, rather than racing it to the lane end)
+      if (veh.conn && nf && nf !== veh && !nf.isPlayer && nf.v > veh.v - 0.5 && gapBetween(veh, nf) < 20) a = Math.min(a, -0.6);
     }
     // Lining up behind the car that blocks the target lane: lift off until it
     // is past (after that the leader branch above keeps the gap). Above the
@@ -1023,6 +1066,8 @@ export class Traffic {
     if (t !== veh.lane && this.closedAhead(t, this.dir * veh.u, 700) >= 700) {
       const dE = this.zipLeft(veh, veh.lane, this.dir * veh.u, 200);
       zip = dE < 40 + veh.v * 2;
+      // (F-30 step 3: a join's lane end is a lane drop: the zip gap from 600 m out)
+      if (!zip && veh.conn && veh.lane < 0 && t > veh.lane) zip = this.joinLaneLeft(veh) < 600;
       if (!zip && t >= 0) {
         const z = this.zipZone(veh, t);
         // (and only at queue speed: a patser running up at 50 km/h paces lane 1
@@ -1114,7 +1159,34 @@ export class Traffic {
       }
     }
     // a car on the acceleration strip always wants lane 0 (F-20)
-    if (veh.lane === -1) closure = 3;
+    if (veh.lane === -1 && !veh.splitTo && !veh.conn) closure = 3;
+    // F-30 step 3: a car on a join's added lanes merges left before its lane
+    // ends (lane −2 at the first drop, lane −1 at the second), like out of a
+    // closing lane: a signal and a wait for the gap
+    if (veh.conn && veh.lane < 0 && t > veh.lane) {
+      const dE = this.joinLaneLeft(veh);
+      const from = veh.lane === -1 ? 1100 : 600; // (lane −1 runs 1200 m from the landing, −2 700 m)
+      if (dE < from) closure = Math.max(closure, 0.5 + 2.5 * clamp(1 - dE / from, 0, 1));
+    }
+    // A driver bound for a split's branch (F-30 step 2) works right as for an
+    // exit, from exitGo() before the second branch lane opens, onto lanes −1, −2
+    // once they are there. A motorway, not an exit road: no slowing down for it.
+    // In the last 300 m before the solid line it is a signal-and-wait.
+    if (veh.splitTo && veh.lane >= 0) {
+      const n = veh.splitTo;
+      const s = this.dir * veh.u;
+      const d = n.g - SPLIT.lane2M - s;
+      const dGo = this.exitGo(veh);
+      if (d < dGo) {
+        if (t > veh.lane) exitNoLeft = true;
+        else if (t < veh.lane) {
+          const u = 0.5 + 2.5 * clamp((dGo - d) / Math.max(1, dGo), 0, 1);
+          if (n.g - SPLIT.solidM - s < 300) closure = Math.max(closure, u);
+          else exitUrge = u;
+          exitWant = true;
+        }
+      }
+    }
     if (this.closures.length) {
       const s = this.dir * veh.u;
       // most leave between the arrow and the red cross; patsers and the like
@@ -1260,7 +1332,15 @@ export class Traffic {
     // A car leaving at an exit (F-21) has its own too: onto the exit lane and no
     // lane changes after that.
     if (veh.exit && this.exitLogic(veh, dt)) return;
-    if (veh.lane === -1) return this.stripLogic(veh, dt);
+    // F-30 step 2: a driver bound for a branch still on the trunk's lanes past
+    // the solid line has missed it, and drives on (a miss, never a dive)
+    if (veh.splitTo && veh.lane >= 0 && this.dir * veh.u > veh.splitTo.g - SPLIT.solidM && !(veh.state === 'move' && veh.targetLane < 0)) {
+      if (veh.state === 'signal' && veh.targetLane < 0) this.cancelChange(veh);
+      splitStats(veh.splitTo).missed++;
+      veh.splitMissed = veh.splitTo.id;
+      veh.splitTo = null;
+    }
+    if (veh.lane === -1 && !veh.splitTo && !veh.conn) return this.stripLogic(veh, dt);
     if (veh.state === 'none') {
       veh.cooldown -= dt;
       veh.decT -= dt;
@@ -1273,9 +1353,10 @@ export class Traffic {
       veh.decT = 0.5 + this.rng() * 0.7;
       let best = null;
       const maxLane = this.maxLaneFor(veh);
+      const [lo, hi] = this.laneRange(veh); // (F-30: [0, N − 1] unless a split is near)
       veh.dbgL = veh.dbgR = null; // last evaluations, shown by the dev overlay
       for (const t of [veh.lane + 1, veh.lane - 1]) {
-        if (t < 0 || t >= N || t > maxLane) continue;
+        if (t < lo || t > hi || t >= N || t > maxLane) continue;
         if (veh.type === 'truck' && t > veh.lane && veh.eager <= 0.01) continue;
         const ev = this.evaluate(veh, t);
         if (t > veh.lane) veh.dbgL = ev;
@@ -1338,6 +1419,11 @@ export class Traffic {
       veh.signalT += dt;
       veh.recheckT -= dt;
       const t = veh.targetLane;
+      // F-30: across into a split's lanes only before the solid line
+      if (t < 0 && veh.lane >= 0 && !(veh.splitTo && this.dir * veh.u < veh.splitTo.g - SPLIT.solidM)) {
+        this.cancelChange(veh);
+        return;
+      }
       const cornered = this.closures.length > 0 && this.zipLeft(veh, veh.lane, this.dir * veh.u, 200) < 200;
       if (veh.signalT >= (cornered ? Math.min(veh.tSignal, 0.7) : veh.tSignal)) {
         const ev = this.evaluate(veh, t);
@@ -1411,6 +1497,10 @@ export class Traffic {
     }
     if (veh.lcT >= 1) {
       veh.lane = veh.targetLane;
+      if (veh.conn && veh.lane >= 0) {
+        this.joinMerged = (this.joinMerged || 0) + 1; // (in from a join: one of this road's own now)
+        veh.conn = null;
+      }
       veh.state = 'none';
       veh.lcT = 0;
       veh.drift = 0;
@@ -1807,6 +1897,7 @@ export class Traffic {
   }
 
   maintain(sPlayer) {
+    if (this.splitNodes && this.splitNodes.length) this.updateSplitRolls();
     if (this.bounds) return this.maintainBounded(sPlayer);
     const sMin = sPlayer - this.behind;
     const sMax = sPlayer + this.ahead;
@@ -1814,7 +1905,8 @@ export class Traffic {
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const veh = this.vehicles[i];
       const s = this.dir * veh.u;
-      if (s < sMin - 250 || s > sMax + 250) {
+      // (F-30 step 3: a car on its way in over a join is kept until it has passed you)
+      if (veh.conn && veh.lane < 0 && this.dir * (s - sPlayer) < 0 ? false : s < sMin - 250 || s > sMax + 250) {
         this.vehicles.splice(i, 1);
         this.onRemove(veh);
       }
@@ -1825,6 +1917,7 @@ export class Traffic {
     for (const veh of this.vehicles) {
       const s = this.dir * veh.u;
       if (s > sMax || s < sMin) continue;
+      if (veh.conn) continue; // (a join's cars are on top of this road's own)
       if (s >= sPlayer) nAhead++;
       else nBehind++;
     }
@@ -1852,6 +1945,8 @@ export class Traffic {
     this.updateRamps(sMin, sMax, sPlayer);
     // exits roll who is leaving, and clear the give-way at the top (F-21)
     this.updateExits(sPlayer);
+    if (this.joins.length) this.updateJoins(sPlayer);
+    if (this.joinOrphans) this.joinOrphans = this.vehicles.some((v) => v.conn);
   }
 
   /**
@@ -1865,9 +1960,12 @@ export class Traffic {
     const B = this.bounds;
     const sMin = Math.max(sPlayer - this.behind, B.lo);
     const sMax = Math.min(sPlayer + this.ahead, B.hi);
+    if (this.joins.length) this.updateJoins(sPlayer);
+    if (this.joinOrphans) this.joinOrphans = this.vehicles.some((v) => v.conn);
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const veh = this.vehicles[i];
       const s = this.dir * veh.u;
+      if (veh.conn && veh.lane < 0 && this.dir * (s - sPlayer) < 0) continue; // (still coming in over a join)
       if (s < sPlayer - this.behind - 250 || s > sPlayer + this.ahead + 250 || s > B.hi || s < B.lo - 5) {
         this.vehicles.splice(i, 1);
         this.onRemove(veh);
@@ -1892,6 +1990,194 @@ export class Traffic {
         const [type, variant] = this.randomTypeVariant();
         if (this.insertAt(null, null, type, variant, { band, used, strictBehind: band[0] === a })) n++;
       }
+    }
+  }
+
+  // ---------------- F-30 step 2: a split, seen from the trunk ----------------
+  /** The split whose lanes −1..−m are (opening) at s, before its nose, or null. */
+  splitAt(s) {
+    for (const n of this.splitNodes) if (s >= n.g - SPLIT.lane1M && s < n.g) return n;
+    return null;
+  }
+
+  /** The rightmost lane an AI driver may use at s: −k once k split lanes are fully open. */
+  splitLo(s) {
+    const n = this.splitAt(s);
+    return n ? -Math.floor(extraLanes(n, s) + 1e-9) : 0;
+  }
+
+  /** How far a split lane has drawn away with the branch at s (its lat on top of laneLat). */
+  splitShift(lane, s) {
+    if (lane >= 0) return 0;
+    for (const n of this.splitNodes) if (s >= n.sD && s < n.g + 50) return n.geo.wedgeT(Math.min(s, n.g));
+    return 0;
+  }
+
+  /**
+   * The lanes a driver may move into: [0, N − 1], except near a split. In a
+   * split's lanes a driver stays in them; a driver bound for the branch may go
+   * into them while they are open and the line between the groups is broken;
+   * everyone else treats them as not their lanes.
+   */
+  laneRange(veh) {
+    const hi = this.N - 1;
+    // (step 3: on a join's lanes, one lane left at a time once off the bridge)
+    if (veh.conn && veh.lane < 0) return this.dir * (veh.conn.sB - this.dir * veh.u) > 0 ? [veh.lane, veh.lane] : [veh.lane, veh.lane + 1];
+    if (!this.splitNodes || !this.splitNodes.length) return [0, hi];
+    const s = this.dir * veh.u;
+    if (veh.lane < 0) return [this.splitLo(s), -1];
+    const n = veh.splitTo;
+    if (n && s < n.g - SPLIT.solidM) return [this.splitLo(s), hi];
+    return [0, hi];
+  }
+
+  /**
+   * The destination roll (F-30 step 2), like updateExits: every car passing
+   * 3500..2000 m before a gore is rolled once for that split. A scripted car, a
+   * merger and a car holding an exit are not; nothing is drawn without a split.
+   */
+  updateSplitRolls() {
+    for (const n of this.splitNodes) {
+      const st = splitStats(n);
+      for (const veh of this.vehicles) {
+        const s = this.dir * veh.u;
+        if (s < n.g - 3500 || s > n.g - 2000) continue;
+        if (veh.splitRolled === n.id || veh.isObstacle) continue;
+        if ((veh.ramp && veh.lane === -1) || veh.brakeEvent) continue;
+        veh.splitRolled = n.id;
+        if (veh.exit) continue;
+        st.rolled++;
+        const p = veh.type === 'truck' ? CONFIG.splitTruckShare : CONFIG.splitShare;
+        if (this.rng() < p) {
+          veh.splitTo = n;
+          st.bound++;
+        }
+      }
+    }
+  }
+
+  /**
+   * Past the nose, the cars in a split's lanes are on the branch: they leave
+   * this road for the branch's traffic `to`, in its frame (lanes −1..−m become
+   * m−1..0, lat measured from its centre line). Same object, so the drawing and
+   * the id go with it. Without a `to` they are taken off.
+   */
+  handOverAtNose(n, to) {
+    const m = n.branch.lanes;
+    const off = n.edge.lanes * CONFIG.laneWidth;
+    const st = splitStats(n);
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const veh = this.vehicles[i];
+      if (veh.lane >= 0 || veh.isObstacle || veh.ramp || veh.exit) continue;
+      if (this.dir * veh.u < n.g) continue;
+      this.vehicles.splice(i, 1);
+      if (!to) {
+        this.onRemove(veh);
+        continue;
+      }
+      veh.latLocal -= off + n.geo.wedgeT(n.g);
+      veh.lane += m;
+      veh.targetLane = veh.state === 'move' && veh.targetLane < 0 ? veh.targetLane + m : veh.lane;
+      if (veh.state === 'signal') veh.state = 'none';
+      if (veh.state !== 'move') veh.indicator = 0;
+      veh.signalLane = -1;
+      veh.intent = -1;
+      veh.intentSince = null;
+      veh.lineUp = null;
+      veh.drift = 0;
+      veh.passing = null;
+      if (veh.splitTo === n) st.taken++;
+      else st.stray++;
+      veh.splitTo = null;
+      veh.splitTook = n.id;
+      to.vehicles.push(veh);
+      to.applyLimit(veh);
+    }
+  }
+
+  // ---------------- F-30 step 3: a branch's other carriageway joining ----------------
+  /**
+   * The branch's oncoming carriageway (this Traffic is the trunk's oncoming
+   * side): its cars come from the branch, over the flyover (the connector),
+   * and onto this carriageway as lanes −1, −2 outside lane 0 at `sB`, which end
+   * one at a time further on (lane −2 at sB − 700, lane −1 at sB − 1200). On
+   * the way in they are ordinary cars in this Traffic's lists for −1, −2; the
+   * view draws them along the connector (`veh.conn`).
+   */
+  addJoin(node, { perMin, fill = true, sPlayer = null } = {}) {
+    const c = node.geo.conn;
+    const j = {
+      node,
+      c,
+      sA: c.sA,
+      sB: c.sB,
+      sAb: c.sAb,
+      m: node.branch.lanes,
+      ends: [c.sB - 1200, c.sB - 700, c.sB - 700], // lane −1, −2 (−3) end here (road s)
+      perMin,
+      spawnT: 0,
+      active: true,
+    };
+    j.spawnT = this.rampGap(perMin);
+    this.joins.push(j);
+    if (fill) this.fillJoin(j, sPlayer);
+    return j;
+  }
+
+  removeJoin(j) {
+    const i = this.joins.indexOf(j);
+    if (i >= 0) this.joins.splice(i, 1);
+    // (cars it already landed stay, and still merge off their ending lanes)
+    this.joinOrphans = this.vehicles.some((v) => v.conn);
+  }
+
+  /** Where a join's cars appear: out on the branch past A (further ahead once you are on the branch). */
+  joinSpawnS(j, sPlayer) {
+    const base = j.sA + 500;
+    return j.node.chosen === 'branch' && sPlayer != null ? Math.max(base, sPlayer + 1500) : base;
+  }
+
+  /** Metres of travel left in a join car's lane before it ends. */
+  joinLaneLeft(veh) {
+    const j = veh.conn;
+    const sEnd = j.ends[Math.min(j.ends.length - 1, -veh.lane - 1)];
+    // (road s runs against the oncoming side's travel: dir × (end − s) is ahead)
+    return Math.max(0, this.dir * (sEnd - this.dir * veh.u));
+  }
+
+  /** Fill the join's lanes at its start, from its far end to the lane drops, out of your sight. */
+  fillJoin(j, sPlayer) {
+    const perKm = ((j.perMin * 60) / 95) / j.m; // per lane, from the join's flow at ~95 km/h
+    for (let k = 0; k < j.m; k++) {
+      const lane = -1 - k;
+      const sLo = j.sB; // (down to the landing: nobody starts out in a lane about to end)
+      let s = this.joinSpawnS(j, sPlayer);
+      while (s > sLo) {
+        s -= 8 + -Math.log(1 - this.rng()) * (1000 / Math.max(0.5, perKm));
+        if (s <= sLo) break;
+        if (sPlayer != null && Math.abs(s - sPlayer) < 700) continue;
+        const [type, variant] = this.randomTypeVariant();
+        const veh = this.insertAt(s, lane, type === 'truck' && lane < -1 ? 'car' : type, type === 'truck' && lane < -1 ? 'hatch' : variant);
+        if (veh) veh.conn = j;
+      }
+    }
+  }
+
+  /** The join's arrivals: a Poisson timer, held while the spawn point is near you or behind you. */
+  updateJoins(sPlayer) {
+    const dt = 0.2;
+    for (const j of this.joins) {
+      if (!j.active) continue;
+      const s0 = this.joinSpawnS(j, sPlayer);
+      if (sPlayer != null && (Math.abs(s0 - sPlayer) < 700 || this.dir * (s0 - sPlayer) > 0)) continue;
+      j.spawnT -= dt;
+      if (j.spawnT > 0) continue;
+      j.spawnT = this.rampGap(j.perMin);
+      const lane = j.m > 1 && this.rng() < 0.55 ? -1 : -j.m;
+      let [type, variant] = this.randomTypeVariant();
+      if (type === 'truck' && lane !== -1) { type = 'car'; variant = 'hatch'; }
+      const veh = this.insertAt(s0, lane, type, variant);
+      if (veh) veh.conn = j;
     }
   }
 
@@ -2096,6 +2382,12 @@ export class Traffic {
         }
         veh.drift = (veh.drift || 0) + clamp(target - (veh.drift || 0), -0.3 * dt, 0.3 * dt);
         lat = laneLat(veh.lane, this.N) + veh.drift;
+      }
+      // F-30: a split's lanes draw away with the branch before the nose
+      if (this.splitNodes && this.splitNodes.length && (veh.lane < 0 || veh.targetLane < 0)) {
+        const s = this.dir * veh.u;
+        const a0 = this.splitShift(veh.lane, s);
+        lat += veh.state === 'move' ? a0 + (this.splitShift(veh.targetLane, s) - a0) * lcProfile(veh.lcT) : a0;
       }
       lat += veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
       veh.latLocal = lat;

@@ -11,7 +11,7 @@
 import { CONFIG, speedLimitKmh, isDaylight } from './config.js';
 import { pedalStep } from './input.js';
 import { Route } from './route.js';
-import { setRouteLanes, nLanes } from './layout.js';
+import { setRouteLanes, nLanes, laneLat } from './layout.js';
 import { Player } from './player.js';
 import { Traffic } from './traffic.js';
 import { MSI, gantryIndexAt } from './msi.js';
@@ -140,15 +140,21 @@ export function playerLimit(sim) {
 export function stepSim(sim, dt, ctl) {
   const p = sim.player;
   // F-65: driving the other carriageway, its traffic is the one around you
-  const near = p.dir < 0 && sim.oncoming ? sim.oncoming : sim.traffic;
+  let near = p.dir < 0 && sim.oncoming ? sim.oncoming : sim.traffic;
   const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
   const h = dt / sub;
-  for (let i = 0; i < sub; i++) p.update(h, ctl, near);
+  const tr0 = sim.traffic;
+  for (let i = 0; i < sub; i++) {
+    p.update(h, ctl, near);
+    // (F-30: onto a branch mid-frame, the rest of the frame is in its traffic and frame)
+    if (near === tr0 && sim.traffic !== tr0) near = sim.traffic;
+  }
   if (sim.route && p.dir > 0) updateSplits(sim);
   const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
   for (let i = 0; i < tsub; i++) {
     sim.traffic.step(dt / tsub, p.s, p.dir > 0 ? p.proxy : null);
     for (const o of sim.others) o.step(dt / tsub, p.s, null);
+    if (sim.route) handOverSplits(sim);
     // the other carriageway: stepped here (it used to be main.js's own loop), with
     // your proxy when you are on it
     if (sim.oncoming) sim.oncoming.step(dt / tsub, p.s, p.dir < 0 ? p.proxy : null);
@@ -379,15 +385,73 @@ export function drainEvents(sim) {
  */
 export function updateSplits(sim) {
   const { route, player: p } = sim;
+  // (step 2: each road knows the splits it is the trunk of: lanes, rolls, the nose)
+  for (const t of [sim.traffic, ...sim.others]) if (t.splitNodes) t.splitNodes.length = 0;
   for (const node of route.nodesNear(p.s - CONFIG.rangeBehind - 2000, p.s + CONFIG.rangeAhead + 1600)) {
+    const T = trunkOf(sim, node);
+    if (T) (T.splitNodes || (T.splitNodes = [])).push(node);
     if (!node.chosen && !node.tr && node.g - p.s < CONFIG.rangeAhead + 1500) node.tr = makeBranchTraffic(sim, node);
+    updateJoin(sim, node);
     if (node.chosen === 'branch' && !node.rebased) {
       const old = node.trunkTr;
       if (p.s - CONFIG.rangeBehind - 250 > node.g + 300 && (!old || old.vehicles.length === 0)) rebase(sim, node);
     }
-    if (node.chosen === 'continue' && node.tr && node.tr.vehicles.length === 0 && p.s > node.g + 300) {
+    // (the branch you didn't take goes once empty, and once nobody behind is still bound for it)
+    const pending = T && T.vehicles.some((v) => v.splitTo === node || (v.lane < 0 && !v.ramp && !v.exit));
+    if (node.chosen === 'continue' && node.tr && node.tr.vehicles.length === 0 && p.s > node.g + 300 && !pending) {
       sim.others = sim.others.filter((o) => o !== node.tr);
       node.tr = null;
+    }
+  }
+}
+
+/**
+ * Step 3: the branch's other carriageway comes over the flyover onto the
+ * trunk's oncoming side. Added while the split is ahead (its lanes filled out
+ * of sight), dropped once you are well past it on the trunk; a branch choice
+ * keeps it until the re-base, which takes its cars out on the branch over.
+ */
+function updateJoin(sim, node) {
+  const onc = sim.oncoming;
+  const p = sim.player;
+  if (!onc || node.rebased) return;
+  const c = node.geo.conn;
+  if (!node.join && !node.chosen && trunkOf(sim, node) && c.sB - 1300 - p.s < CONFIG.rangeAhead + 2600 && onc.dir < 0) {
+    // (the branch carries the split share of the trunk's traffic, both ways: its
+    // oncoming side brings in share / (1 − share) of what the trunk's other side has)
+    const sh = CONFIG.splitShare;
+    const perMin = ((CONFIG.oncomingDensity * onc.N * 95) / 60) * (sh / (1 - sh)) * (onc.densityScale ?? 1);
+    node.join = onc.addJoin(node, { perMin, sPlayer: p.s });
+  }
+  if (node.join && node.chosen === 'continue' && p.s > c.sA + 1000) {
+    onc.removeJoin(node.join);
+    // (what is still out on the branch past A is beyond the trees: gone with it)
+    for (let i = onc.vehicles.length - 1; i >= 0; i--) {
+      const v = onc.vehicles[i];
+      if (v.conn === node.join && onc.dir * v.u > c.sA) {
+        onc.vehicles.splice(i, 1);
+        onc.onRemove(v);
+      }
+    }
+    node.join = null;
+  }
+}
+
+/** The traffic of the road a split leaves (its trunk), while it is simulated. */
+function trunkOf(sim, node) {
+  if (node.rebased) return null;
+  if (node.chosen === 'branch') return node.trunkTr || null;
+  return sim.traffic.edge === node.edge ? sim.traffic : null;
+}
+
+/** Step 2: past each nose the cars in the split's lanes go over to the branch's traffic. */
+function handOverSplits(sim) {
+  for (const T of [sim.traffic, ...sim.others]) {
+    if (!T.splitNodes || !T.splitNodes.length) continue;
+    for (const node of T.splitNodes) {
+      if (!T.vehicles.some((v) => v.lane < 0 && T.dir * v.u >= node.g)) continue;
+      if (!node.tr && !node.chosen) node.tr = makeBranchTraffic(sim, node);
+      T.handOverAtNose(node, node.tr);
     }
   }
 }
@@ -442,7 +506,11 @@ function crossNose(sim, p, sPrev) {
     return { traffic: null };
   }
   chooseSplit(sim, node, p.lat > c.lat ? 'branch' : 'continue');
-  return node.chosen === 'branch' ? { traffic: sim.traffic } : null;
+  if (node.chosen !== 'branch') return null;
+  // (your lanes are renumbered: −1..−m are the branch's m−1..0 now; the bot reads this)
+  p.frameN = (p.frameN || 0) + 1;
+  p.frameShift = node.branch.lanes;
+  return { traffic: sim.traffic };
 }
 
 /** You chose at the nose (5.5): the cut, and on the branch the switch of frame and traffic. */
@@ -493,9 +561,27 @@ function rebase(sim, node) {
   tr.bounds = null;
   const onc = sim.oncoming;
   if (onc) {
-    // the trunk's oncoming cars left are on the other road: gone with it
-    for (const v of onc.vehicles) onc.onRemove(v);
+    // the trunk's oncoming cars left are on the other road: gone with it; the
+    // join's cars still out on the branch past A are the branch's oncoming
+    // traffic now, in its frame (step 3)
+    const j = node.join;
+    const m = node.branch.lanes;
+    const keep = [];
+    for (const v of onc.vehicles) {
+      const s = onc.dir * v.u;
+      if (j && v.conn === j && v.lane < 0 && s > j.sA) {
+        v.u = onc.dir * (j.sAb + (s - j.sA));
+        v.lane += m;
+        v.targetLane = v.state === 'move' ? v.targetLane + m : v.lane;
+        v.latLocal = laneLat(v.lane, m);
+        v.conn = null;
+        keep.push(v);
+      } else onc.onRemove(v);
+    }
     onc.vehicles.length = 0;
+    onc.vehicles.push(...keep);
+    if (j) onc.removeJoin(j);
+    node.join = null;
     onc.road = null;
     onc.bounds = null;
     onc.edge = node.branch;

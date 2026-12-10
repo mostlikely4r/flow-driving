@@ -289,7 +289,7 @@ count back to its target within 60 s of the cut, 0 collisions.
 choose, does the 2-lane road feel like somewhere else, does the other branch go out of sight
 without popping?
 
-### Step 2: AI cars choose a branch, and the measuring tool (*proposal*)
+### Step 2: AI cars choose a branch, and the measuring tool (*proposal*) — *built* 2026-12-10
 
 1. **Destination roll:** like `updateExits()`, cars passing between `g − 3500` and `g − 2000` are
    rolled once per node: `CONFIG.splitShare` 0.30 of cars, vans and caravans, 0.25 of lorries, take
@@ -315,7 +315,7 @@ without popping?
    at least 3 splits with `route=mix`; 10-minute buckets of vehicles in the window, and the
    longest standing queue at any gore.
 
-### Step 3: oncoming traffic on both branches (*proposal*)
+### Step 3: oncoming traffic on both branches (*proposal*) — *built* 2026-12-10
 
 1. The oncoming `Traffic` carries the branch's oncoming carriageway too: cars spawned on it ahead of
    you come over the flyover and onto the trunk's oncoming carriageway as two added lanes on its
@@ -452,6 +452,72 @@ handed to the branch's `Traffic` at the nose, like the player.
   `personas` 6 s, `moments` 5 s, `bottest` 26 s, `worldtest` 6 s, `onrampsuite` 359 s, `exitsuite`
   392 s.
 
+## 11. What steps 2–3 built (2026-12-10)
+
+- **Destination roll (2.1):** `updateSplitRolls()` in `traffic.js`, `CONFIG.splitShare` 0.30 and
+  `splitTruckShare` 0.25, rolled once between `g − 3500` and `g − 2000`; per-node counts in
+  `node.stats` (`splitStats`). Measured share over the suite and the pocket run: about 28% of rolled
+  cars against 29.7% expected for the mix (noise at these counts).
+- **Moving over (2.2):** a car bound for the branch gets `exitUrge` towards −1 from `exitGo()`; in
+  the last 300 m before the solid line it signals and waits as at a closure instead of diving.
+  `laneRange()` gives each car the lanes it may use by `s`; past `g − 300` a car in the wrong group
+  takes that branch (`splitMissed`, counted as a miss). Lanes −1/−2 are shifted by the wedge between
+  `sD` and the nose (`splitShift`), and at the nose the car is handed to the branch's `Traffic`
+  (`handOverSplits` in `session.js`), the same object with its lane and `latLocal` re-measured, as the
+  player is.
+- **The bot (2.3):** `botDriver` `route=continue|branch|mix` (seeded, its own rng); `branch` moves
+  right while more than `max(60, 4v)` m before the solid line and makes no other lane changes in the
+  branch lanes.
+- **Tools (2.4, 2.5):** `npm run splits` (`tools/splits.js`; `--nosplit` control, `pocket` for the
+  60-minute run, `--json`) and `npm run splitsuite` (8 and 12 × seeds 1–4 × continue/branch, each
+  with a control; checks share ±5 points, misses ≤ 5% at 8 and ≤ 15% at 12, no stands, in lane
+  ≥ 800 m early, nose speed ≥ −10 km/h against lane speed, 0 crashes, emergency stops ≤ control, the
+  bot's route obeyed). The suite's runs set the scenario's seed per run (`30 + seed`): the scenario
+  reseeds the traffic, so without it every seed was the same run. `splitprobe` also checks that no
+  car is left in a trunk lane −1/−2 past the nose.
+- **Oncoming join (3.1–3.3):** a join in the oncoming `Traffic` (`addJoin`, `updateJoins`,
+  `fillJoin`): cars spawn on the branch's oncoming side out of sight, are drawn over the flyover by
+  `joinPose` (`route.js`), and land at B as lanes −1 and −2. **Changed from the plan:** the two lanes
+  come in on the *outside* of the trunk's oncoming carriageway, not the median side: step 1's
+  connector lands on that side. **Also changed:** the drop is not `addClosure`; lane −2 ends at
+  `sB − 700` and −1 at `sB − 1200`, with a merge urge growing with distance, a zip within 600 m of the
+  end, a virtual stop at the lane end, gap-seeking and lane-0 cars easing off for a signalling join
+  car, and a join car dropping back behind a car it is level with. Join flow is the trunk's oncoming
+  flow × share / (1 − share). At a re-base the join cars already on the branch become its own
+  oncoming traffic; after a continue choice the join goes once you are 1 km past A and its cars out
+  on the branch go with it, while cars already landed stay and still merge (Codex P2). Oncoming
+  collisions and join cars merged and standing are in the `splits` report.
+- **Fixes on the way:** the player stalled in lanes −1/−2 as if on grass (`player.js`'s verge
+  ignored the split's wider pavement; it was there on step 1's commit and blocked `splitprobe`'s
+  branch runs); `Route.project` clamps `s` at the switch so the player doesn't jump 7 m at the nose
+  (the branch arc is ~0.35 m short); `stepSim` passes the new road's traffic to the rest of the
+  frame's substeps once the player changes road (a collision at the nose).
+- **Review (Codex):** 2 findings. P1 (join cars capped by `maxLaneFor` at a drop) doesn't hold: the
+  next lane is at most 0, which every type may use. P2 held in part: landed join cars kept their own
+  lane end but lost lane-0 cars' cooperation once the join was removed; now cooperation follows the
+  car (`joinOrphans`).
+- **Checks:** with splits off, `simtest`, `personas`, `moments`, `bottest` and `junction` print
+  exactly what the commit before prints (diffed, timings aside); `worldtest` and `build` pass;
+  `splitprobe` both groups on every seed (140 s). Timings run alongside other runs: `simtest` 14 s,
+  `personas` 2 s, `moments` 3 s, `bottest` 18 s, `junction` 57 s, `splitprobe` 140 s,
+  `splitsuite` 605 s. **splitsuite:** all PASS: share 26.7% (278 of 1041), misses 3.4% at 8 and
+  3.6% at 12, 0 standing, in lane for good a median 1336 m before the nose, nose speed +0.2 km/h,
+  0 collisions, 0 emergency stops (control 0), the bot's route obeyed 16 of 16; oncoming join 294
+  cars came in, 4 stood > 1 s at a lane end, 0 collisions; window 80.9 against 82.1 in the control.
+  **Pocket run** (963 s; 60 min, density 20, 5 splits, route mix, seeded): share 30.9%,
+  7.3% missed, nobody stood before a gore, 186 oncoming cars came in over the bridge (4 stood > 1 s
+  at a lane end), 0 collisions, 0 emergency stops. Window against the spawner's target per 10 min:
+  0.78 · 0.82 · 1.00 · 0.71 · 0.84 · 1.01. Before `splits.js` passed a seeded `rng` to `createSim`
+  (as `playtest` does) free play's draws came from `Math.random`, so reruns differed; one of four
+  such unseeded hours had one AI collision (lane 0, 84 km into the drive), which the seeded run
+  can't reproduce. Worth watching in later pocket runs.
+- **Changed from section 8:** *buckets within 10% of the first* can't be met even with splits off:
+  the no-split control over the same seeded hour moves 0.80 · 0.80 · 1.00 · 0.77 · 1.02 · 0.72 (27%
+  swing, against 30% with splits): that is the window refilling around you, not a pocket. A pocket is the
+  window filling past its target, so the pocket run now passes when no bucket exceeds 1.10 of the
+  target (highest 1.01; control 1.02), no one stands at a gore > 30 s and at least 3 splits were passed; the
+  swing from the first bucket is printed as info.
+
 ## Needs first
 
 - **Q-19, the jams calibration build** (`docs/specs/F-22-calibration.md`): it rewrites the spawner
@@ -473,5 +539,7 @@ handed to the branch's `Traffic` at the nose, like the player.
 - Which knooppunt names to use beyond the made-up list, and whether the HUD shows the road you're
   on (*A27*). Open for the user after the drive.
 - Hectometre posts and confirmation signs after the split.
+- The join's lane-end arrows on the road (step 3.1 says *drawn as a lane-end with the arrows*): the
+  lanes end, but no arrows are painted yet.
 - Joins in your direction, the N-road class, the map, per-edge scenery: section 7.
 - How F-61's far layer maps onto edges: its own spec (Q-18), which should start from `src/route.js`.

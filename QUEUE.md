@@ -2,19 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
-- state: queued
-- who: strong
-- after: Q-21
-- backlog: F-30
-- plan: docs/specs/F-30-splits.md
-- added: 2026-11-27
-
-Steps 2 and 3: the destination roll and early lane choice, the bot's route choice, `npm run splits`
-with the pocket run, then oncoming traffic over the flyover with its lane drops.
-
-Tier strong: changes the lane-change decision and the spawner in the core traffic step.
-
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -89,6 +76,20 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
+- state: done
+- who: strong
+- after: Q-21
+- backlog: F-30
+- plan: docs/specs/F-30-splits.md
+- added: 2026-11-27
+- done: 2026-12-10
+
+Steps 2 and 3: the destination roll and early lane choice, the bot's route choice, `npm run splits`
+with the pocket run, then oncoming traffic over the flyover with its lane drops.
+
+Tier strong: changes the lane-change decision and the spawner in the core traffic step.
 
 ## Q-29 · The aansluiting you can drive: exit, roundabout, the other way · build
 - state: done

@@ -5,6 +5,7 @@ import { VehicleInstances, inMirrorRange } from './vehicleInstances.js';
 import { lookFor } from './archetypes.js';
 import { mulberry32, clamp, slipAngle } from './util.js';
 import { CONFIG } from './config.js';
+import { joinPose } from './route.js';
 import { rampProfile, exitPath, junction } from './junctions.js';
 
 const COL = {
@@ -212,8 +213,16 @@ export class TrafficView {
         // ...and on an exit road (F-21) the mirror of it, climbing away
         const exit = veh.lane === -1 ? veh.exit : null;
         const onExitRoad = exit && fc > exit.sGore;
+        // F-30 step 3: on its way in over a split's flyover (the connector), and
+        // before that out on the branch's own oncoming carriageway past A
+        const join = veh.conn && veh.lane < 0 && fc > veh.conn.sB ? veh.conn : null;
         let latW, y = 0, latRate = veh.latRate;
-        if (onRamp) {
+        let pose = null;
+        if (join) {
+          pose = joinPose(join, fc, veh.latLocal, tr.N, this._jp || (this._jp = {}));
+          y = pose.y;
+          latRate = pose.dlat * Math.max(veh.v, 2);
+        } else if (onRamp) {
           const a = rampProfile(ramp.sTop, ramp.s0, fc);
           const dd = (rampProfile(ramp.sTop, ramp.s0, fc + 2).lat - rampProfile(ramp.sTop, ramp.s0, fc - 2).lat) / 4;
           latW = dir * a.lat;
@@ -229,10 +238,10 @@ export class TrafficView {
         } else {
           latW = dir * veh.latLocal;
         }
-        const p = road.sample(fc);
-        const x = p.x + p.nx * latW;
-        const z = p.z + p.nz * latW;
-        const yaw = p.h + (dir < 0 ? Math.PI : 0) - slipAngle(latRate, veh.v);
+        const p = pose ? null : road.sample(fc);
+        const x = pose ? pose.x : p.x + p.nx * latW;
+        const z = pose ? pose.z : p.z + p.nz * latW;
+        const yaw = (pose ? pose.h : p.h) + (dir < 0 ? Math.PI : 0) - slipAngle(latRate, veh.v);
         const pitch = clamp(-veh.acc * 0.0045, -0.012, 0.02);
         TrafficView.pose(vis, x, z, yaw, pitch, 0, y);
 

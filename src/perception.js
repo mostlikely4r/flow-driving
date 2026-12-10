@@ -9,7 +9,7 @@
 // Render-free on purpose (no Three.js, no DOM, no clock).
 import { CONFIG, speedLimitKmh } from './config.js';
 import { KMH } from './util.js';
-import { laneLat, laneAt, lanesOccupied, nLanes } from './layout.js';
+import { laneLat, laneAt, lanesOccupied, nLanes, innerEdge } from './layout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
 
 export const ALLOWED = ['id', 'type', 'variant', 'len', 'width', 'u', 'latLocal', 'v', 'indicator', 'brake'];
@@ -72,6 +72,22 @@ export class Perception {
       limitKmh: limitKmh ?? speedLimitKmh(),
       lanes: N,
     };
+    // F-30 step 2: near a split the lanes −1..−m on the right are lanes too, and
+    // the blue signs and lane gantries say where the road divides (2 km out)
+    const lo = player.laneLo | 0;
+    const wedge = player.wedge || 0;
+    if (lo < 0 || player.frameN) {
+      self.lo = lo;
+      self.wedge = wedge;
+      self.frameN = player.frameN || 0;
+      self.frameShift = player.frameShift || 0;
+    }
+    const road = player.road;
+    const nd = road && road.splits && road.pendingNode ? road.pendingNode(player.s, 2000) : null;
+    if (nd) self.split = { g: nd.g, d: nd.g - player.s, lanes: nd.branch.lanes, solidM: 300 };
+    // (a car's lane, read where the split lanes are drawn)
+    const edge0 = innerEdge() + nLanes() * CONFIG.laneWidth + wedge / 2;
+    const laneOf = (lat) => (wedge > 0 && lat > edge0 ? lat - wedge : lat);
 
     // ---- other cars
     // Two passes: what is in range at all, then which of those a tall vehicle
@@ -82,8 +98,9 @@ export class Perception {
       const o = observe(veh);
       const dl = o.u - player.s;
       const vLat = o.latLocal;
-      const vOcc = lanesOccupied(vLat, o.width / 2, 0.3);
-      const vLane = laneAt(vLat);
+      // (with no split near, exactly the old reading)
+      const vOcc = lo < 0 ? lanesOccupied(laneOf(vLat), o.width / 2, 0.3, nLanes(), lo) : lanesOccupied(vLat, o.width / 2, 0.3);
+      const vLane = lo < 0 ? laneAt(laneOf(vLat), nLanes(), lo) : laneAt(vLat);
       const adjacent = vOcc.length ? vOcc.some((l) => pOcc.some((p) => Math.abs(l - p) <= 1)) : adjacentLane(vLane);
       const inRange = dl >= -cfg.behindM && dl <= cfg.aheadM;
       const visible = (inRange && adjacent) || Math.abs(dl) <= cfg.farM;
@@ -123,7 +140,7 @@ export class Perception {
       if (!hist.length || hist[hist.length - 1].t < t) hist.push({ t, lat: vLat });
       while (hist.length > 2 && t - hist[0].t > cfg.histS) hist.shift();
       const latRate = slope(hist);
-      const off = vLat - laneLat(vLane);
+      const off = laneOf(vLat) - laneLat(vLane);
       const sign = Math.sign(off);
       const drift = Math.abs(off) > cfg.driftEps && (Math.abs(latRate) < 1e-4 || Math.sign(latRate) === sign) ? sign : 0;
 
@@ -181,7 +198,7 @@ export class Perception {
 
     // ---- per-lane nearest cars
     const lanes = [];
-    for (let i = 0; i < N; i++) {
+    for (let i = lo; i < N; i++) {
       const visibleAheadM = adjacentLane(i) ? cfg.aheadM : cfg.farM;
       const visibleBehindM = adjacentLane(i) ? cfg.behindM : cfg.farM;
       let ahead = null, behind = null;
@@ -192,7 +209,7 @@ export class Perception {
           if (!ahead || c.dl < ahead.dl) ahead = c;
         } else if (!behind || c.dl > behind.dl) behind = c;
       }
-      lanes.push({
+      lanes[i] = ({
         ahead,
         behind,
         freeAheadM: ahead ? ahead.gap : visibleAheadM,

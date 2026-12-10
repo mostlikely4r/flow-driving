@@ -532,7 +532,7 @@ sweeps over the car lamp by lamp, white lines that light up in your own beam (re
 Done, needs playtest.
 
 ## F-30 · Road network graph
-- status: building
+- status: built
 - priority: P2
 - value: 5
 - effort: XL
@@ -555,6 +555,13 @@ Step 1 built 2026-11-29: `src/route.js` (edges, split nodes, the route frame), t
 (five lanes under two gantries, gore and cushion, the flyover, the tree belt), the player choosing
 at the nose, the cut and the re-base, a `Traffic` per road past the gore, `?scenario=split`; free
 play meets a split every 15–25 km. AI cars don't choose a branch yet (Q-22).
+
+Steps 2–3 built 2026-12-10: AI cars roll a destination (30% branch, 25% of lorries) and sort into
+the two lane groups from the first gantry, a late one waits at the solid line instead of diving;
+cars are handed to the branch's own traffic at the nose; the bot takes `route=continue|branch|mix`;
+the branch's oncoming side comes over the flyover and joins as two lanes that drop one at a time.
+`npm run splits` (with `pocket`) and `npm run splitsuite` measure it. Slice 1 is complete; joins in
+your direction, the N-road (F-31) and the map are later slices.
 
 ## F-31 · Player takes an exit onto an N-road
 - status: building
