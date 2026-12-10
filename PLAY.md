@@ -88,6 +88,19 @@ traffic fade out of sight behind the poplars, or can you see it appear and vanis
 
 ## Passed
 
+## P-12 · The split with traffic choosing: cars sorting into two lane groups
+- from: Q-22
+- plan: docs/specs/F-30-splits.md
+- added: 2026-12-10
+- passed: 2026-12-10
+
+`npm run dev`, open `?scenario=split` (or play free; the first split comes within about 7 minutes).
+From the first *Knooppunt* gantry on, about a third of the cars around you move over into the right
+two lanes and bear off with you or away from you; the rest stay left. A late one signals and waits
+before the solid line rather than diving across it. On the other carriageway, cars come over the
+flyover and join as two lanes on the far side, which end one after the other with a zip. Does the
+sorting start early enough to read as Dutch, and does nobody stand still at the gore?
+
 ## P-8 · The split: choose a road at the knooppunt
 - from: Q-21
 - plan: docs/specs/F-30-splits.md
