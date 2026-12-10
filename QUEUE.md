@@ -34,6 +34,19 @@ instead of writing a second one. See F-31 section 9.)
 
 Tier strong: a new node type with its own sim and handovers on top of the route frame; every tool baseline must hold.
 
+## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
+- state: queued
+- who: strong
+- after: Q-23
+- backlog: F-31
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-11-27
+
+The parallel road with cyclists and tractors, roundabouts that lead back onto a motorway, the bot
+on roundabouts, `npm run nroads` with the pocket run.
+
+Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
+
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
 - who: strong
@@ -62,19 +75,6 @@ junction, day and night. The sim output must not change. Opposite-side signs are
 entry. After the splits builds, so the fixes land on the new route-frame roadside.
 
 Tier strong: six separate faults across the scenery builders, each needing its cause found first.
-
-## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
-- state: queued
-- who: strong
-- after: Q-23
-- backlog: F-31
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-11-27
-
-The parallel road with cyclists and tractors, roundabouts that lead back onto a motorway, the bot
-on roundabouts, `npm run nroads` with the pocket run.
-
-Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
 
 ## Q-18 · Far traffic: jams born kilometres ahead · spec
 - state: queued
