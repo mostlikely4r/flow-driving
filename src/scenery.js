@@ -34,6 +34,7 @@ import {
   DUTCH_PLACES as DUTCH_PLACES_J,
   ROUTES as ROUTES_J,
   RAMP_TOP_LAT,
+  railGaps,
 } from './junctions.js';
 import { ringsOf, RING, ARM_END } from './junctionDrive.js';
 
@@ -663,7 +664,7 @@ export class Scenery {
       const out = [];
       for (const j of junc) {
         const m = (s) => (sg > 0 ? s : mirrorS(j, s));
-        for (const [a, b] of [[j.exitGore - 20, j.exitTop], [j.rampTop, j.s0]]) {
+        for (const [a, b] of railGaps(j)) {
           const x = m(a), y2 = m(b);
           out.push([Math.min(x, y2), Math.max(x, y2)]);
         }
@@ -701,6 +702,9 @@ export class Scenery {
       if (Math.round(s) % 48 === 0) {
         for (const sg of [1, -1]) {
           if (sg < 0 && !leftOk) continue;
+          // (F-63: no reflector hanging in the air where the rail stops)
+          if (sg > 0 && inGap(s, railGapsR)) continue;
+          if (sg < 0 && inGap(s, railGapsL)) continue;
           const lat = sg > 0 ? gr - 0.09 : -(gl - 0.09);
           refl.addGeo(new THREE.BoxGeometry(0.06, 0.08, 0.02), mat(p.x - ox + p.nx * lat, 0.64, p.z - oz + p.nz * lat, p.h));
         }
@@ -712,6 +716,9 @@ export class Scenery {
     for (let s = Math.ceil(Math.max(s0, sFrom) / 100) * 100; s < s1; s += 100) {
       const sm = SP ? SP.mods(s) : null;
       if (sm && sm.rR < G - 0.01) continue; // (just past a split's nose: no verge for a board)
+      // (F-63: where a ramp road runs beside the rail its verge is the ramp's;
+      // a second post stood there behind the ramp's own)
+      if (inGap(s, railGapsR)) continue;
       const p = road.sample(s, {});
       const hm = Math.round(s / 100) + 600;
       const text = `${Math.floor(hm / 10)},${hm % 10}`;
@@ -782,7 +789,9 @@ export class Scenery {
 
     // ---- noise barriers
     for (const sg of [1, -1]) {
-      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1))) {
+      // (F-63: not where a junction's ramps, boards and signs stand: a wall ran
+      // through them)
+      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1)) && junc.length === 0) {
         const wl = G + 2.6;
         const prof = sg > 0 ? [[wl, -0.3], [wl, 4.2]] : [[-wl, 4.2], [-wl, -0.3]];
         sweep(bucket('wall'), prof, (R, l, y) => [R.s / 8, (y + 0.3) / 4.5]);
@@ -953,7 +962,7 @@ export class Scenery {
           ]);
         }
       };
-      annulus(RING.rIsland, RING.rOuter, y0, asph);
+      annulus(RING.rIsland, RING.rOuter, y0, bucket('asphaltX'));
       annulus(RING.rIsland, RING.rIsland + 0.15, y0 + 0.012, mk);
       annulus(RING.rOuter - 0.15, RING.rOuter, y0 + 0.012, mk);
       annulus(RING.rApron, RING.rIsland, y0 + 0.03, sett);
@@ -1026,7 +1035,9 @@ export class Scenery {
       const y = yAt(Math.abs(t));
       const row = { t, a: P(t, -halfW, y), b: P(t, halfW, y) };
       if (prev && !inRing(t) && !inRing(prev.t)) {
-        groundQuad(asph, prev.a, prev.b, row.b, row.a, [[0, prev.t / 16], [1, prev.t / 16], [1, row.t / 16], [0, row.t / 16]]);
+        // (its 7 m across on the texture's lanes, not the motorway's whole 31 m squeezed in)
+        const E = pavementEdge(), u0 = (innerEdge() + 0.5 + E) / (2 * E), u1 = u0 + (2 * halfW) / (2 * E);
+        groundQuad(asph, prev.a, prev.b, row.b, row.a, [[u0, prev.t / 16], [u1, prev.t / 16], [u1, row.t / 16], [u0, row.t / 16]]);
         // centre line down the crossing road
         if (Math.abs(t) > G + 7) {
           const y0 = yAt(Math.abs(t) - 10) + 0.02, y1 = y + 0.02;
@@ -1085,10 +1096,14 @@ export class Scenery {
       }
       const z0 = [[0, 0], [0, 0], [0, 0], [0, 0]];
       const E = pavementEdge();
-      const auv = (lat, ss) => [(lat + E) / (2 * E), ss / 16];
+      // (the asphalt texture spans the motorway and clamps past its edges: the
+      // ribbon, out at lat 20..60, smeared its edge column into streaks. Map the
+      // ribbon's own width onto the texture's lanes instead.)
+      const L0 = innerEdge() + 0.5;
+      const auv = (dl, hw, ss) => [(L0 + dl + hw + E) / (2 * E), ss / 16];
       for (let i = 1; i < rowsN.length; i++) {
         const A = rowsN[i - 1], B = rowsN[i];
-        groundQuad(asph, A.il, A.ir, B.ir, B.il, [auv(A.lat - A.hw, A.s), auv(A.lat + A.hw, A.s), auv(B.lat + B.hw, B.s), auv(B.lat - B.hw, B.s)]);
+        groundQuad(asph, A.il, A.ir, B.ir, B.il, [auv(-A.hw, A.hw, A.s), auv(A.hw, A.hw, A.s), auv(B.hw, B.hw, B.s), auv(-B.hw, B.hw, B.s)]);
         if (A.y > 0.05 || B.y > 0.05) {
           groundQuad(grass, A.ol, A.il, B.il, B.ol);
           groundQuad(grass, A.ir, A.or, B.or, B.ir);
@@ -1420,12 +1435,22 @@ export class Scenery {
     // where the median pair stands, so there the deck spans from the outer pillars
     const rx = -Math.cos(yaw), rz = Math.sin(yaw); // right vector of skewed deck
     const pillarLats = opts.noMedian ? [G + 1.6, -(G + 1.6)] : [0, G + 1.6, -(G + 1.6)];
+    // (F-63: placed along the skewed deck, a pillar at lat L stood at L cos(skew)
+    // and the pair ±3.5 m along the deck spread across the road: in the left
+    // lane and in the guardrail. Each pair now stands at its own lat, the two
+    // under the deck's edges, square to the traffic.)
+    const cs = Math.cos(skew), sn = Math.sin(skew);
     for (const lat of pillarLats) {
+      // where the deck's centre line crosses this lat (road frame: along t, across n)
+      const along = lat * sn / cs;
       for (const off of [-3.5, 3.5]) {
+        const a = along + off / cs;
         conc.addGeo(
           new THREE.BoxGeometry(0.9, under + 0.05, 0.9),
-          mat(x + rx * lat + Math.sin(yaw) * off, (under + 0.05) / 2, z + rz * lat + Math.cos(yaw) * off, yaw),
+          mat(x + p.nx * lat + p.tx * a, (under + 0.05) / 2, z + p.nz * lat + p.tz * a, p.h),
         );
+        // in the median the barrier widens round the pillar's foot
+        if (lat === 0) conc.addGeo(new THREE.BoxGeometry(1.3, 0.9, 1.7), mat(x + p.tx * a, 0.45, z + p.tz * a, p.h));
       }
     }
     // embankments with abutment walls (flat on top where `plateau` asks for it)
@@ -1464,6 +1489,9 @@ export class Scenery {
     const portal = this.promisedTrack();
     for (const lat of portal ? [-(G + 0.6), G + 0.6] : [0, G + 0.6]) {
       g.addGeo(new THREE.BoxGeometry(0.4, height + 0.6, 0.4), mat(x + p.nx * lat, (height + 0.6) / 2, z + p.nz * lat, p.h));
+      // (F-63: the median leg stood straight in the barrier; the barrier now
+      // widens into a block round its foot, as it does on the real thing)
+      if (lat === 0) bucket('concrete').addGeo(new THREE.BoxGeometry(1.0, 1.0, 1.6), mat(x, 0.5, z, p.h));
     }
     const c = portal ? 0 : (G + 0.6) / 2;
     const w = portal ? 2 * (G + 0.6) + 0.4 : G + 1.2;
@@ -1545,7 +1573,9 @@ export class Scenery {
           [CONFIG.speedLimitNight, '19-6 h', 1.1],
         ];
     for (const [lim, sub, off] of signs) {
-      const lat = G + 1.4 + off;
+      // (F-63: the second sign stood at G + 2.5, its plate half inside a noise
+      // wall at G + 2.6; both now stand between the rail and the wall)
+      const lat = G + 1.0 + off * 0.86;
       const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
       posts.addGeo(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 6), mat(x, 1.5, z, 0));
       const t = TX.speedSignTexture(lim, sub);

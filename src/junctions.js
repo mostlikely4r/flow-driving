@@ -216,6 +216,39 @@ export function exitPath(j, s) {
 /** s mirrored around the bridge: the same place in the other carriageway's frame. */
 export const mirrorS = (j, s) => 2 * j.sBridge - s;
 
+const railGapCache = new Map();
+/**
+ * Where the motorway's right-hand guardrail stops at junction j, in our s: from
+ * just before the exit's gore until the exit road has pulled a metre clear of
+ * the rail, and from where the on-ramp comes within a metre of it down to the
+ * strip. In between the rail runs on, past the embankments and under the bridge.
+ * Scenery and the player's barrier both read this, so the rail you see is the
+ * rail you hit.
+ */
+export function railGaps(j) {
+  const key = `${j.b}:${guardrailLat()}`;
+  if (railGapCache.has(key)) return railGapCache.get(key);
+  const clear = guardrailLat() + 1 + 3.7; // the ribbon's middle, with its inner edge a metre past the rail
+  let exitClear = j.exitTop;
+  for (let s = j.exitGore; s <= j.exitTop; s += 2) {
+    if (exitPath(j, s).lat > clear) {
+      exitClear = s;
+      break;
+    }
+  }
+  let rampNear = j.rampTop;
+  for (let s = j.s0; s >= j.rampTop; s -= 2) {
+    if (rampPath(j, s).lat > clear) {
+      rampNear = s;
+      break;
+    }
+  }
+  const out = [[j.exitGore - 20, exitClear], [rampNear, j.s0]];
+  railGapCache.set(key, out);
+  if (railGapCache.size > 256) railGapCache.delete(railGapCache.keys().next().value);
+  return out;
+}
+
 /**
  * The ramp and exit roads of one carriageway as segments in our s, so the
  * scenery can draw either side and `inJunction` can test either.
