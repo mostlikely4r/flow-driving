@@ -15,6 +15,25 @@ with the pocket run, then oncoming traffic over the flyover with its lane drops.
 
 Tier strong: changes the lane-change decision and the spawner in the core traffic step.
 
+## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
+- state: queued
+- who: strong
+- after: Q-22
+- backlog: F-31
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-11-27
+
+Step 1 only (1.1–1.8): N-road classes and nodes on F-30's graph, the roundabout sim, the dumbbell
+at every junction with the closed far on-ramp, exiting AI going round and away, the N-road look,
+cuts and re-base, `?scenario=nroad`. N-roads off must keep every baseline identical. Stop for the
+user to drive it.
+
+(5.4's roundabout as traffic is already built, on F-65's aansluiting: `src/roundabout.js` and
+`npm run roundabout` — reuse the ring, its entries and handovers for the N-road's roundabouts
+instead of writing a second one. See F-31 section 9.)
+
+Tier strong: a new node type with its own sim and handovers on top of the route frame; every tool baseline must hold.
+
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
 - who: strong
@@ -43,25 +62,6 @@ junction, day and night. The sim output must not change. Opposite-side signs are
 entry. After the splits builds, so the fixes land on the new route-frame roadside.
 
 Tier strong: six separate faults across the scenery builders, each needing its cause found first.
-
-## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
-- state: queued
-- who: strong
-- after: Q-22
-- backlog: F-31
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-11-27
-
-Step 1 only (1.1–1.8): N-road classes and nodes on F-30's graph, the roundabout sim, the dumbbell
-at every junction with the closed far on-ramp, exiting AI going round and away, the N-road look,
-cuts and re-base, `?scenario=nroad`. N-roads off must keep every baseline identical. Stop for the
-user to drive it.
-
-(5.4's roundabout as traffic is already built, on F-65's aansluiting: `src/roundabout.js` and
-`npm run roundabout` — reuse the ring, its entries and handovers for the N-road's roundabouts
-instead of writing a second one. See F-31 section 9.)
-
-Tier strong: a new node type with its own sim and handovers on top of the route frame; every tool baseline must hold.
 
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
 - state: queued
