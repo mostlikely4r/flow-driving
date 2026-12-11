@@ -2,6 +2,22 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-30 · Smooth pre-move drift: no snap before a lane change · build
+- state: queued
+- who: cheap
+- backlog: F-53
+- plan: docs/specs/F-53-audit.md
+- added: 2026-12-11
+
+The drift part of the audit's slice B (step 5's fix): drive the pre-move drift with a smooth
+second-order follow (lateral speed ramping over ~1 s, capped near 0.15 m/s) instead of the 0.3 m/s
+rate limit, so the nose never snaps; hold a wish's drift for a minimum time (no out-and-back under
+~3 s); after a flash, skip the half-drift. Add the lateral probe to `simtest`: no one-frame
+lateral-speed jump > 0.05 m/s outside moves, wish drop-outs < 10%. Only lateral position may
+change; every other baseline must hold. Wander and attention states (R27, R28) stay for later.
+
+Tier cheap: the cause and the fix are written in the audit, and the probe closes it.
+
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -48,21 +64,6 @@ using both lanes to the end in a queue, the bot reading the boards, free play pl
 
 Tier strong: a second closure kind through the sim, the MSI, the scenery and the bot.
 
-## Q-26 · Roadside furniture fixes · build
-- state: queued
-- who: strong
-- after: Q-21
-- backlog: F-63
-- added: 2026-11-29
-
-The six placement bugs in F-63 (signs in the sound walls, gaps in the ramp decks, gantry pillars in
-the median, bridge pillars in the guardrail, floating reflectors and the missing guardrail, the
-double hectometre post). Find each in the scenery code, fix it, and check it in the browser at a
-junction, day and night. The sim output must not change. Opposite-side signs are not in this
-entry. After the splits builds, so the fixes land on the new route-frame roadside.
-
-Tier strong: six separate faults across the scenery builders, each needing its cause found first.
-
 ## Q-18 · Far traffic: jams born kilometres ahead · spec
 - state: queued
 - who: pair
@@ -76,6 +77,24 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-26 · Roadside furniture fixes · build
+- state: done
+- done: 2026-12-10
+- who: strong
+- after: Q-21
+- backlog: F-63
+- added: 2026-11-29
+
+The six placement bugs in F-63 (signs in the sound walls, gaps in the ramp decks, gantry pillars in
+the median, bridge pillars in the guardrail, floating reflectors and the missing guardrail, the
+double hectometre post). Find each in the scenery code, fix it, and check it in the browser at a
+junction, day and night. The sim output must not change. Opposite-side signs are not in this
+entry. After the splits builds, so the fixes land on the new route-frame roadside.
+
+Tier strong: six separate faults across the scenery builders, each needing its cause found first.
+
+Done: built under F-63 on 2026-12-10 (see its backlog text); this entry was left queued by mistake.
 
 ## Q-22 · Splits, steps 2–3: AI chooses a branch, oncoming on both · build
 - state: done
