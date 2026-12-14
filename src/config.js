@@ -103,6 +103,9 @@ export const DEFAULTS = {
   coolness: 0.99, // ACC model: 0 = plain IDM (brakes hard on any close cut-in), ~1 = calm drop-back
   anticipation: 1.0, // scales how early AI reads merges and plans overtakes (0 = purely reactive)
   telegraph: 1.0, // scales how much AI shows lane changes in advance (drift, closing up, mirror-check delay); 0 = off
+  driftSpeed: 0.15, // m/s cap on the pre-move drift toward the lane line (F-53 slice B)
+  driftRampS: 1.0, // s the drift's lateral speed takes to ramp from rest to that cap (no nose snap)
+  driftHoldS: 3.0, // s a wish's drift stays out at least, before it may ease back (no quick out-and-back)
   signalHorizonS: 2, // a driver may signal if the move is safe now, or in this many seconds with the gaps projected at current speeds
   signalHoldS: 3, // longest wait past tSignal before an indicator that leads nowhere is withdrawn
   resignalS: 12, // after a withdrawal, no new signal toward that side for this long (lining up is still allowed)

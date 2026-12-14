@@ -2,22 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-30 · Smooth pre-move drift: no snap before a lane change · build
-- state: queued
-- who: cheap
-- backlog: F-53
-- plan: docs/specs/F-53-audit.md
-- added: 2026-12-11
-
-The drift part of the audit's slice B (step 5's fix): drive the pre-move drift with a smooth
-second-order follow (lateral speed ramping over ~1 s, capped near 0.15 m/s) instead of the 0.3 m/s
-rate limit, so the nose never snaps; hold a wish's drift for a minimum time (no out-and-back under
-~3 s); after a flash, skip the half-drift. Add the lateral probe to `simtest`: no one-frame
-lateral-speed jump > 0.05 m/s outside moves, wish drop-outs < 10%. Only lateral position may
-change; every other baseline must hold. Wander and attention states (R27, R28) stay for later.
-
-Tier cheap: the cause and the fix are written in the audit, and the probe closes it.
-
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -77,6 +61,28 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-30 · Smooth pre-move drift: no snap before a lane change · build
+- state: done
+- done: 2026-12-14
+- who: cheap
+- backlog: F-53
+- plan: docs/specs/F-53-audit.md
+- added: 2026-12-11
+
+The drift part of the audit's slice B (step 5's fix): drive the pre-move drift with a smooth
+second-order follow (lateral speed ramping over ~1 s, capped near 0.15 m/s) instead of the 0.3 m/s
+rate limit, so the nose never snaps; hold a wish's drift for a minimum time (no out-and-back under
+~3 s); after a flash, skip the half-drift. Add the lateral probe to `simtest`: no one-frame
+lateral-speed jump > 0.05 m/s outside moves, wish drop-outs < 10%. Only lateral position may
+change; every other baseline must hold. Wander and attention states (R27, R28) stay for later.
+
+Tier cheap: the cause and the fix are written in the audit, and the probe closes it.
+
+Done: the drift follows its target at ≤ 0.15 m/s with a 1 s ramp (`driftSpeed`, `driftRampS`), a
+wish's drift is held out `driftHoldS` 3 s, and a flash skips the half-drift; a new car starts at
+its wander phase. `simtest` probes both (density 12: 0.020 m/s max jump, 0 quick drop-outs) and
+every other baseline is unchanged.
 
 ## Q-26 · Roadside furniture fixes · build
 - state: done

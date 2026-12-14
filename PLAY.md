@@ -86,6 +86,18 @@ Is the gap they take the one you would take? Does anyone pull out in front of a 
 ring? Does a car that misses the on-ramp going round again read right? And does the local road's
 traffic fade out of sight behind the poplars, or can you see it appear and vanish at the barrier?
 
+## P-13 · Pre-move drift: no snap before a lane change
+- from: Q-30
+- plan: docs/specs/F-53-audit.md
+- added: 2026-12-14
+
+`npm run dev` with `?scenario=wave` (busy, many lane changes), or any free play at traffic 12+: watch
+a car in the middle lane a few lengths ahead from the cockpit view. Its edge toward the line now eases
+out and back over a second or more, never a twitch; a car that wants the lane but does not signal
+stays leaning for at least 3 s before it eases back; after you flash a car that is not already
+wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
+clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
+
 ## Passed
 
 ## P-12 · The split with traffic choosing: cars sorting into two lane groups

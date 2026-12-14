@@ -200,6 +200,27 @@ down over ~1 s, capped near 0.15 m/s) instead of a rate limit, so the nose never
 wish's drift for a minimum time before it may return (no out-and-back under ~3 s); and after a
 flash, skip the half-drift: the driver either starts the signal or does nothing visible.
 
+**Built 2026-12-14** (Q-30: this fix only; the wander and the attention states, R27 and R28, stay
+for later). `src/traffic.js` (lateral block in `step`, `makeVehicle`, the drift resets in
+`advanceMove` and `handOverAtNose`): the drift target now follows a second-order path — lateral
+speed at most `driftSpeed` (0.15 m/s), ramping at `driftSpeed / driftRampS` (0.15 m/s², so ~1 s
+to the cap) and slowing with the remaining distance, so the speed never jumps in a frame. A wish's
+drift is held its side out for `driftHoldS` (3 s) before it may ease back; while `pressureT` is
+set (a flash or the horn) the half-drift is skipped, so the driver signals or shows nothing.
+Across a lane change the drift keeps easing to 0 while it blends out, so its speed stays
+continuous at the start of the move too. `insertAt` also puts a newly spawned car at its wander
+phase, so its first step no longer snaps it sideways by up to 0.19 m. `src/config.js`:
+`driftSpeed`, `driftRampS`, `driftHoldS`. Nothing reads the drift for a decision, so the sim
+output is unchanged (one run of `simtest` before and after: same numbers, and a hash of the
+non-lateral state over 5 seeds at densities 8–16 for 4 min each matches `HEAD`; `personas`,
+`moments`, `bottest`, `worldtest`, `junction` pass). `tools/simtest.js`
+now also probes the lateral speed every frame and each wish drift: at density 12 the largest
+one-frame speed jump outside a lane change is 0.020 m/s (limit 0.05), and no wish drift eases back
+under 3 s (with `driftHoldS` near 0 the same probe finds 28.6%, the audit's 30%). A throwaway
+flash probe (101 idle cars flashed, 10 min at density 8) found no half-drift during the 7 s of
+pressure: 12 signalled within 8 s, 5 began an ordinary wish drift only after the pressure ended,
+83 did nothing visible.
+
 **To see it:** `npm run dev` with `?scenario=wave` (busy, many lane changes), or any free play at
 density 12+: watch a car in the middle lane a few lengths ahead in the cockpit view. The twitch is
 clearest at low speed, where the same 0.3 m/s is a bigger yaw.

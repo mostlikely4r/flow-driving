@@ -958,6 +958,12 @@ gap-first all the time (R5); 74% of returns right go in front of a slower car wi
 closing cars don't block lane changes (R17); holding styles, attention, early making room and the
 night 100 group are missing. Seven candidate slices, ranked, wait for you to pick.
 
+Slice B's drift built 2026-12-14 (Q-30): the pre-move drift is a smooth second-order follow
+(`driftSpeed` 0.15 m/s, ~1 s ramp, no one-frame lateral-speed jump), a wish's drift stays out at
+least 3 s (`driftHoldS`), and after a flash the half-drift is skipped; a new car starts at its
+wander phase. `simtest` probes the lateral speed and wish drifts; the rest of the sim is unchanged.
+Wander and attention states (R27, R28) stay for later.
+
 ## F-54 · Draw calls: one mesh per vehicle
 - status: built
 - priority: P0

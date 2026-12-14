@@ -570,6 +570,9 @@ export class Traffic {
     veh.intent = -1; // lane it wants but hasn't signalled for yet
     veh.intentSince = null;
     veh.drift = 0;
+    veh.driftV = 0; // lateral speed of the drift, m/s (F-53 slice B)
+    veh.driftSide = 0; // side the wish's drift is showing: -1 right, +1 left
+    veh.driftHoldT = 0; // s left of the minimum the wish's drift stays out
     veh.driftMax = 0.15 + r() * 0.3;
     veh.press = type === 'truck' ? r() * 0.2 : r() * r() * 0.45;
     veh.tPrep = type === 'truck' ? 0.8 + r() * 1.2 : 0.4 + r() * 1.0;
@@ -1504,6 +1507,9 @@ export class Traffic {
       veh.state = 'none';
       veh.lcT = 0;
       veh.drift = 0;
+      veh.driftV = 0;
+      veh.driftSide = 0;
+      veh.driftHoldT = 0;
       veh.intent = -1;
       veh.intentSince = null;
       veh.lineUp = null;
@@ -1826,7 +1832,8 @@ export class Traffic {
       }
     }
     veh.v = v;
-    veh.latLocal = laneLat(lane, this.N);
+    // (the wander phase it starts at, so its first step does not snap sideways)
+    veh.latLocal = laneLat(lane, this.N) + veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
     this.vehicles.push(veh);
     // keep lane list consistent for subsequent inserts this frame
     const idx = firstAbove(list, veh.u);
@@ -2085,6 +2092,9 @@ export class Traffic {
       veh.intentSince = null;
       veh.lineUp = null;
       veh.drift = 0;
+      veh.driftV = 0;
+      veh.driftSide = 0;
+      veh.driftHoldT = 0;
       veh.passing = null;
       if (veh.splitTo === n) st.taken++;
       else st.stray++;
@@ -2367,20 +2377,51 @@ export class Traffic {
       else if (a > -0.35) veh.brake = false;
       // lateral
       const prev = veh.latLocal;
-      let lat;
-      if (veh.state === 'move') {
-        // the drift built up before the move blends out as the car crosses
-        const p = lcProfile(veh.lcT);
-        lat = laneLat(veh.lane, this.N) + (laneLat(veh.targetLane, this.N) - laneLat(veh.lane, this.N)) * p + (veh.drift || 0) * (1 - p);
+      const moving = veh.state === 'move';
+      const dMax = veh.driftMax || 0;
+      // F-53 slice B: the drift is a smooth second-order follow, not a rate
+      // limit, so the car never snaps sideways (its nose follows the drift
+      // speed). A wish's drift stays out a minimum time before it may ease
+      // back, and after a flash (pressure) there is no half-drift: the driver
+      // either signals or shows nothing. Across a lane change the drift eases
+      // to 0 while it blends out, so its speed stays continuous too.
+      let target = 0;
+      if (moving) {
+        veh.driftSide = 0;
+        veh.driftHoldT = 0;
       } else {
         // Drift toward the lane we want: half way while just wanting it, fully
         // while signalling. Often the first thing you notice.
         const want = veh.state === 'signal' ? veh.targetLane : veh.intent;
-        let target = 0;
         if (want >= 0 && want !== veh.lane) {
-          target = Math.sign(laneLat(want, this.N) - laneLat(veh.lane, this.N)) * (veh.driftMax || 0) * (veh.state === 'signal' ? 1 : 0.5);
+          const dir = Math.sign(laneLat(want, this.N) - laneLat(veh.lane, this.N));
+          const frac = veh.state === 'signal' ? 1 : veh.pressureT > 0 ? 0 : 0.5;
+          if (frac > 0) {
+            target = dir * dMax * frac;
+            if (veh.driftSide !== dir) {
+              veh.driftSide = dir;
+              veh.driftHoldT = CONFIG.driftHoldS;
+            }
+          }
         }
-        veh.drift = (veh.drift || 0) + clamp(target - (veh.drift || 0), -0.3 * dt, 0.3 * dt);
+        if (veh.driftHoldT > 0) veh.driftHoldT = Math.max(0, veh.driftHoldT - dt);
+        if (target === 0 && veh.driftSide && veh.driftHoldT > 0) target = veh.driftSide * dMax * 0.5;
+        if (target === 0 && veh.driftHoldT <= 0) veh.driftSide = 0;
+      }
+      // lateral speed follows the remaining distance, capped, and ramps at a
+      // fixed acceleration: no one-frame jump in speed however the target moves
+      const cap = CONFIG.driftSpeed;
+      const acc = cap / CONFIG.driftRampS;
+      const err = target - (veh.drift || 0);
+      const vWant = Math.sign(err) * Math.min(cap, Math.abs(err) / 0.35, Math.sqrt(2 * acc * Math.abs(err)));
+      veh.driftV = (veh.driftV || 0) + clamp(vWant - (veh.driftV || 0), -acc * dt, acc * dt);
+      veh.drift = (veh.drift || 0) + veh.driftV * dt;
+      let lat;
+      if (moving) {
+        // the drift built up before the move blends out as the car crosses
+        const p = lcProfile(veh.lcT);
+        lat = laneLat(veh.lane, this.N) + (laneLat(veh.targetLane, this.N) - laneLat(veh.lane, this.N)) * p + veh.drift * (1 - p);
+      } else {
         lat = laneLat(veh.lane, this.N) + veh.drift;
       }
       // F-30: a split's lanes draw away with the branch before the nose
