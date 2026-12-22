@@ -37,6 +37,9 @@ commit rule; read it first.
   the background with its output in a log. Don't wait on it with sleep loops, and it never gates
   done: report it if it lands, or say where the log is.
 - Keep the work uncommitted until the review is dealt with, so the review can see it.
+- Build notes never go in `AGENTS.md`: how a thing works now goes where the project's
+  `AGENTS.md` says (a file per area, read on demand). To see what is open, read `QUEUE.md` and
+  `PLAY.md` only down to `## Done` / `## Passed`: the finished entries are history.
 
 ## Review
 
@@ -59,8 +62,9 @@ rounds is the limit.
 - Update the plan: *built* marks, what changed from the plan, and what is left under **Not in
   this build**. Don't delete it.
 - Queue and backlog, if the project has them: move the queue entry to the top of `## Done`
-  (`state: done`, `done: <YYYY-MM-DD>`), and set the backlog item to `status: built` (`building`
-  if this was one slice of more).
+  (`state: done`, `done: <YYYY-MM-DD>`), with one or two lines on what was built and the plan's
+  path. What changed from the plan and how it works goes in the plan, not the entry. Set the
+  backlog item to `status: built` (`building` if this was one slice of more).
 - If the plan stopped for the user to try, or you judge the build wants a human look before what
   builds on it goes ahead, the entry is still marked done. Add an item to the project's `PLAY.md`
   (create it with the preamble in `FORMAT.md` if there is none): the next free `P-` id, a short

@@ -73,10 +73,13 @@ Read by `/spec` and `/build`.
   (`who:`) and able to run once its `after:` entries are built and played; `BACKLOG.md` holds
   the pool of ideas and features; `INBOX.md` holds quick notes the user sent from the vibeview
   page; `PLAY.md` lists what waits for the user to try. When the user asks what is open or what's
-  next, read all four, then follow `~/Desktop/vibeview/FORMAT.md` for the format and for triaging
-  notes with the user. Triage one note at a time, with the user: fix it now, queue it, backlog it or drop it; delete the note in
-  the same change, and name the id it became in the commit message (`inbox: I-3 → F-41`) — or in
-  the handoff, where the operator owns commits.
+  next, read all four, but `QUEUE.md` and `PLAY.md` only down to `## Done` / `## Passed`: the
+  finished entries are history. Then follow `~/Desktop/vibeview/FORMAT.md` for the format and for
+  triaging notes with the user. Triage one note at a time, with the user: fix it now, queue it,
+  backlog it or drop it; delete the note in the same change, and name the id it became in the
+  commit message (`inbox: I-3 → F-41`) — or in the handoff, where the operator owns commits.
+- **Build notes:** never go in `AGENTS.md`; how a thing works now goes where the project's
+  `AGENTS.md` says (a file per area, read on demand).
 - **Shared files:** the commands in `.claude/commands/` and this block come from
   `~/Desktop/vibeview`. The full check must leave
   `node ~/Desktop/vibeview/scripts/sync-prompts.ts --check` clean (exits 1 on a drifted prompt or
