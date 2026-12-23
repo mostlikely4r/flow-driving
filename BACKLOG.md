@@ -883,6 +883,14 @@ comes down the join after the bridge into a convoy's rear slot. `worldtest` walk
 below, the convoys on the deck are out of sight (the deck edge hides anything under about 7 m);
 accepted 2026-11-28: the guideway's life shows at the splits and joins, and later by ear.
 
+2026-12-23, from eleven book photos, read back and confirmed by the user: ordinary cars ride the red
+guideway above ordinary traffic; freight runs in half-open troughs along the verge into round tunnels;
+the pyramids are rough, overgrown concrete terraces with a glass spine, by the water; new towers stand
+against the old city; homes travel as trailers and slot into a terrace; the cockpit is warm (tan, arched
+windscreen, a screen in the wheel hub); the airliner is one thick wing; it is sunny and lived in. The
+full list and the proposed direction (one country, old next to new, instead of a separate mode) are in
+[docs/future-vision.md](docs/future-vision.md). Slices 2 to 4 wait for that decision.
+
 ## F-49 · Rail line beside the motorway
 - status: parked
 - pillar: Authentic
