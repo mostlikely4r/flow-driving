@@ -2,19 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-31 · Own cars and sky, steps 1–4: the sky and the passenger cars · build
-- state: queued
-- who: strong
-- backlog: F-67
-- plan: docs/specs/F-67-own-cars-and-sky.md
-- added: 2026-12-23
-
-Slice 1: the old/new switch, the clouded sky and its reflections, four smooth car bodies with all light
-signatures, and their place in the instanced traffic, the player's car and the cast viewer. Stop for the
-user to try it.
-
-Tier strong: new shaders and batches inside the draw-call budget, judged by eye.
-
 ## Q-32 · Own cars and sky, steps 5–6: vans, lorries, old look out · build
 - state: queued
 - who: strong
@@ -87,6 +74,25 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-31 · Own cars and sky, steps 1–4: the sky and the passenger cars · build
+- state: done
+- done: 2026-12-23
+- who: strong
+- backlog: F-67
+- plan: docs/specs/F-67-own-cars-and-sky.md
+- added: 2026-12-23
+
+Slice 1: the old/new switch, the clouded sky and its reflections, four smooth car bodies with all light
+signatures, and their place in the instanced traffic, the player's car and the cast viewer. Stop for the
+user to try it.
+
+Tier strong: new shaders and batches inside the draw-call budget, judged by eye.
+
+Done: `?look=old` keeps the old look. A clouded sky shows by day, at dusk and in the rain, and car reflections
+see ground and trees. Five smooth bodies (hatch, sedan, estate, SUV, caravan tow car) carry every light
+signature, in near and far batches with one shared contact shadow. 864 draw calls at density 25 (old 1,155),
+frames about +3%, no load stall. Waits for the user's try (P-14).
 
 ## Q-30 · Smooth pre-move drift: no snap before a lane change · build
 - state: done

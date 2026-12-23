@@ -222,7 +222,10 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `node tools/speeds.js [dayDensity] [nightDensity]` reports wanted vs driven speeds per archetype and lane.
 `npm run jams [plain|queue|closure|wave|onramp] [--json]` (about 2 minutes) measures the near traffic against real motorway numbers (F-22): the plain road's flow and density, a queue letting go (discharge and start-wave speed), a 3 → 2 closure, the brake tap at two reaction times and whether an on-ramp jam clears, each with its target and PASS / FAIL.
 
-`node tools/lineup.js <dir>` parks one car of each archetype next to you (sides, fronts, mirror; day and night) for look-dev.
+`node tools/lineup.js <dir> [look=old]` parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, for look-dev.
+`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view, with the new look and `look=old` beside it (F-67).
+`npm run carcheck` holds the F-67 car bodies to the sim: each one's length and width against `src/variants.js` (±2 cm) and its triangles (near body under 6,000, far under 1,200).
+`?look=old` in `npm run dev` (or `look=old` for `npm run perf`) shows the old cars and sky, until F-67 slice 2 takes them out.
 `node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario (needs ffmpeg). It loads the game with `?dev`.
 `node tools/nightroad.js <dir>` shows an empty unlit road lit only by your own lamps, then traffic.
 `node tools/night.js <dir>` shoots the night mood on an unlit stretch and inside a sodium-lit one

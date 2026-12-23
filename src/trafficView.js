@@ -191,7 +191,7 @@ export class TrafficView {
   update(traffics, sPlayer, cam, night, time, extra = null) {
     const beams = this.beams;
     const inst = this.inst;
-    if (inst) inst.begin(night);
+    if (inst) inst.begin(night, cam);
     for (const tr of traffics) {
       const dir = tr.dir;
       const road = tr.road || this.road; // F-30: a branch, or the road you didn't take, has its own line

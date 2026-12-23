@@ -32,7 +32,8 @@
     "roundabout": "node tools/roundabout.js",
     "splits": "node tools/splits.js",
     "splitsuite": "node tools/splitsuite.js",
-    "splitprobe": "node tools/splitprobe.js"
+    "splitprobe": "node tools/splitprobe.js",
+    "carcheck": "node tools/carcheck.js"
   },
   "dependencies": {
     "three": "^0.170.0"

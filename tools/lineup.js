@@ -1,10 +1,14 @@
 // Look-dev: parks one car of each archetype next to you, day and night, and
-// saves chase-view screenshots. Usage: node tools/lineup.js [outdir]
+// saves chase-view screenshots. Usage: node tools/lineup.js [outdir] [look=old]
+// F-67: a second pass shows the other signatures (family 'tall', the EV, an
+// ordinary car), so every light signature is in a picture by day and by night.
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { browserPath } from './lib/browser.js';
-const out = process.argv[2] || 'shots/lineup';
+const args = process.argv.slice(2);
+const look = (args.find((a) => a.startsWith('look=')) || 'look=new').slice(5);
+const out = args.find((a) => !a.startsWith('look=')) || 'shots/lineup';
 mkdirSync(out, { recursive: true });
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4799', '--strictPort']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,7 +24,7 @@ try {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    await page.evaluateOnNewDocument((tod) => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: tod, trafficDensity: 1, oncomingDensity: 0, lanes: 3 })), tod);
+    await page.evaluateOnNewDocument((tod, look) => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: tod, trafficDensity: 1, oncomingDensity: 0, lanes: 3, look })), tod, look);
     await page.goto('http://localhost:4799/', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await sleep(2500);
     await page.mouse.click(640, 360);
@@ -60,6 +64,19 @@ try {
     await view(2); // bonnet -> chase -> cockpit
     await sleep(300);
     await page.screenshot({ path: `${out}/${tod}-mirror.png` });
+    // the other signatures: family (tall), EV (one light line), an ordinary car (std or modern)
+    const rest = [[3, 1, 'suv', 'family'], [3, -1, 'hatch', 'ev'], [14, 1, 'sedan', null], [14, -1, 'estate', null]];
+    console.log(tod, await place(rest));
+    await view(2); // cockpit -> bonnet -> chase
+    await sleep(600);
+    await page.screenshot({ path: `${out}/${tod}-sides2.png` });
+    console.log(tod, await place(rest.map(([ds, dl, v, p]) => [-ds - 8 - (ds > 5 ? 5 : 0), dl, v, p])));
+    await view(2); // chase -> cockpit -> bonnet
+    await page.keyboard.down('KeyB');
+    await sleep(900);
+    await page.screenshot({ path: `${out}/${tod}-fronts2.png` });
+    await page.keyboard.up('KeyB');
+    await view(1); // bonnet -> chase
     console.log(errors.join('\n') || 'no errors');
     await page.close();
   }

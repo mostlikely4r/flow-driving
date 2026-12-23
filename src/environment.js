@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CONFIG } from './config.js';
 import { mulberry32 } from './util.js';
+import { SkyDome, skyTable } from './skyDome.js';
 
 const MODES = {
   day: {
@@ -70,6 +71,23 @@ const WET = {
 };
 const WET_FOG_NEAR = 0.5, WET_FOG_FAR = 0.45, WET_EXPOSURE = 0.92;
 
+/**
+ * F-67: what the paint mirrors below the sky, per mode (dry, wet): a dark ground
+ * and a tree-line band round the horizon, so a car's flank has a horizon to show.
+ */
+const ENV_LAND = {
+  day: { ground: [0x4b5a3a, 0x3c4434], band: [0x34402a, 0x2c3328] },
+  dusk: { ground: [0x1c1c18, 0x121310], band: [0x15160f, 0x0f100d] },
+  grey: { ground: [0x464a42, 0x3c4038], band: [0x353c31, 0x2e3329] },
+  night: { ground: [0x050505, 0x040404], band: [0x020202, 0x020202] },
+};
+
+function sunVector(m) {
+  const phi = THREE.MathUtils.degToRad(90 - m.elevation);
+  const theta = THREE.MathUtils.degToRad(m.azimuth);
+  return new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+}
+
 export class Environment {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -103,6 +121,10 @@ export class Environment {
 
     this.nightSky = this.makeNightSky();
     scene.add(this.nightSky);
+
+    // F-67: the clouded sky (the old Sky stays for ?look=old, grey and night)
+    this.dome = CONFIG.look === 'old' ? null : new SkyDome(CONFIG.seed);
+    if (this.dome) scene.add(this.dome.mesh);
 
     scene.fog = new THREE.Fog(0xffffff, 200, 3000);
     this.mode = null;
@@ -177,6 +199,11 @@ export class Environment {
     if (this.envCache[key]) return this.envCache[key];
     const m = this.modeTable(mode, world, rain);
     const sc = new THREE.Scene();
+    if (this.dome) {
+      const rt = this.pmrem.fromScene(this.envScene(sc, mode, world, rain, m), 0.02);
+      this.envCache[key] = rt.texture;
+      return rt.texture;
+    }
     if (mode === 'night') {
       const ns = this.makeNightSky();
       ns.scale.setScalar(0.02);
@@ -205,6 +232,37 @@ export class Environment {
     return rt.texture;
   }
 
+  /** F-67: the reflection scene: the same sky as overhead (frozen), the ground and a tree line. */
+  envScene(sc, mode, world, rain, m) {
+    const table = skyTable(mode, world, rain);
+    if (table) sc.add(this.dome.envMesh(table, m.fog, sunVector(m)));
+    else if (mode === 'night') {
+      const ns = this.makeNightSky();
+      ns.scale.setScalar(0.02);
+      if (rain) ns.children[1].visible = false; // no stars through the cloud
+      sc.add(ns);
+    } else {
+      // grey: the even dome it always had, a little lighter overhead
+      sc.add(new THREE.Mesh(new THREE.SphereGeometry(100, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(m.fog).multiplyScalar(1.1), side: THREE.BackSide })));
+    }
+    const land = ENV_LAND[mode], w = rain ? 1 : 0;
+    const fog = new THREE.Color(m.fog);
+    const green = world === 'promised' && mode === 'day';
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(99, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(green ? 0x5f8046 : land.ground[w]) }),
+    );
+    ground.position.y = -1;
+    // the tree line: up to about 7 degrees over the horizon, a third of the way into the haze
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(90, 90, 14, 40, 1, true),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(land.band[w]).lerp(fog, 0.35), side: THREE.BackSide }),
+    );
+    band.position.y = 5;
+    sc.add(ground, band);
+    return sc;
+  }
+
   applySkyUniforms(sky, m) {
     const u = sky.material.uniforms;
     u.turbidity.value = m.turbidity;
@@ -228,6 +286,12 @@ export class Environment {
     const overcast = this.rain || mode === 'grey';
     // in the rain the day sky is an even overcast grey: the background is the fog colour
     this.sky.visible = !night && !overcast;
+    // F-67: the clouded sky takes over day and dusk, dry and wet; grey and night stay
+    const table = this.dome ? skyTable(mode, world, this.rain) : null;
+    if (this.dome) {
+      this.dome.set(table, m.fog, night ? this.sunDir : sunVector(m));
+      if (table) this.sky.visible = false;
+    }
     this.nightSky.visible = night;
     // the stars and the moon are behind the cloud in the rain
     for (const c of this.nightSky.children.slice(1)) c.visible = !this.rain;
@@ -246,7 +310,7 @@ export class Environment {
     this.scene.fog.color.set(m.fog);
     this.scene.fog.near = m.fogNear;
     this.scene.fog.far = m.fogFar;
-    this.scene.background = night ? new THREE.Color(0x010204) : overcast ? new THREE.Color(m.fog) : null;
+    this.scene.background = night ? new THREE.Color(0x010204) : overcast && !table ? new THREE.Color(m.fog) : null;
     this.scene.environment = this.envFor(mode, world, this.rain);
     this.scene.environmentIntensity = m.envI;
     this.renderer.toneMappingExposure = m.exposure;
@@ -266,7 +330,7 @@ export class Environment {
     if (this.mode) this.setMode(this.mode, world);
   }
 
-  update(focus) {
+  update(focus, time = 0) {
     // shadow camera follows the player, snapped to texel grid to avoid shimmer
     const texel = 140 / 2048;
     const fx = Math.round(focus.x / texel) * texel;
@@ -275,5 +339,9 @@ export class Environment {
     this.sun.position.set(fx + this.sunDir.x * 300, this.sunDir.y * 300, fz + this.sunDir.z * 300);
     this.sky.position.set(focus.x, 0, focus.z);
     this.nightSky.position.set(focus.x, 0, focus.z);
+    if (this.dome) {
+      this.dome.mesh.position.set(focus.x, 0, focus.z);
+      this.dome.tick(time);
+    }
   }
 }

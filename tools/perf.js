@@ -3,7 +3,7 @@
 // the traffic sim and every renderer.render (with gl.finish, so GPU time lands
 // on the pass that caused it) per setting. Draw calls per frame are the number
 // to watch: in 2026-11 each vehicle cost ~13 of them.
-// Usage: npm run build && npm run perf [-- <label filter>]
+// Usage: npm run build && npm run perf [-- <label filter>] [look=old]
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { browserPath } from './lib/browser.js';
@@ -21,7 +21,12 @@ const CASES = [
   // F-30: standing in a split zone (both roads ahead drawn, five lanes, gantries, the flyover)
   ['dense split zone', { trafficDensity: 25, oncomingDensity: 20 }, { split: true }],
 ];
-const only = process.argv[2];
+// F-67: `look=old` (or `look=new`) anywhere in the arguments picks the look; the
+// other argument is the label filter.
+const args = process.argv.slice(2);
+const lookArg = args.find((a) => a.startsWith('look='));
+const LOOK = lookArg ? lookArg.slice(5) : 'new';
+const only = args.find((a) => !a.startsWith('look='));
 
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4797', '--strictPort'], { cwd: repo });
 await new Promise((r) => setTimeout(r, 2500));
@@ -38,7 +43,7 @@ for (const [label, cfg, opt = {}] of CASES) {
   const page = await browser.newPage();
   await page.evaluateOnNewDocument((cfg) => {
     localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: 'day', ...cfg }));
-  }, cfg);
+  }, { ...cfg, look: LOOK });
   await page.goto('http://localhost:4797/', { waitUntil: 'load' });
   await new Promise((r) => setTimeout(r, 2000));
   await page.mouse.click(800, 450);

@@ -6,6 +6,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VARIANTS } from './variants.js';
 import { pickWeighted } from './util.js';
+import { CONFIG } from './config.js';
+import { NEW_CAR_VARIANTS, makeSoloCar, carEmitters } from './carBody.js';
+
+/** F-67: passenger cars (and the caravan's tow car) get the new bodies unless ?look=old. */
+export function newLook(variant) {
+  return CONFIG.look !== 'old' && NEW_CAR_VARIANTS.has(variant);
+}
 
 // ---------------- geometry helpers ----------------
 const _m = new THREE.Matrix4();
@@ -705,6 +712,7 @@ function lightMat(color, emissive) {
  * Build a vehicle visual. Returns an object with root group and parts.
  */
 export function createVehicleVisual(variant, rng, opts = {}) {
+  if (newLook(variant)) return createCarVisual(variant, rng, opts);
   const G = getVariantGeo(variant, !!opts.low, opts.lights || 'std');
   const root = new THREE.Group();
   const mats = {
@@ -768,12 +776,77 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   };
 }
 
+/**
+ * F-67: the same visual with the new body: one mesh with its own material, whose
+ * lamps follow `mats` exactly as the old lamp materials did (TrafficView, the cast
+ * stage and the player's car set mats.*.emissiveIntensity). A caravan keeps its
+ * old trailer behind the new estate.
+ */
+function createCarVisual(variant, rng, opts) {
+  const low = !!opts.low && variant !== 'caravan';
+  const sig = variant === 'caravan' ? 'std' : opts.lights || 'std';
+  const mats = {
+    head: lightMat(0xdfe6ea, 0xfff4e0),
+    tail: lightMat(0x5a0606, 0xff1a0a),
+    indL: lightMat(0x6b3e00, 0xff8a10),
+    indR: lightMat(0x6b3e00, 0xff8a10),
+    marker: lightMat(0x6b3e00, 0xff8a10),
+    drl: lightMat(0xc8ced2, 0xeaf2ff),
+  };
+  const v = pickVehicleLook(variant, rng, opts);
+  const car = makeSoloCar(variant, low, sig, { color: v.color, lamps: mats, plate: opts.plate ?? 0 });
+  const root = new THREE.Group();
+  const front = car.group;
+  front.rotation.order = 'YXZ';
+  root.add(front);
+  let trailer = null, emTrailer = [];
+  const G = variant === 'caravan' ? getVariantGeo('caravan') : null;
+  if (G && v.trailerKind) {
+    const paint2 = paintMaterial(v.paint2, true);
+    trailer = new THREE.Group();
+    for (const [slot, geo] of Object.entries(G.trailers[v.trailerKind])) {
+      const m = slot === 'paint' || slot === 'paint2' ? paint2 : mats[slot] || SHARED[slot] || SHARED.trim;
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = slot === 'paint' || slot === 'paint2' || slot === 'trim';
+      mesh.receiveShadow = slot === 'paint' || slot === 'paint2';
+      trailer.add(mesh);
+    }
+    trailer.rotation.order = 'YXZ';
+    root.add(trailer);
+    emTrailer = G.emTrailers[v.trailerKind];
+  }
+  return {
+    variant,
+    root,
+    front,
+    trailer,
+    mats,
+    emFront: carEmitters(variant, low, sig),
+    emTrailer,
+    hitchZ: G ? G.hitchZ : 0,
+    axleDist: G ? G.axleDist : 0,
+    meta: VARIANTS[variant],
+    axle: new THREE.Vector3(),
+    axleInit: false,
+    blink: 0,
+    bySlot: {},
+    look: null,
+    isNew: true,
+    carMat: car.material,
+  };
+}
+
 const HEAD_EMISSIVE = { std: 0xfff4e0, modern: 0xf2f7ff, bar: 0xf2f7ff, angel: 0xe0eaff, round: 0xffd894, eco: 0xf4f6ff, tall: 0xfff4e0, ev: 0xf0f6ff };
 
 /** Repaint a (possibly pooled) car visual for a look from archetypes.js. */
 export function applyLook(vis, look) {
   vis.look = look;
   if (!look) return;
+  if (vis.isNew) {
+    vis.carMat.color.setHex(look.color);
+    vis.carMat.userData.car.uTint.value = look.tint ? 1 : 0;
+    return;
+  }
   const paint = paintMaterial(look.color, vis.variant === 'van');
   for (const m of vis.bySlot.paint || []) m.material = paint;
   const glass = look.tint ? SHARED.glassTint : SHARED.glass;

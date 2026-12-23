@@ -1256,7 +1256,7 @@ Built 2026-12-10:
   ambient so the beams carry the scene.
 
 ## F-67 · Our own better cars and sky
-- status: specced
+- status: building
 - priority: P1
 - value: 4
 - effort: L
@@ -1269,6 +1269,10 @@ From the user, 2026-12-23: no external models, "we just need 'better' our own", 
 front and rear lights they remember from Need for Speed. The look test (`spikes/look/`) showed it can be
 done with our own code. This moves its cars and sky into the game: passenger cars and sky first, then vans
 and lorries. Trees and land are a later plan. Takes the place of F-10 and F-11.
+
+Slice 1 built (2026-12-23): the clouded sky by day, at dusk and in the rain, and the passenger cars in our own
+smooth bodies with every light signature. They are in the traffic, the mirrors, the player's car and the cast
+viewer, with fewer draw calls than before. `?look=old` shows the old look. Vans and lorries are slice 2.
 
 ## F-64 · Grey day
 - status: built

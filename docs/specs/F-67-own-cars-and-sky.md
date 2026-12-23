@@ -1,6 +1,6 @@
 # F-67: our own better cars and sky, in the game
 
-Status: ready to build. 2026-12-23. Cars and sky first; trees and land come later as their own plan.
+Status: slice 1 built 2026-12-23, waiting for the user's try; slice 2 next. Cars and sky first; trees and land come later as their own plan.
 
 ## Why
 
@@ -69,12 +69,12 @@ What the code says today:
 
 ## Slice 1: the sky and the passenger cars
 
-### Step 1. A switch, so old and new can be compared
+### Step 1. A switch, so old and new can be compared *(built)*
 
 `CONFIG.look`: `'new'` (default) or `'old'`, plus `?look=old` in dev, read like `?rain=1` and not saved. It is
 applied at load; there is no live switching. `tools/perf.js` takes it as a setting. Slice 2 removes it.
 
-### Step 2. The sky
+### Step 2. The sky *(built)*
 
 New file `src/skyDome.js`: the look test's sky shader, driven by `Environment`.
 
@@ -90,7 +90,7 @@ New file `src/skyDome.js`: the look test's sky shader, driven by `Environment`.
   horizon to mirror. Grey, rain and night get the band too. Keep the cache; the reflections do not follow the drift.
 - Check that signs, tarmac and grass do not turn milky under the new reflections; tune `envI` per mode if they do.
 
-### Step 3. The bodies
+### Step 3. The bodies *(built)*
 
 New file `src/carBody.js`: hatch, sedan, estate and SUV, each lofted from a few curves (`TYPES` in the test).
 
@@ -114,7 +114,7 @@ belongs to: tail, indicator, head or running light. Left and right follow from t
   cut-off work unchanged. Keep the lamp surface soft at night and let the glow sprites carry the flare: hot lamp
   surfaces turn into rectangles in the bloom (see the note in `trafficView.js`).
 
-### Step 4. Into the traffic, the player's car and the cast viewer
+### Step 4. Into the traffic, the player's car and the cast viewer *(built)*
 
 - **`vehicleInstances.js`:** a passenger car becomes a body (paint, glass and lamps in one material), wheels, and
   the shared contact shadow, instead of nine slots. Batches are keyed by variant, low, signature, tint and
@@ -129,6 +129,29 @@ belongs to: tail, indicator, head or running light. Left and right follow from t
 - If a budget is missed, cut in this order: far-body distance, body sections, cloud detail. Never cut signatures.
 
 **Stop here for the user to try.**
+
+### Slice 1 as built (2026-12-23)
+
+- **Changed from the plan:**
+  - The cockpit's own shell (`LAYER_COCKPIT`) is hidden in the outside views for the new player car; its rear
+    half showed through the new body as a black box.
+  - Each variant gets its own canvases, and the caravan's tow car has its own at 4.7 m. The 'tall' tail strip
+    sits 0.215 m in from the flank, inside the rounded tail.
+  - Plates do not glow at night yet; the per-instance plate slot is there.
+  - Grey with rain uses the wet-day sky; grey without rain and night keep the old sky, as planned.
+  - Mirrors always draw the far body, which keeps the mirror draws inside the budget.
+- **Measured** (`npm run perf -- cockpit`, old and new twice each at density 25, `shots/perf-f67.log`):
+  - Draw calls: 1,157 and 1,155 old, 862 and 864 new.
+  - Triangles: 1.37 M old, 0.83 M new.
+  - Frame p50: 19.6 and 15.3 ms old, 16.2 and 19.7 ms new, about +3%.
+  - Bodies (`npm run carcheck`): near 5,148 triangles, far 788. Every box is within 2 cm of `variants.js`.
+- **Loading** (`node tools/loadcheck.js`):
+  - The car canvases paint in 4–8 ms before the load event, and the load event comes no later than the old
+    look's (786 ms vs 888 ms on average).
+  - The car shaders then compile in the background behind the menu, until 2.0–4.2 s after navigation. Driving
+    from the load event through that compile, the worst frame was 38–41 ms; none went over 100 ms.
+- **Full check time:** about 35 s with the tools side by side. Junction takes 30 s, bottest 13 s, simtest 10 s.
+  Every sim tool printed the same as before this slice.
 
 ## Slice 2: vans, lorries and clean-up
 
@@ -183,6 +206,7 @@ Nothing unbuilt. F-54 (instancing), F-24 (rain), F-64 (grey), F-66 (cockpit and 
 
 ## Not in this build
 
+- Slice 2 (vans, lorries, the old look out) and the plates' night glow.
 - Trees, banks, ditches and land: the next plan. The look test's trees are not good enough up close.
 - The look test's blurred road mirror. The game keeps F-24's wet road; the mirror draws the scene again and needs
   its own budget.
