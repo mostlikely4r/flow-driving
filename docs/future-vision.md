@@ -1,7 +1,7 @@
 # Flow Driving: the future vision
 
-Status: proposal, 2026-12-23, second version. The reading of the book pictures is confirmed; the rest is
-not decided until you say so. [vision.md](vision.md) still holds the pillars and milestones; the last
+Status: proposal, 2026-12-23, second version. Confirmed by you: the reading of the
+book pictures, and making our own models instead of buying them. The rest is not decided until you say so. [vision.md](vision.md) still holds the pillars and milestones; the last
 section lists what would change there. Pictures marked *concept* are drawn to show a mood. They are not
 game screenshots.
 
@@ -34,7 +34,9 @@ Three things make it this game and no other:
 - **Crashing is not the point, but a fake crash breaks the game.** The physics must hold up when things
   go wrong.
 - **Rain works.** It should not have to rain forever to look good.
-- **Need for Speed III is the feeling**, and the least the graphics and physics should reach.
+- **Need for Speed III is the feeling, not the bar.** Looking back at it, you put the bar higher. What you
+  remember is the shine on the cars, the lamps front and back, and land that was a little more than flat.
+- **Our own models, but better.** No bought ones needed.
 - **The future is progressive:** old next to new. A tunnel can work, and so can a part of the country
   that was left behind. The mechanics stay the same everywhere.
 
@@ -80,6 +82,24 @@ the gap is not polygon count:
 | Speed is shown in two places | You read a number instead of the road | One instrument, in the car |
 | The car glides | No weight, no surface, no wind | Body motion, road texture and sound, gusts |
 | Contact feels fake | A knock at speed has no consequence you believe | Real rigid-body crashes, see Mechanics |
+
+### The look test: our own, made better
+
+![Look test, wet dusk. Real three.js, our own cars. Not in the game yet.](media/future/look-wet.jpg)
+
+![Look test, dry day. The same cars and the same road.](media/future/look-dry.jpg)
+
+Everything in these two pictures is made by our own code: no model files and no downloaded textures. It is
+a separate test in `spikes/look/`. What made the difference, in order:
+
+1. **One smooth body per car** instead of joined blocks, so the sky slides over the paint in one line.
+2. **A sky worth reflecting.** Paint, glass and road all mirror it. Shine is mostly a matter of what there is
+   to mirror.
+3. **Lamps with a shape** that light the air and the wet road.
+4. **Land that rises.** A bank, a ditch and a belt of trees that fades into haze.
+
+What still falls short: the trees look like clouds on sticks up close, the side windows are flat, the cars
+need more variety, and it has no interior, no mirrors and no real traffic.
 
 ## Pillars: add a fourth
 
@@ -316,27 +336,22 @@ where that shows most.
 
 ## Engine
 
-**Stay with three.js and move to its newer WebGPU renderer. Keep Godot as the fallback.** That
-reverses the November advice to pick Godot if you ever move, for three reasons:
+**Stay with three.js, and for now with the renderer we have.** I first advised moving to three.js's newer
+renderer. The look test runs on the game's current version and current renderer, so this step in quality
+does not need that move. That saves rewriting the shaders and the effects chain.
 
-- *The traffic is worth more than the renderer.* About 12,800 lines, the whole simulation among them,
-  don't import three.js at all, and the headless tools test that code. In Godot it would be rewritten
-  or bridged, then proven identical again. The 8,400 lines that do draw are the part we want to
-  replace anyway.
-- *The missing effects now exist in three.js.* The game runs release 170; the current one is 188. It
-  offers light in fog, many lamps at once, screen-space reflections and temporal smoothing. Those four
-  are the "glaring lights in the deep dark".
-- *Godot can't bring its good renderer to the browser.* Its fog, reflections and global light work
-  only in the desktop renderer. Choosing it for looks means giving up the play link.
+- *Measured:* about 25 ms a frame (40 per second) on a GTX 1080 Ti at 1920x1080, with 43 vehicles. One earlier
+  run gave 14 ms; I do not know why they differ, so count on the slower one. It also freezes for a few
+  seconds while loading. Both need work before this goes into the game.
+- *Not measured:* 100 vehicles, the mirrors and the real traffic code on top of that. The cars in the test are
+  drawn one by one; the game's batching (F-54) has to be carried over.
+- *Later, if needed:* the newer renderer adds light in fog and many lamps at once. Godot stays the last resort;
+  its good renderer does not run in the browser.
 
-The cost is real: five files with custom shaders and the whole effects chain must be rewritten, and
-this renderer is still changing fast, so the version gets pinned. The rain scene in this guide is a flat
-drawing, not the engine, so it proves the mood and nothing about three.js. Crash physics would come from a
-physics library such as Rapier, which runs in the browser; I have not tried it here either. I have not measured it with your
-traffic on your machine. That is what the first step is for.
+Crash physics would come from a physics library such as Rapier, which runs in the browser. I have not tried it.
 
-**Content, not code, is the larger job.** No engine makes a boxy car round. Bodies and trees need to
-be modelled, bought or commissioned, with licences that fit an MIT repository.
+**Our own models are the plan.** Cars, lorries, land and buildings suit it: they are smooth or regular shapes.
+People and cyclists are the hard case, because they have to move. Recorded sound is still an open question.
 
 ## The way there
 
@@ -344,12 +359,12 @@ Each step is worth playing on its own. Sizes use the backlog's scale.
 
 ### 1. One kilometre, wet and dry (L)
 
-One kilometre of A12 on the new renderer, beside the game and not in it. **First in rain at dusk**, the
-mood you already love. **Then the same kilometre dry, on a clear day**, where nothing hides. Real car bodies,
-real trees along the verge, recorded tyre sound, and one crash you can cause.
+One kilometre of A12, growing out of the look test, beside the game and not in it. **First in rain at dusk**, the
+mood you already love. **Then the same kilometre dry, on a clear day**, where nothing hides. Our own
+car bodies, trees that hold up beside the road, tyre sound, and one crash you can cause.
 **Done when** the rain version feels like being there, the dry version has nothing in it that jars you, and
-the crash makes you wince. All at 60 frames per second with 100 vehicles. If the dry version fails here,
-build that one in Godot before going further.
+the crash makes you wince. All at 60 frames per second with 100 vehicles. Then the cars
+and the sky move into the game first, because they change every drive at once.
 
 ### 2. The A12, worth looking at (XL, split)
 
@@ -387,7 +402,7 @@ is slow and close. The future next to the old is what makes this game unlike any
 - **Carry on:** the N-road (F-31), roadworks zip (F-22) and far traffic (F-61). That is mostly
   traffic work, which survives any choice of renderer.
 - **Bring forward:** car models (F-10, F-11), the rail line (F-49), trip mode (F-34).
-- **Hold:** visual polish on the current renderer, and the remaining slices of F-48 until step 4.
+- **Hold:** small visual polish on the old car bodies and sky, and the remaining slices of F-48 until step 4.
 - **Stay parked:** the other futures (F-60). One promised world done with conviction beats six.
 
 ## What could sink it
@@ -405,8 +420,7 @@ is slow and close. The future next to the old is what makes this game unlike any
 
 1. One country with an uneven future, instead of two worlds: is that what you meant?
 2. Does "Present" become the fourth pillar?
-3. Where may models and recorded sound come from: free ones only, or bought and commissioned too? Trees,
-   cyclists and cars depend on it. The repository is public, so bought files may have to stay out of it.
+3. May the project use recorded sound for tyres, rain and passing cars?
 
 On a yes: the pillar and the new milestones go into `vision.md`, the steps become backlog items, and the one
 kilometre gets its own spec.
