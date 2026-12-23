@@ -128,6 +128,8 @@ the first step of the move.
 Compare improved procedural cars with imported CC0 glTF models on one test car. Deferred: generic
 but convincing is fine.
 
+Overtaken by F-67 (2026-12-23): our own models, made better.
+
 ## F-11 · Car models rollout
 - status: parked
 - priority: P3
@@ -138,6 +140,8 @@ but convincing is fine.
 - milestone: M1
 
 About 8 distinct vehicles, each with its own light layout (based on the F-10 outcome). Deferred.
+
+Overtaken by F-67 (2026-12-23): our own models, made better.
 
 ## F-12 · Radio
 - status: built
@@ -1250,6 +1254,21 @@ Built 2026-12-10:
 - Night (`src/fx.js`, `src/environment.js`): the beam footprint is a 12-row fan, symmetric
   instead of an affine-warped trapezoid; a longer, softer player beam; a cooler, darker moonlit
   ambient so the beams carry the scene.
+
+## F-67 · Our own better cars and sky
+- status: specced
+- priority: P1
+- value: 4
+- effort: L
+- risk: Med
+- pillar: Authentic
+- milestone: M2
+- plan: docs/specs/F-67-own-cars-and-sky.md
+
+From the user, 2026-12-23: no external models, "we just need 'better' our own", with the shine and the
+front and rear lights they remember from Need for Speed. The look test (`spikes/look/`) showed it can be
+done with our own code. This moves its cars and sky into the game: passenger cars and sky first, then vans
+and lorries. Trees and land are a later plan. Takes the place of F-10 and F-11.
 
 ## F-64 · Grey day
 - status: built

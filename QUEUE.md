@@ -2,6 +2,32 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-31 · Own cars and sky, steps 1–4: the sky and the passenger cars · build
+- state: queued
+- who: strong
+- backlog: F-67
+- plan: docs/specs/F-67-own-cars-and-sky.md
+- added: 2026-12-23
+
+Slice 1: the old/new switch, the clouded sky and its reflections, four smooth car bodies with all light
+signatures, and their place in the instanced traffic, the player's car and the cast viewer. Stop for the
+user to try it.
+
+Tier strong: new shaders and batches inside the draw-call budget, judged by eye.
+
+## Q-32 · Own cars and sky, steps 5–6: vans, lorries, old look out · build
+- state: queued
+- who: strong
+- after: Q-31
+- backlog: F-67
+- plan: docs/specs/F-67-own-cars-and-sky.md
+- added: 2026-12-23
+
+Slice 2: van, lorry, trailers and caravan in the same style, what the user said after slice 1, then the
+old builders and the switch go.
+
+Tier strong: the same shaders and budget, and it deletes the old path.
+
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
