@@ -1,8 +1,7 @@
 # Flow Driving: the future vision
 
 Status: adopted 2026-12-24 as the direction (written 2026-12-23, second version). [vision.md](vision.md) holds the
-pillars and milestones that follow from it. Details here are still settled per item, in its spec. Still open: whether
-the project may use recorded sound. Pictures marked *concept* are drawn to show a mood. They are not
+pillars and milestones that follow from it. Details here are still settled per item, in its spec. Pictures marked *concept* are drawn to show a mood. They are not
 game screenshots.
 
 ## The game in one page
@@ -423,5 +422,4 @@ is slow and close. The future next to the old is what makes this game unlike any
 
 1. One country with an uneven future, instead of two worlds: **yes**, adopted 2026-12-24.
 2. "Present" as the fourth pillar: **yes**, adopted 2026-12-24.
-3. May the project use recorded sound for tyres, rain and passing cars? **Still open**; needed before F-69 is
-   specced.
+3. May the project use recorded sound for tyres, rain and passing cars? **Yes**, decided 2026-12-24.

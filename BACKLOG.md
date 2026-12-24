@@ -1387,7 +1387,7 @@ Slice 2: the night horizon and far landmarks (Q-40).
 
 Tyres that change with surface, speed and wet; each passing car a short swell and a lorry a wall; rain
 on the roof, the indicator relay, the seat. All sound is synthesised today, and tyres and rain are where
-that shows most. Open question for the user before the spec: may the project use recorded sound? Specced
+that shows most. Decided 2026-12-24: the game may use recorded sound for tyres, rain and passing cars. Specced
 together with the wet road (F-24 slice 2).
 
 ## F-70 · A crash that convinces

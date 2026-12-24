@@ -97,7 +97,7 @@ Slice 2: a board over the road and a strip map in the dash that show the jams ah
 Tier strong: a new screen in the cockpit and signs that must stay readable at speed.
 
 ## Q-34 · Sound of the road and the wet road · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-69
 - added: 2026-12-24
