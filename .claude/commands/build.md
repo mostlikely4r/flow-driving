@@ -16,9 +16,12 @@ commit rule; read it first.
   for this plan (its `plan:` is this path, or it is the `build` entry for the same backlog item).
   If the plan is queued as several slices (one entry per slice, each with this `plan:`), it is
   the first one not done; build only that slice's steps. Before you change it, check whether it
-  waits (its `after:` isn't done, or has an open play item:
-  `node ~/Desktop/vibeview/scripts/check.ts --ready QUEUE.md`); if it does, say what it waits on
-  and ask before going ahead. Then set it to `state: in progress`. If there is no entry, don't
+  waits (its `after:` isn't done, or has a play item that holds it:
+  `node ~/Desktop/vibeview/scripts/check.ts --ready QUEUE.md`). If that prints an `unlanded:`
+  line naming this entry, it is already built (or being built) on that branch: stop, say so and
+  offer to merge it. If it waits, say what it waits on
+  and ask before going ahead. Then claim it: `state: in progress`, committed on its own and landed
+  on the main branch at once (`FORMAT.md`, *When you start an entry*). If there is no entry, don't
   add one. A backlog item at `specced` becomes `building`.
 
 ## While building
@@ -69,11 +72,21 @@ rounds is the limit.
   builds on it goes ahead, the entry is still marked done. Add an item to the project's `PLAY.md`
   (create it with the preamble in `FORMAT.md` if there is none): the next free `P-` id, a short
   title for what to look at, `from:` the queue entry, `plan:`, `added:` today, and the plan's
-  **Try it** line as its text. Entries with `after:` on this one wait until the user passes it.
-  Never pass a play item yourself.
+  **Try it** line as its text. Add `blocks: yes` only if the plan's stop says the answer changes
+  what comes next; then entries with `after:` on this one wait until the user passes it. Without
+  it they may go ahead, up to two unplayed builds deep (`FORMAT.md`, `after`). Never pass a play
+  item yourself.
 - Follow the commit rule in `AGENTS.md`. Where the agent commits, the code, the plan update and
   the queue, backlog and play changes go in one commit. Where the user owns commits, leave it
   uncommitted and list the files.
-- Reply with: what was built, the review (raised, fixed, dismissed and why), anything still
+- **Land it.** If you committed in a git worktree (your branch is not the main checkout's), the user
+  may never come back to this thread, and work left on a branch is lost to the queue and the
+  vibeview page. So land it yourself: merge the main branch into yours (`git merge <main>`; on a
+  conflict, stop and say so), run the quick check if that brought anything, then move the main
+  branch up from the main checkout: `git -C <main checkout> merge --ff-only <your branch>`. Do
+  that only when the main checkout is on the main branch with no changes to tracked files;
+  otherwise leave it, and make the first line of your reply `Not landed: <branch>, because …`.
+  Never push. `check.ts --ready` lists a branch left behind as `unlanded:`.
+- Reply with: whether it landed, what was built, the review (raised, fixed, dismissed and why), anything still
   running in the background, and the plan's **Try it** line (with the play item's id, if you
   added one).

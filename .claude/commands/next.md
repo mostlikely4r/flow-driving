@@ -31,6 +31,9 @@ Take the `pick:` line. The rest are rules for when that isn't the whole answer:
   (or add the model to `modelTiers`, one line in `vibeview.config.json`).
 - If an entry is already `in progress` in your lane, name it and ask whether to carry on with it
   or take the next one.
+- An `unlanded:` line is finished or started work on a branch that was never merged (the pick
+  already passes its entries over). Say it first, in one line, and offer to merge the branch;
+  entries that wait on it stay waiting until it lands.
 
 If you passed over entries because they wait, name them in one line ("skipped Q-31, waits on Q-11
 (play P-4)"). If nothing can run, say what everything waits on and stop. Never edit another lane's
@@ -38,7 +41,9 @@ entry to make it takeable.
 
 Say in a few lines what it is: id, title, stage, tier, its notes, the backlog item and plan it
 points at. If `INBOX.md` has notes waiting, or `PLAY.md` has open play items, add one line for
-each with how many, and leave them unless the user asks. Set the entry to `state: in progress`.
+each with how many, and leave them unless the user asks. Claim the entry before anything else:
+`state: in progress`, committed on its own and landed on the main branch at once (`FORMAT.md`,
+*When you start an entry*).
 Then run the flow for its stage:
 
 - **spec:** read the backlog item, the notes and any plan or earlier slice it names. Talk the
@@ -55,4 +60,4 @@ Then run the flow for its stage:
   finished.
 
 Queue and backlog changes go in the same commit as the work, under the commit rule in
-`AGENTS.md`. Don't commit a queue change on its own just to mark an entry in progress.
+`AGENTS.md`; the claim is the one queue change committed on its own.
