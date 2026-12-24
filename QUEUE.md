@@ -131,15 +131,29 @@ Slice 2, independent of the sound. Not at the same time as Q-39.
 
 Tier strong: shader work that has to stay readable by eye.
 
-## Q-35 · A crash that convinces: the spike · spec
-- state: in progress
+## Q-46 · Crash, the throwaway test · build
+- state: queued
+- who: strong
+- backlog: F-70
+- plan: docs/specs/F-70-crash.md
+- added: 2026-12-24
+
+Everything stays in `spikes/crash/`, nothing in `src/`, so it can run beside any other build. Then stop for the user to
+try; the play item gets `blocks: yes`.
+
+Tier strong: physics and bent metal that must convince.
+
+## Q-47 · Crash, into the game · spec
+- state: queued
 - who: pair
+- after: Q-46
 - backlog: F-70
 - added: 2026-12-24
 
-Agree what a convincing crash is, then plan a cheap throwaway test before anything goes into the game.
+From what the user said about the test: your car and the cars you hit leave the traffic for the crash, the traffic
+behind stops and zips past, and the drive ends.
 
-Tier pair: high risk, and only the user can say when it convinces.
+Tier pair: it depends on the user's verdict.
 
 ## Q-36 · The train beside the motorway · spec
 - state: queued
@@ -177,6 +191,16 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-35 · A crash that convinces: the spike · spec
+- state: done
+- done: 2026-12-24
+- who: pair
+- backlog: F-70
+- plan: docs/specs/F-70-crash.md
+- added: 2026-12-24
+
+Specced: a throwaway test first (Q-46), then a spec for the game (Q-47). After a heavy crash the drive ends.
 
 ## Q-34 · Sound of the road and the wet road · spec
 - state: done

@@ -1399,18 +1399,23 @@ choice) for tyres, passing cars, rain and wipers; engine and small sounds stay m
 together. Q-44: build the sound. The wet road (F-24 slice 2) is Q-45.
 
 ## F-70 · A crash that convinces
-- status: idea
+- status: specced
 - priority: P1
 - value: 4
 - effort: L
 - risk: High
 - pillar: Present
 - milestone: M4
+- plan: docs/specs/F-70-crash.md
 
 Rare, short and heavy: the sound, the car thrown off line, bent metal, then silence and hazard lights.
 The struck car becomes a real body too, and the cars behind brake and steer round it. No score, no slow
 motion. F-66 improved the impacts, but the vision still calls contact fake. A cheap spike first: a physics
 library such as Rapier is an idea, not tried yet.
+
+Specced 2026-12-24 ([docs/specs/F-70-crash.md](docs/specs/F-70-crash.md)): three degrees (touch, knock, heavy), and after a heavy crash
+the drive ends there (the user's choice). Measured: today both cars drive on in their lane after a hit with 50 km/h difference.
+Q-46: a throwaway test with our own flat sliding model. Q-47: the spec for the game, after the user's verdict.
 
 ## F-71 · Logbook
 - status: idea
