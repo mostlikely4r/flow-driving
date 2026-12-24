@@ -132,7 +132,7 @@ Slice 2, independent of the sound. Not at the same time as Q-39.
 Tier strong: shader work that has to stay readable by eye.
 
 ## Q-35 · A crash that convinces: the spike · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-70
 - added: 2026-12-24
