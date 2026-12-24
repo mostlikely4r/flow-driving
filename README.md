@@ -81,7 +81,13 @@ Everything below is how the simulation works, what to tune, and the tools that c
   road, round either of its two roundabouts on the embankment, out along the crossing road, back
   onto the motorway, or over the bridge and down the far on-ramp onto the other carriageway, to
   drive on in the other direction. `npm run junction` drives that loop headless.
-- Day (limit 100), dusk and night (limit 130). Live interior and side mirrors.
+- **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
+  ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
+  or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are
+  painted on canvases and projected onto the body, so a vehicle is one draw, and its light signature
+  (round, ring, light bar, one line across...) tells you who is driving. A clouded sky
+  (`src/skyDome.js`) slides over the paint.
+- Day (limit 100), grey, dusk and night (limit 130). Live interior and side mirrors.
 - **Rain** (a menu toggle, or `?rain=1` in dev): most drivers leave longer gaps, drive a few km/h
   slower and pull away more gently, a pensioner a lot and a patser hardly at all. Lorries throw
   spray that blinds the car behind them: it drops back to where it sees past, or overtakes, and
@@ -125,7 +131,8 @@ and nothing below 4.6 m stands outside the median barrier.
 `node tools/shot.js <dir> [day|dusk|night]` takes screenshots in headless Chrome or Edge (run `npm run build` first).
 `npm run perf` (after `npm run build`) times the frame in headless Edge per setting and prints
 draw calls a frame for the main pass and the mirrors; it fails when density 25 goes over the
-1,500 draw calls a frame that instanced vehicles (F-54) exist to keep it under.
+1,500 draw calls a frame that instanced vehicles (F-54) exist to keep it under, or over 2.0 M
+triangles a frame (F-67).
 The screenshot and clip tools find Chrome or Edge on their own; set `BROWSER_PATH` to the browser
 executable when it sits somewhere unusual.
 
@@ -222,10 +229,9 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `node tools/speeds.js [dayDensity] [nightDensity]` reports wanted vs driven speeds per archetype and lane.
 `npm run jams [plain|queue|closure|wave|onramp] [--json]` (about 2 minutes) measures the near traffic against real motorway numbers (F-22): the plain road's flow and density, a queue letting go (discharge and start-wave speed), a 3 → 2 closure, the brake tap at two reaction times and whether an on-ramp jam clears, each with its target and PASS / FAIL.
 
-`node tools/lineup.js <dir> [look=old]` parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, for look-dev.
-`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view, with the new look and `look=old` beside it (F-67).
-`npm run carcheck` holds the F-67 car bodies to the sim: each one's length and width against `src/variants.js` (±2 cm) and its triangles (near body under 6,000, far under 1,200).
-`?look=old` in `npm run dev` (or `look=old` for `npm run perf`) shows the old cars and sky, until F-67 slice 2 takes them out.
+`node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
+`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67).
+`npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
 `node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario (needs ffmpeg). It loads the game with `?dev`.
 `node tools/nightroad.js <dir>` shows an empty unlit road lit only by your own lamps, then traffic.
 `node tools/night.js <dir>` shoots the night mood on an unlit stretch and inside a sodium-lit one

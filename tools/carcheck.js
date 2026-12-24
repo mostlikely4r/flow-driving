@@ -1,15 +1,20 @@
-// F-67: the new car bodies against the sim's sizes and the triangle limits.
+// F-67: the vehicle bodies against the sim's sizes and the triangle limits.
 // Every passenger variant (and the caravan's tow car), plain and lowered: the
 // body's length and width (front and rear bulge included, mirrors left out)
 // must be the length and width in src/variants.js to within 2 cm; the near
 // body (wheels and all) stays under 6,000 triangles, the far one under 1,200.
+// Slice 2, the work bodies: a van's and a rigid's length and width, a tractor's
+// front, and a lorry's and a caravan combination's length standing straight
+// (front, hitch and trailer) against variants.js to within 2 cm; no body wider
+// than its variant; each part under 6,000 triangles near and 1,200 far.
 // Usage: npm run carcheck
 import { carGeometry, bodyExtent, carEmitters, CAR_SIGS, NEW_CAR_VARIANTS } from '../src/carBody.js';
+import { workGeometry, workExtent, workEmitters, WORK_KINDS, HITCH } from '../src/workBody.js';
 import { VARIANTS } from '../src/variants.js';
 
 const TOL = 0.02, NEAR_MAX = 6000, FAR_MAX = 1200;
 let bad = 0;
-const row = (...a) => console.log(a.map((x) => String(x).padEnd(10)).join(''));
+const row = (...a) => console.log(a.map((x, i) => String(x).padEnd(i ? 10 : 16)).join(''));
 row('variant', 'low', 'length', 'want', 'width', 'want', 'height', 'near', 'far', 'emitters');
 for (const v of NEW_CAR_VARIANTS) {
   for (const low of v === 'caravan' ? [false] : [false, true]) {
@@ -28,6 +33,33 @@ for (const v of NEW_CAR_VARIANTS) {
     for (const f of fails) console.error(`  FAIL ${v}${low ? ' low' : ''}: ${f}`);
     bad += fails.length;
   }
+}
+
+console.log('');
+row('kind', '', 'from z', 'to z', 'width', 'want', 'height', 'near', 'far', 'emitters');
+const WIDTH = { van: 'van', 'van:rack': 'van', tractor: 'truck', rigid: 'rigid', 'trailer:caravan': 'caravan' };
+for (const k of WORK_KINDS) {
+  const { body, ends } = workExtent(k);
+  const w = body.max.x - body.min.x, wantW = VARIANTS[WIDTH[k] || 'truck'].width;
+  const near = workGeometry(k, 'near').index.count / 3, far = workGeometry(k, 'far').index.count / 3;
+  const fails = [];
+  if (w > wantW + TOL) fails.push(`width ${w.toFixed(3)} > ${wantW}`);
+  if (near > NEAR_MAX) fails.push(`near ${near} > ${NEAR_MAX}`);
+  if (far > FAR_MAX) fails.push(`far ${far} > ${FAR_MAX}`);
+  // lengths: what the sim knows of each
+  const len = ends.max.z - ends.min.z;
+  if (k.startsWith('van') && Math.abs(len - VARIANTS.van.len) > TOL) fails.push(`length ${len.toFixed(3)} vs ${VARIANTS.van.len}`);
+  if (k === 'rigid' && Math.abs(len - VARIANTS.rigid.len) > TOL) fails.push(`length ${len.toFixed(3)} vs ${VARIANTS.rigid.len}`);
+  if (k === 'tractor' && Math.abs(ends.max.z - VARIANTS.truck.frontLen / 2) > TOL) fails.push(`front ${ends.max.z.toFixed(3)} vs ${VARIANTS.truck.frontLen / 2}`);
+  if (k.startsWith('trailer:')) {
+    const caravan = k === 'trailer:caravan';
+    const v = VARIANTS[caravan ? 'caravan' : 'truck'];
+    const straight = v.frontLen / 2 - HITCH[caravan ? 'caravan' : 'truck'].hitchZ - ends.min.z;
+    if (Math.abs(straight - v.len) > TOL) fails.push(`combination ${straight.toFixed(3)} vs ${v.len}`);
+  }
+  row(k, '', ends.min.z.toFixed(3), ends.max.z.toFixed(3), w.toFixed(3), wantW, body.max.y.toFixed(3), near, far, workEmitters(k).length);
+  for (const f of fails) console.error(`  FAIL ${k}: ${f}`);
+  bad += fails.length;
 }
 console.log(bad ? `\n${bad} failure(s).` : '\nAll bodies fit their sim sizes and triangle limits.');
 process.exit(bad ? 1 : 0);

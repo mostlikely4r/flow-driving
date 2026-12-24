@@ -23,7 +23,7 @@ export const NEW_CAR_VARIANTS = new Set(['hatch', 'sedan', 'estate', 'suv', 'car
 export const NEAR_M = 55; // a far body turns near under this distance...
 export const FAR_M = 60; // ...and a near one far over this one (no flicker at the edge)
 
-const curve = (pts) => (z) => { // monotone-ish cubic through [z, y] points
+export const curve = (pts) => (z) => { // monotone-ish cubic through [z, y] points
   let i = 0;
   while (i < pts.length - 2 && z > pts[i + 1][0]) i++;
   const p = (k) => pts[Math.max(0, Math.min(pts.length - 1, k))], [z1, y1] = p(i), [z2, y2] = p(i + 1);
@@ -44,7 +44,7 @@ const TYPES = {
   sedan: { L: 2.4, W: 0.91, a: -1.0, c: 1.42, rw: [1.08, 1.33], top: [[-2.4, 0.66], [-2.15, 0.76], [-1.25, 0.93], [-1.05, 0.97], [-0.15, 1.37], [0.35, 1.43], [0.85, 1.38], [1.62, 1.07], [2.2, 1.03], [2.4, 0.95]], belt: [[-2.4, 0.62], [-1.1, 0.87], [1, 0.94], [2.4, 0.95]] },
   suv: { L: 2.3, W: 0.95, a: -1.0, c: 1.95, rw: [1.24, 1.56], top: [[-2.3, 0.88], [-2.08, 0.99], [-1.2, 1.12], [-1.02, 1.16], [-0.2, 1.6], [0.4, 1.68], [1.4, 1.65], [1.85, 1.56], [2.15, 1.2], [2.3, 1.1]], belt: [[-2.3, 0.82], [-1, 1.04], [1, 1.11], [2.3, 1.12]] },
 };
-// Heights and wheels kept from the old bodies (vehicles.js CAR_SPECS).
+// Heights and wheel sizes kept from the first, boxy bodies (before F-67).
 const SPECS = {
   hatch: { H: 1.47, wr: 0.31 },
   sedan: { H: 1.45, wr: 0.32 },
@@ -246,8 +246,16 @@ export function bodyExtent(variant, low = false) {
 // Per light signature: the lenses at the front and the back. x is measured out from
 // the centre line (each lamp is drawn on both sides, `mid` ones once across the
 // middle), y from the lamp line (hy at the front, ty at the back). `em` are the glow
-// emitters of the old lamps (trafficView.glowPart), [x, y, size] in the same terms.
-// The shapes are the ones vehicles.js carLamps() describes.
+// emitters (trafficView.glowPart), [x, y, size] in the same terms. The shapes, and
+// where the glows sit, are the first bodies' lamps per signature:
+//   std    rectangular lamps (older / ordinary car)
+//   modern slimmer lamps, cool white, split tail glow
+//   bar    slim LED headlamps with a running-light strip, full-width rear light bar (leasebak)
+//   angel  small round projectors with ring running lights, smoked tails (patser)
+//   round  big round warm lamps, pairs of small round tails (pensioner)
+//   eco    small twin projectors, L-shaped tails (grijze sok)
+//   tall   squarer lamps, tall vertical tails up the rear pillars (family)
+//   ev     one thin light line across the nose and one across the tail (EV smoothie)
 function lampSpec(sig, W) {
   const hx = W - 0.23, tx = W - 0.2; // W is the half width here
   const F = [], R = [];
@@ -350,7 +358,7 @@ export function carEmitters(variant, low, sig) {
 const PX = 200, EPX = 128, SW = 5.2, SH = 1.9; // side view 5.2 x 1.9 m; rear and front 2.2 m wide below it
 const HW = 1.1;
 
-function canvas2d(w, h) {
+export function canvas2d(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -528,7 +536,7 @@ function paintLamps(T, sig) {
 
 /** 16 made-up Dutch plates in a 4x4 atlas (yellow, the blue band, sidecode-style text). */
 let plateTex = null;
-function plateAtlas() {
+export function plateAtlas() {
   if (plateTex) return plateTex;
   const g = canvas2d(1024, 256), rng = mulberry32(6716);
   const L = () => 'BDFGHJKLNPRSTVXZ'[Math.floor(rng() * 16)], D = () => Math.floor(rng() * 10);

@@ -1,0 +1,882 @@
+// F-67 slice 2: vans, lorries, their trailers and the caravan, in the passenger
+// cars' style (carBody.js).
+//
+// A vehicle is a few lofted boxes with rounded edges (`roundedBox`), wheels, a dark
+// chassis and the odd trim part, merged into one geometry with one material, so a
+// kind is one draw. Windows, doors, grilles, hinges, straps and plates are painted on
+// canvases (one set per kind) and projected onto the body from the side, the front
+// and the back. The lamps are a mask on the same projection:
+//   emi.r tail   emi.g indicator   emi.b head   emi.r+g marker   emi.r+b reflector
+//   emi.a 0.5    the dark lamp housing round a lens
+// Left and right indicators follow from the side of the vehicle the pixel is on.
+//
+// Trailers and boxes stay flat-sided, because the real ones are; the cabs and the van
+// are rounded. Commercial paint is flatter than car paint (no clearcoat): a big glossy
+// rear would mirror your own headlights straight back.
+//
+// Model space as everywhere in the game: +Z forward, +Y up, +X = LEFT side.
+// A trailer's origin is its king pin (the caravan's: its hitch), as before.
+import * as THREE from 'three';
+import { curve, canvas2d, plateAtlas, contactShadowGeometry, contactShadowMaterial } from './carBody.js';
+
+// Parts of the merged geometry (the aPart attribute)
+const P_BODY = 0, P_WHEEL = 1, P_DARK = 2, P_PAINT = 3, P_BODY2 = 4, P_TRIM = 5, P_CHROME = 6, P_PAINT2 = 7;
+
+/** The kinds drawn here: a van (plain or the bestelbus with its rack), the lorry's
+ * tractor and its three trailers, the rigid lorry, and the caravan behind its car. */
+export const WORK_KINDS = ['van', 'van:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan'];
+
+/** The articulation, unchanged from the old bodies. */
+export const HITCH = {
+  truck: { hitchZ: -1.4, axleDist: 9.8 },
+  caravan: { hitchZ: -4.7 / 2 - 0.75, axleDist: 4.3 },
+};
+
+/** The kind for a vehicle's front body (cars are not drawn here). */
+export function frontKind(variant, sig) {
+  if (variant === 'van') return sig === 'rack' ? 'van:rack' : 'van';
+  if (variant === 'truck') return 'tractor';
+  if (variant === 'rigid') return 'rigid';
+  return null;
+}
+
+// c: segments in a rounded long edge, e: in a rounded end, step: metres between
+// sections; small parts (mirrors, the caravan's drawbar cover) take `small`, and are
+// plain boxes far away.
+const LOD = {
+  near: { c: 3, e: 3, step: 0.35, wheel: 16, small: { c: 2, e: 1, step: 9 } },
+  far: { c: 1, e: 1, step: 1.5, wheel: 8, small: null },
+};
+
+// ---------------------------------------------------------------- geometry
+const fn = (v) => (typeof v === 'function' ? v : () => v);
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** A closed ring round a rounded rectangle, counter-clockwise seen from the front. */
+function ring(w, b, t, rt, rb, nc) {
+  t = Math.max(t, b + 0.01);
+  rt = Math.max(0.002, Math.min(rt, w * 0.95, (t - b) * 0.48));
+  rb = Math.max(0.002, Math.min(rb, w * 0.95, (t - b) * 0.48));
+  const pts = [[0, b]];
+  const eps = Math.min(0.015, (t - b - rt - rb) * 0.2, (w - Math.max(rt, rb)) * 0.2);
+  const arc = (cx, cy, r, a0, a1) => {
+    for (let k = 0; k <= nc; k++) {
+      const a = a0 + ((a1 - a0) * k) / nc;
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+  };
+  // a point just off each arc keeps the flat sides flat-shaded
+  pts.push([w - rb - eps, b]);
+  arc(w - rb, b + rb, rb, -Math.PI / 2, 0);
+  pts.push([w, b + rb + eps], [w, t - rt - eps]);
+  arc(w - rt, t - rt, rt, 0, Math.PI / 2);
+  pts.push([w - rt - eps, t], [-(w - rt - eps), t]);
+  arc(-(w - rt), t - rt, rt, Math.PI / 2, Math.PI);
+  pts.push([-w, t - rt - eps], [-w, b + rb + eps]);
+  arc(-(w - rb), b + rb, rb, Math.PI, Math.PI * 1.5);
+  pts.push([-(w - rb - eps), b]);
+  return pts;
+}
+
+/**
+ * A box lofted along z with rounded long edges and rounded ends.
+ *   z0, z1          its ends (z0 < z1)
+ *   w, y0, y1       half width, bottom and top: numbers or functions of z
+ *   rTop, rBot      the radii of the long edges
+ *   e0, e1          the radius each end rounds over; k0, k1 how much of it the
+ *                   [side, top, bottom] take (a caravan's nose rounds at the top)
+ *   at              extra z stations (where a profile turns)
+ *   deform(v)       moves a vertex [x, y, z] before the normals are taken
+ * Returns { tube, cap0, cap1 } so the ends can be a different part.
+ */
+function roundedBox(o, d) {
+  const W = fn(o.w), Y0 = fn(o.y0), Y1 = fn(o.y1);
+  const e0 = o.e0 ?? 0, e1 = o.e1 ?? 0, k0 = o.k0 || [1, 1, 1], k1 = o.k1 || [1, 1, 1];
+  let zs = [];
+  for (let i = 0; i <= d.e; i++) zs.push(o.z0 + e0 * (1 - Math.cos(((i / d.e) * Math.PI) / 2)));
+  const m0 = o.z0 + e0, m1 = o.z1 - e1;
+  const n = Math.max(1, Math.ceil((m1 - m0) / d.step));
+  for (let i = 1; i < n; i++) zs.push(m0 + ((m1 - m0) * i) / n);
+  if (e0 > 0) zs.push(m0 + 0.02);
+  if (e1 > 0) zs.push(m1 - 0.02);
+  for (const z of o.at || []) if (z > m0 && z < m1) zs.push(z);
+  for (let i = d.e; i >= 0; i--) zs.push(o.z1 - e1 * (1 - Math.cos(((i / d.e) * Math.PI) / 2)));
+  zs.sort((a, b) => a - b);
+  zs = zs.filter((z, i) => i === 0 || z - zs[i - 1] > 1e-4);
+  const shrink = (z) => {
+    const a = z - o.z0, b = o.z1 - z;
+    if (a < e0) { const s = e0 - Math.sqrt(Math.max(0, e0 * e0 - (e0 - a) ** 2)); return [s * k0[0], s * k0[1], s * k0[2]]; }
+    if (b < e1) { const s = e1 - Math.sqrt(Math.max(0, e1 * e1 - (e1 - b) ** 2)); return [s * k1[0], s * k1[1], s * k1[2]]; }
+    return [0, 0, 0];
+  };
+  const rings = zs.map((z) => {
+    const [sw, st, sb] = shrink(z);
+    return ring(W(z) - sw, Y0(z) + sb, Y1(z) - st, o.rTop ?? 0.05, o.rBot ?? 0.03, d.c);
+  });
+  const M = rings[0].length;
+  const tube = { pos: [], idx: [] };
+  const ox = o.x ?? 0;
+  rings.forEach((r, i) => r.forEach(([x, y]) => tube.pos.push(x + ox, y, zs[i])));
+  for (let i = 0; i < zs.length - 1; i++) {
+    for (let j = 0; j < M; j++) {
+      const a = i * M + j, b = i * M + ((j + 1) % M), c = (i + 1) * M + j, dd = (i + 1) * M + ((j + 1) % M);
+      tube.idx.push(a, b, c, b, dd, c);
+    }
+  }
+  const cap = (r, z, front) => {
+    const g = { pos: [], idx: [] };
+    let cy = 0;
+    for (const [, y] of r) cy += y / r.length;
+    g.pos.push(ox, cy, z);
+    for (const [x, y] of r) g.pos.push(x + ox, y, z);
+    for (let j = 0; j < M; j++) {
+      const a = 1 + j, b = 1 + ((j + 1) % M);
+      if (front) g.idx.push(0, a, b); else g.idx.push(0, b, a);
+    }
+    return g;
+  };
+  const out = { tube, cap0: cap(rings[0], zs[0], false), cap1: cap(rings[rings.length - 1], zs[zs.length - 1], true) };
+  const res = {};
+  for (const [k, g] of Object.entries(out)) {
+    if (o.deform) {
+      const v = [0, 0, 0];
+      for (let i = 0; i < g.pos.length; i += 3) {
+        v[0] = g.pos[i]; v[1] = g.pos[i + 1]; v[2] = g.pos[i + 2];
+        o.deform(v);
+        g.pos[i] = v[0]; g.pos[i + 1] = v[1]; g.pos[i + 2] = v[2];
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
+    geo.setIndex(g.idx);
+    geo.computeVertexNormals();
+    res[k] = geo;
+  }
+  return res;
+}
+
+class Acc {
+  constructor() {
+    this.pos = [];
+    this.nrm = [];
+    this.part = [];
+    this.wuv = [];
+    this.idx = [];
+  }
+  add(geo, part, wheel = null) {
+    if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const p = geo.attributes.position, n = geo.attributes.normal, base = this.pos.length / 3;
+    for (let i = 0; i < p.count; i++) {
+      this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      this.nrm.push(n.getX(i), n.getY(i), n.getZ(i));
+      this.part.push(part);
+      if (wheel && Math.abs(n.getX(i)) > 0.9) this.wuv.push((p.getY(i) - wheel.y) / wheel.r, (p.getZ(i) - wheel.z) / wheel.r);
+      else this.wuv.push(2, 2);
+    }
+    const ix = geo.index;
+    for (let i = 0; i < ix.count; i++) this.idx.push(base + ix.getX(i));
+    return this;
+  }
+  rbox(o, d, part, capParts = null) {
+    const g = roundedBox(o, d);
+    this.add(g.tube, part);
+    this.add(g.cap0, capParts ? capParts[0] : part);
+    this.add(g.cap1, capParts ? capParts[1] : part);
+    return this;
+  }
+  /** A small rounded part: a plain box far away. Numbers only (no profiles). */
+  sbox(o, d, part) {
+    if (d.small) return this.rbox(o, d.small, part);
+    return this.box(part, 2 * o.w, o.y1 - o.y0, o.z1 - o.z0, o.x ?? 0, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2);
+  }
+  box(part, w, h, dz, x, y, z) {
+    const g = new THREE.BoxGeometry(w, h, dz);
+    g.translate(x, y, z);
+    return this.add(g, part);
+  }
+  wheel(d, x, y, z, r, w) {
+    const g = new THREE.CylinderGeometry(r, r, w, d.wheel, 1);
+    g.rotateZ(Math.PI / 2);
+    g.translate(x, y, z);
+    return this.add(g, P_WHEEL, { y, z, r });
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+    g.setAttribute('aPart', new THREE.Float32BufferAttribute(this.part, 1));
+    g.setAttribute('aWUV', new THREE.Float32BufferAttribute(this.wuv, 2));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    return g;
+  }
+}
+
+// ---- the van: 5.9 x 2.0 m, roof at 2.5 m
+const VAN = { f: 2.95, r: -2.95, w: 1.0 };
+const vanTop = curve([[-2.9, 2.47], [0.4, 2.5], [1.45, 2.49], [1.65, 2.38], [2.33, 1.24], [2.7, 1.07], [2.95, 1.0]]);
+function buildVan(A, d, rack) {
+  const { f, r, w } = VAN;
+  A.rbox({
+    z0: r + 0.05, z1: f - 0.04, w: (z) => w - 0.05 * smooth(f - 1.6, f, z), y0: 0.3, y1: vanTop,
+    rTop: 0.17, rBot: 0.06, e0: 0.05, e1: 0.14, k1: [1, 0.6, 0.4], at: [1.45, 1.65, 2.33, 2.7],
+  }, d, P_BODY);
+  A.box(P_DARK, 1.8, 0.55, 5.0, 0, 0.5, 0); // the wheel wells
+  A.sbox({ z0: r, z1: r + 0.14, w: w - 0.02, y0: 0.26, y1: 0.44, rTop: 0.03, rBot: 0.03, e0: 0.03 }, d, P_TRIM); // rear bumper
+  A.sbox({ z0: f - 0.2, z1: f, w: w - 0.04, y0: 0.24, y1: 0.45, rTop: 0.04, rBot: 0.03, e1: 0.06 }, d, P_TRIM); // front bumper
+  for (const s of [1, -1]) {
+    A.sbox({ z0: f - 1.12, z1: f - 1.0, w: 0.09, y0: 1.32, y1: 1.58, rTop: 0.03, rBot: 0.03, e0: 0.02, e1: 0.03, x: s * (w + 0.06) }, d, P_TRIM); // mirror
+    A.wheel(d, s * (w - 0.15), 0.34, f - 0.85, 0.34, 0.24);
+    A.wheel(d, s * (w - 0.15), 0.34, r + 1.15, 0.34, 0.24);
+  }
+  if (rack) {
+    // the bestelbus tells, readable from behind: a roof rack, and a ladder past the back
+    const H = 2.5, rl = 5.9 - 1.7, rz = r + rl / 2 + 0.1;
+    for (const s of [1, -1]) {
+      A.box(P_TRIM, 0.06, 0.06, rl, s * (w - 0.1), H + 0.2, rz);
+      for (let i = 0; i < 4; i++) A.box(P_TRIM, 0.05, 0.2, 0.05, s * (w - 0.1), H + 0.1, r + 0.2 + (i * (rl - 0.3)) / 3);
+    }
+    for (let i = 0; i < 4; i++) A.box(P_TRIM, 2 * w - 0.2, 0.05, 0.06, 0, H + 0.22, r + 0.2 + (i * (rl - 0.3)) / 3);
+    const ll = 5.9 - 1.6, lz = r - 0.3 + ll / 2;
+    for (const lx of [0.42, 0.02]) A.box(P_CHROME, 0.05, 0.05, ll, lx, H + 0.29, lz);
+    for (let i = 0; i < 10; i++) A.box(P_CHROME, 0.4, 0.03, 0.035, 0.22, H + 0.29, r - 0.2 + (i * (ll - 0.3)) / 9);
+  }
+}
+
+// ---- a lorry's cab, its front at fz (the tractor's and the rigid's)
+function buildCab(A, d, fz, w) {
+  const z0 = fz - 2.3;
+  // the windscreen leans back, more towards the roof
+  const lean = (v) => {
+    if (v[1] > 2.2) v[2] -= 0.2 * ((v[1] - 2.2) / 1.65) ** 1.4 * smooth(z0 + 1.0, fz, v[2]);
+  };
+  A.rbox({ z0, z1: fz - 0.03, w: (z) => w - 0.03 * smooth(fz - 0.8, fz, z), y0: 0.7, y1: 3.85, rTop: 0.22, rBot: 0.04, e0: 0.05, e1: 0.14, k1: [1, 1, 0.3], deform: lean }, d, P_BODY);
+  A.box(P_DARK, 2 * w - 0.2, 0.5, 2.1, 0, 0.95, z0 + 1.15); // inside the arches
+  A.sbox({ z0: fz - 0.35, z1: fz, w: w - 0.01, y0: 0.5, y1: 0.78, rTop: 0.03, rBot: 0.03, e1: 0.05 }, d, P_TRIM); // bumper
+  A.box(P_TRIM, 2 * w - 0.12, 0.07, 0.28, 0, 3.62, fz - 0.21); // sun visor
+  for (const s of [1, -1]) {
+    // mirror arms and the two mirrors
+    A.box(P_TRIM, 0.26, 0.04, 0.04, s * (w + 0.11), 2.95, fz - 0.42);
+    A.box(P_TRIM, 0.26, 0.04, 0.04, s * (w + 0.11), 2.3, fz - 0.42);
+    A.sbox({ z0: fz - 0.52, z1: fz - 0.32, w: 0.06, y0: 2.4, y1: 2.9, rTop: 0.03, rBot: 0.03, e0: 0.02, e1: 0.04, x: s * (w + 0.25) }, d, P_TRIM);
+    A.sbox({ z0: fz - 0.5, z1: fz - 0.34, w: 0.06, y0: 2.05, y1: 2.3, rTop: 0.03, rBot: 0.03, e0: 0.02, e1: 0.03, x: s * (w + 0.25) }, d, P_TRIM);
+  }
+}
+
+function buildTractor(A, d) {
+  const fz = 3.05, w = 1.24, z0 = fz - 2.3;
+  buildCab(A, d, fz, w);
+  // the roof fairing, over the trailer's front
+  A.rbox({ z0: z0 + 0.15, z1: fz - 0.62, w: w - 0.07, y0: 3.8, y1: (z) => 4.5 - 0.42 * smooth(z0, fz - 0.62, z), rTop: 0.22, rBot: 0.02, e0: 0.04, e1: 0.3, k1: [0.25, 0.8, 0] }, d, P_PAINT);
+  A.box(P_DARK, 1.0, 0.35, 5.6, 0, 0.85, -0.1); // chassis
+  A.box(P_DARK, 0.9, 0.12, 1.2, 0, 1.15, -1.4); // fifth wheel
+  for (const s of [1, -1]) {
+    const tank = new THREE.CylinderGeometry(0.3, 0.3, 1.0, d.wheel > 10 ? 14 : 8, 1);
+    tank.rotateX(Math.PI / 2);
+    tank.translate(s * 0.95, 0.82, 0.2);
+    A.add(tank, P_CHROME);
+    A.wheel(d, s * 1.02, 0.52, 2.15, 0.52, 0.32);
+    A.wheel(d, s * 0.98, 0.52, -1.45, 0.52, 0.5);
+    A.box(P_TRIM, 0.56, 0.06, 1.3, s * 0.98, 1.08, -1.45); // mudguard
+  }
+}
+
+function buildRigid(A, d) {
+  const L = 10.2, fz = L / 2, rz = -L / 2;
+  buildCab(A, d, fz, 1.225);
+  const bf = fz - 2.45;
+  // the box: flat-sided, its front not painted (it stands behind the cab)
+  A.rbox({ z0: rz, z1: bf, w: 1.25, y0: 1.15, y1: 3.9, rTop: 0.05, rBot: 0.03, e0: 0.03, e1: 0.03 }, d, P_BODY2, [P_BODY2, P_PAINT2]);
+  A.box(P_DARK, 1.0, 0.35, L - 1.0, 0, 0.85, 0);
+  A.box(P_DARK, 2.3, 0.2, bf - rz - 0.2, 0, 1.06, (bf + rz) / 2);
+  for (const s of [1, -1]) {
+    A.wheel(d, s * 1.0, 0.5, fz - 1.0, 0.5, 0.32);
+    A.wheel(d, s * 0.98, 0.5, rz + 2.6, 0.5, 0.5);
+    A.box(P_TRIM, 0.04, 0.28, 4.6, s * 1.19, 0.84, 0.4); // side guard
+    A.box(P_TRIM, 0.56, 0.06, 1.3, s * 0.98, 1.04, rz + 2.6); // mudguard
+  }
+  rearGear(A, d, rz);
+}
+
+/** The light bar and the underrun bar under a box's rear (the lamps are painted on the bar). */
+function rearGear(A, d, rz) {
+  A.sbox({ z0: rz, z1: rz + 0.1, w: 1.25, y0: 0.72, y1: 0.94, rTop: 0.02, rBot: 0.02, e0: 0.015 }, d, P_TRIM);
+  A.box(P_TRIM, 2.3, 0.16, 0.12, 0, 0.56, rz + 0.12);
+  for (const s of [1, -1]) A.box(P_DARK, 0.08, 0.36, 0.08, s * 0.7, 0.8, rz + 0.18);
+}
+
+const TRAILER = { z0: -12.35, z1: 1.2, w: 1.275, y0: 1.25, y1: 4.0 };
+function buildTrailer(A, d, kind) {
+  const { z0, z1, w, y0, y1 } = TRAILER;
+  A.rbox({ z0, z1, w, y0, y1, rTop: kind === 'curtain' ? 0.07 : 0.05, rBot: 0.03, e0: 0.04, e1: 0.04 }, d, P_BODY2);
+  if (kind === 'reefer') A.sbox({ z0: z1 - 0.02, z1: z1 + 0.42, w: 0.95, y0: 2.3, y1: 3.75, rTop: 0.1, rBot: 0.08, e1: 0.12 }, d, P_PAINT2); // the cooling unit
+  A.box(P_DARK, 2.3, 0.3, z1 - z0 - 0.3, 0, y0 - 0.15, (z0 + z1) / 2);
+  for (const s of [1, -1]) {
+    A.box(P_DARK, 0.08, 0.8, 0.08, s * 0.9, 0.62, -1.0); // landing legs
+    A.box(P_TRIM, 0.04, 0.28, 6.0, s * 1.2, 0.83, -4.6); // side guard
+    for (const z of [-8.45, -9.8, -11.15]) A.wheel(d, s * 1.03, 0.48, z, 0.48, 0.46);
+    A.box(P_TRIM, 0.52, 0.06, 4.2, s * 1.03, 1.02, -9.8);
+  }
+  rearGear(A, d, z0);
+}
+
+const CARAVAN = { z0: -7.15, z1: -1.25, w: 1.125 };
+function buildCaravan(A, d) {
+  const { z0, z1, w } = CARAVAN;
+  A.rbox({ z0, z1, w, y0: 0.42, y1: 2.55, rTop: 0.16, rBot: 0.05, e0: 0.1, e1: 0.55, k0: [1, 1, 0.5], k1: [0.35, 1, 0.25] }, d, P_BODY2);
+  A.box(P_DARK, 1.9, 0.48, 5.4, 0, 0.66, (z0 + z1) / 2); // inside the arch
+  A.box(P_DARK, 0.12, 0.1, 1.35, 0, 0.45, -0.68); // drawbar
+  A.box(P_DARK, 0.14, 0.14, 0.2, 0, 0.48, -0.06); // hitch head
+  A.sbox({ z0: z1 - 0.25, z1: z1 + 0.18, w: 0.36, y0: 0.4, y1: 0.62, rTop: 0.08, rBot: 0.02, e1: 0.12 }, d, P_PAINT2); // drawbar cover
+  for (const s of [1, -1]) A.wheel(d, s * (w - 0.12), 0.33, -4.3, 0.33, 0.2);
+}
+
+const geoCache = new Map();
+/** The merged geometry of one kind, near or far. */
+export function workGeometry(kind, lod) {
+  const key = `${kind}:${lod}`;
+  if (geoCache.has(key)) return geoCache.get(key);
+  const A = new Acc(), d = LOD[lod];
+  if (kind === 'van' || kind === 'van:rack') buildVan(A, d, kind === 'van:rack');
+  else if (kind === 'tractor') buildTractor(A, d);
+  else if (kind === 'rigid') buildRigid(A, d);
+  else if (kind === 'trailer:caravan') buildCaravan(A, d);
+  else buildTrailer(A, d, kind.slice(8));
+  const g = A.build();
+  geoCache.set(key, g);
+  return g;
+}
+
+/**
+ * For tools/carcheck.js: `body` is the painted body alone (its width), `ends` the
+ * body with its bumpers and light bars (its length; no mirrors, rack or ladder).
+ */
+export function workExtent(kind) {
+  const g = workGeometry(kind, 'near');
+  const p = g.attributes.position, part = g.attributes.aPart;
+  const body = new THREE.Box3(), ends = new THREE.Box3(), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const k = part.getX(i);
+    v.fromBufferAttribute(p, i);
+    if (k === P_BODY || k === P_BODY2) body.expandByPoint(v);
+    if (k === P_BODY || k === P_BODY2 || (k === P_TRIM && Math.abs(v.x) < 0.9 && v.y < 1.0)) ends.expandByPoint(v);
+  }
+  return { body, ends };
+}
+
+// ---------------------------------------------------------------- the kinds
+// proj: the projection (side from zMin over SL metres, SH high; front and rear HW
+// either side of the centre line), PX pixels a metre along the side.
+// arch: the wheel arches cut out of the body [z1, z2, centre y, radius].
+const KINDS = {
+  van: { proj: [-3.0, 6.0, 2.7, 1.1], PX: 110, arch: [VAN.f - 0.85, VAN.r + 1.15, 0.34, 0.41], rim: [0.32, 0.33, 0.35], front: 2.95, rear: -2.95 },
+  tractor: { proj: [-3.1, 6.2, 4.0, 1.35], PX: 100, arch: [2.15, -1.45, 0.52, 0.58], rim: [0.6, 0.61, 0.63], front: 3.05, rear: 0.75 },
+  rigid: { proj: [-5.2, 10.4, 4.0, 1.35], PX: 72, arch: [4.1, -2.5, 0.5, 0.56], rim: [0.6, 0.61, 0.63], front: 5.1, rear: -5.1 },
+  trailer: { proj: [-12.5, 13.9, 4.1, 1.35], PX: 60, arch: [99, 99, 0, 0], rim: [0.6, 0.61, 0.63], front: 1.2, rear: -12.35 },
+  caravan: { proj: [-7.3, 7.4, 2.7, 1.2], PX: 100, arch: [-4.3, 99, 0.33, 0.38], rim: [0.45, 0.46, 0.48], front: -1.25, rear: -7.15 },
+};
+const kindInfo = (kind) => KINDS[kind.startsWith('van') ? 'van' : kind === 'trailer:caravan' ? 'caravan' : kind.startsWith('trailer') ? 'trailer' : kind];
+
+/** The contact shadow under one part: [width, length, centre z]. */
+export function workShadow(kind) {
+  if (kind.startsWith('van')) return [2.5, 6.3, 0];
+  if (kind === 'tractor') return [3.0, 6.4, 0];
+  if (kind === 'rigid') return [3.0, 10.6, 0];
+  if (kind === 'trailer:caravan') return [2.8, 6.4, (CARAVAN.z0 + CARAVAN.z1) / 2];
+  return [3.1, 14.2, (TRAILER.z0 + TRAILER.z1) / 2];
+}
+
+// ---------------------------------------------------------------- lamps
+// A lamp: k (head, tail, ind, marker), view (front, rear or side), x (z on the side)
+// and y of its centre, w and h; drawn on both sides unless `mid`. `em` are the glow
+// emitters (TrafficView.glowPart): [x, y, size, z?], the z defaulting to just off the face.
+const L = (k, view, x, y, w, h, em, o = {}) => ({ k, view, x, y, w, h, em, ...o });
+
+function cabFrontLamps(fz, w) {
+  return [
+    L('head', 'front', w - 0.32, 1.02, 0.44, 0.17, [[w - 0.32, 1.02, 1.1]]),
+    L('ind', 'front', w - 0.07, 1.02, 0.1, 0.15, [[w - 0.07, 1.02, 0.9]]),
+    L('marker', 'front', w - 0.3, 3.68, 0.1, 0.05, [[w - 0.3, 3.68, 0.6, fz - 0.15]]),
+    L('ind', 'side', fz - 0.3, 1.45, 0.1, 0.05, [], { sideEm: 0.5 }),
+  ];
+}
+function boxRearLamps(top) {
+  return [
+    L('tail', 'rear', 0.95, 0.83, 0.32, 0.14, [[0.95, 0.83, 1.1]]),
+    L('ind', 'rear', 1.15, 0.83, 0.14, 0.14, [[1.15, 0.83, 1.0]]),
+    L('marker', 'rear', 1.12, top - 0.1, 0.08, 0.05, [[1.12, top - 0.1, 0.6]]),
+  ];
+}
+function sideMarkers(zA, zB, step, y) {
+  const out = [];
+  for (let z = zA; z > zB; z -= step) out.push(L('marker', 'side', z, y, 0.1, 0.05, [], { sideEm: 0.6 }));
+  return out;
+}
+function lampsOf(kind) {
+  if (kind.startsWith('van')) {
+    return [
+      L('head', 'front', 0.68, 0.92, 0.42, 0.15, [[0.68, 0.92, 1]]),
+      L('ind', 'front', 0.94, 0.92, 0.08, 0.13, [[0.94, 0.92, 0.8]]),
+      L('tail', 'rear', 0.9, 1.15, 0.12, 0.4, [[0.9, 1.18, 1]]),
+      L('ind', 'rear', 0.9, 0.83, 0.12, 0.13, [[0.9, 0.83, 0.8]]),
+      L('ind', 'side', 2.25, 0.98, 0.08, 0.035, [], { sideEm: 0.5 }),
+    ];
+  }
+  if (kind === 'tractor') return cabFrontLamps(3.05, 1.24);
+  if (kind === 'rigid') return [...cabFrontLamps(5.1, 1.225), ...boxRearLamps(3.9), ...sideMarkers(2.3, -5.0, 2.2, 1.24)];
+  if (kind === 'trailer:caravan') {
+    return [
+      L('tail', 'rear', 0.9, 0.63, 0.26, 0.14, [[0.9, 0.63, 1]]),
+      L('ind', 'rear', 1.03, 0.63, 0.1, 0.12, [[1.03, 0.63, 0.8]]),
+    ];
+  }
+  return [...boxRearLamps(4.0), ...sideMarkers(0.2, -12.2, 2.3, 1.31)];
+}
+
+const SIDE_W = { van: VAN.w, tractor: 1.24, rigid: 1.25, 'trailer:caravan': CARAVAN.w };
+const emCache = new Map();
+/** The glow emitters of one kind, on its painted lamps. */
+export function workEmitters(kind) {
+  if (emCache.has(kind)) return emCache.get(kind);
+  const K = kindInfo(kind), em = [];
+  const hw = SIDE_W[kind] ?? (kind.startsWith('van') ? VAN.w : TRAILER.w);
+  for (const l of lampsOf(kind)) {
+    if (l.view === 'side') {
+      for (const s of [1, -1]) {
+        const k = l.k === 'ind' ? (s > 0 ? 'indL' : 'indR') : l.k;
+        em.push({ kind: k, pos: new THREE.Vector3(s * (hw + 0.03), l.y, l.x), dir: new THREE.Vector3(s, 0, 0), size: l.sideEm });
+      }
+      continue;
+    }
+    const end = l.view === 'front' ? 1 : -1, face = l.view === 'front' ? K.front : K.rear;
+    for (const [x, y, size, z] of l.em) {
+      for (const s of l.mid ? [0] : [1, -1]) {
+        const k = l.k === 'ind' ? (s > 0 ? 'indL' : 'indR') : l.k;
+        em.push({ kind: k, pos: new THREE.Vector3(l.mid ? x : s * x, y, (z ?? face) + end * 0.06), dir: new THREE.Vector3(0, 0, end), size });
+      }
+    }
+  }
+  emCache.set(kind, em);
+  return em;
+}
+
+// ---------------------------------------------------------------- painting
+/** One kind's canvases and the projection that maps metres onto them. */
+class Sheet {
+  constructor(kind) {
+    const K = kindInfo(kind);
+    const [zMin, SL, SH, HW] = K.proj;
+    Object.assign(this, { zMin, SL, SH, HW });
+    this.w = Math.round(SL * K.PX);
+    this.h = Math.round(2 * SH * K.PX);
+    this.col = canvas2d(this.w, this.h);
+    this.mat = canvas2d(this.w >> 1, this.h >> 1);
+    this.emi = canvas2d(this.w >> 1, this.h >> 1);
+    for (const c of [this.mat, this.emi]) c.setTransform(0.5, 0, 0, 0.5, 0, 0);
+    this.mat.fillStyle = 'rgb(115,0,0)'; // the paint's roughness, 0.45
+    this.mat.fillRect(0, 0, this.w, this.h);
+    this.emi.fillStyle = '#000';
+    this.emi.fillRect(0, 0, this.w, this.h);
+    this.plates = { rear: new THREE.Vector4(-2, -2, -2, -2), front: new THREE.Vector4(-2, -2, -2, -2) };
+  }
+  X(view, a) {
+    if (view === 'side') return ((a - this.zMin) / this.SL) * this.w;
+    if (view === 'front') return (0.5 + (a + this.HW) / (4 * this.HW)) * this.w;
+    return ((-a + this.HW) / (4 * this.HW)) * this.w;
+  }
+  Y(view, y) {
+    return view === 'side' ? this.h / 2 - (y / (2 * this.SH)) * this.h : this.h - (y / (2 * this.SH)) * this.h;
+  }
+  /** A rounded rectangle path from (a0, y0) to (a1, y1) in metres, radius rad metres. */
+  rr(g, view, a0, y0, a1, y1, rad = 0) {
+    const xa = this.X(view, a0), xb = this.X(view, a1), ya = this.Y(view, y0), yb = this.Y(view, y1);
+    const x = Math.min(xa, xb), y = Math.min(ya, yb), w = Math.abs(xb - xa), h = Math.abs(yb - ya);
+    const px = Math.abs(this.X(view, 1) - this.X(view, 0));
+    g.beginPath();
+    g.roundRect(x, y, w, h, Math.min(rad * px, w / 2, h / 2));
+  }
+  poly(g, view, pts) {
+    g.beginPath();
+    pts.forEach(([a, y], i) => (i ? g.lineTo(this.X(view, a), this.Y(view, y)) : g.moveTo(this.X(view, a), this.Y(view, y))));
+    g.closePath();
+  }
+  /** Fill a shape: `color` on the paint (null: the paint stays), and its roughness, glass and second-paint flags. */
+  fill(shape, color, rough, { glass = false, p2 = false } = {}) {
+    if (color) {
+      this.col.fillStyle = color;
+      shape(this.col);
+      this.col.fill();
+    }
+    this.mat.fillStyle = `rgb(${Math.round(rough * 255)},${p2 ? 255 : 0},${glass ? 255 : 0})`;
+    shape(this.mat);
+    this.mat.fill();
+  }
+  R(view, a0, y0, a1, y1, rad = 0) { return (g) => this.rr(g, view, a0, y0, a1, y1, rad); }
+  P(view, pts) { return (g) => this.poly(g, view, pts); }
+  /** Both sides of the centre line, or once across it. */
+  pair(view, x0, y0, x1, y1, color, rough, rad = 0, o = {}) {
+    this.fill(this.R(view, x0, y0, x1, y1, rad), color, rough, o);
+    this.fill(this.R(view, -x0, y0, -x1, y1, rad), color, rough, o);
+  }
+  line(view, pts, color, width) {
+    const g = this.col;
+    g.strokeStyle = color;
+    g.lineWidth = width * Math.abs(this.X(view, 1) - this.X(view, 0));
+    g.beginPath();
+    pts.forEach(([a, y], i) => (i ? g.lineTo(this.X(view, a), this.Y(view, y)) : g.moveTo(this.X(view, a), this.Y(view, y))));
+    g.stroke();
+  }
+  /** Mark a plate rectangle: the shader fills it from the plate atlas. */
+  plate(view, y0) {
+    this.fill(this.R(view, -0.27, y0 - 0.01, 0.27, y0 + 0.125, 0.02), '#1a1a18', 0.4);
+    this.fill(this.R(view, -0.26, y0, 0.26, y0 + 0.115, 0.015), '#e0ab12', 0.45);
+    const xa = this.X(view, -0.26), xb = this.X(view, 0.26), ya = this.Y(view, y0), yb = this.Y(view, y0 + 0.115);
+    this.plates[view].set(Math.min(xa, xb) / this.w, 1 - ya / this.h, Math.max(xa, xb) / this.w, 1 - yb / this.h);
+  }
+  lamps(list) {
+    const e = this.emi;
+    const CODE = { tail: '#ff0000', ind: '#00ff00', head: '#0000ff', marker: '#ffff00' };
+    for (const pass of [0, 1]) { // housings first, then the lenses
+      for (const l of list) {
+        const xs = l.view === 'side' || l.mid ? [l.x] : [l.x, -l.x];
+        for (const x of xs) {
+          const grow = l.view === 'side' ? 0.01 : 0.02;
+          const shape = (gr) => this.rr(e, l.view, x - l.w / 2 - gr, l.y - l.h / 2 - gr, x + l.w / 2 + gr, l.y + l.h / 2 + gr, Math.min(l.w, l.h) * 0.3 + gr);
+          if (pass === 0) {
+            e.save();
+            shape(grow);
+            e.clip();
+            e.globalCompositeOperation = 'copy';
+            e.fillStyle = 'rgba(0,0,0,0.5)';
+            e.fillRect(0, 0, this.w, this.h);
+            e.restore();
+            e.globalCompositeOperation = 'source-over';
+          } else {
+            shape(0);
+            e.fillStyle = CODE[l.k];
+            e.fill();
+          }
+        }
+      }
+    }
+  }
+  /** A reflective strip: its colour on the paint, and the reflector code in the mask. */
+  reflect(shape, color) {
+    this.fill(shape, color, 0.35);
+    this.emi.fillStyle = '#ff00ff';
+    shape(this.emi);
+    this.emi.fill();
+  }
+}
+
+const GLASS = '#121a1e', FRAME = '#0b0e10', DARKP = '#141617';
+
+function paintVan(S, rack) {
+  const { f, r } = VAN;
+  // ---- side: the cab door's window following the windscreen, the doors, the sill
+  S.fill(S.P('side', [[f - 2.08, 1.38], [f - 0.8, 1.38], [f - 1.36, 2.28], [f - 2.08, 2.28]]), FRAME, 0.35);
+  S.fill(S.P('side', [[f - 2.02, 1.43], [f - 0.9, 1.43], [f - 1.39, 2.22], [f - 2.02, 2.22]]), GLASS, 0.04, { glass: true });
+  S.fill(S.R('side', r + 0.05, 0.3, f - 0.15, 0.42), DARKP, 0.75);
+  for (const z of [f - 0.78, f - 2.12, f - 2.22, r + 0.62]) S.line('side', [[z, 0.44], [z, z > f - 1 ? 1.2 : 2.3]], 'rgba(0,0,0,.7)', 0.012);
+  S.line('side', [[f - 2.22, 2.08], [r + 0.62, 2.08]], 'rgba(0,0,0,.55)', 0.02); // the sliding door's rail
+  S.fill(S.R('side', f - 1.98, 1.28, f - 1.82, 1.31, 0.01), '#22282b', 0.3);
+  S.fill(S.R('side', f - 2.45, 1.28, f - 2.29, 1.31, 0.01), '#22282b', 0.3);
+  if (rack) S.fill(S.R('side', r + 0.1, 1.12, f - 1.9, 1.38), null, 0.45, { p2: true }); // the company stripe
+  // ---- front: the windscreen, grille, badge, the plate over the bumper
+  S.fill(S.P('front', [[-0.92, 1.2], [0.92, 1.2], [0.84, 2.37], [-0.84, 2.37]]), FRAME, 0.3);
+  S.fill(S.P('front', [[-0.86, 1.26], [0.86, 1.26], [0.79, 2.31], [-0.79, 2.31]]), '#131c20', 0.04, { glass: true });
+  for (const s of [1, -1]) S.line('front', [[s * 0.05, 1.29], [s * 0.62, 1.4]], '#050607', 0.02); // wipers
+  S.fill(S.R('front', -0.5, 0.62, 0.5, 0.86, 0.05), '#0b0d0e', 0.4);
+  for (let y = 0.67; y < 0.84; y += 0.055) S.line('front', [[-0.46, y], [0.46, y]], '#262a2d', 0.012);
+  S.fill(S.R('front', -0.07, 0.71, 0.07, 0.77, 0.03), '#a9b0b3', 0.15);
+  S.fill(S.R('front', -0.96, 0.3, 0.96, 0.44), DARKP, 0.6);
+  S.plate('front', 0.48);
+  // ---- rear: two door windows, the seam, a handle
+  for (const s of [1, -1]) {
+    S.fill(S.R('rear', s * 0.05, 1.58, s * 0.76, 2.16, 0.04), FRAME, 0.3);
+    S.fill(S.R('rear', s * 0.09, 1.62, s * 0.72, 2.12, 0.03), '#0f171b', 0.04, { glass: true });
+  }
+  S.line('rear', [[0, 0.46], [0, 2.38]], 'rgba(0,0,0,.75)', 0.012);
+  S.line('rear', [[-0.97, 0.46], [0.97, 0.46]], 'rgba(0,0,0,.5)', 0.012);
+  S.fill(S.R('rear', 0.06, 1.3, 0.2, 1.34, 0.01), '#22282b', 0.3);
+  if (rack) S.fill(S.R('rear', -0.97, 1.36, 0.97, 1.56), null, 0.45, { p2: true });
+  S.plate('rear', 0.5);
+}
+
+function paintCab(S, fz, w) {
+  // ---- side: the door with its window, the steps under it, a grab handle
+  const lean = (y) => 0.2 * ((y - 2.2) / 1.65) ** 1.4;
+  S.fill(S.P('side', [[fz - 1.32, 2.45], [fz - 0.32, 2.45], [fz - 0.3 - lean(3.25), 3.25], [fz - 1.32, 3.25]]), FRAME, 0.3);
+  S.fill(S.P('side', [[fz - 1.27, 2.5], [fz - 0.37, 2.5], [fz - 0.35 - lean(3.2), 3.2], [fz - 1.27, 3.2]]), GLASS, 0.04, { glass: true });
+  S.line('side', [[fz - 1.38, 0.95], [fz - 1.38, 3.35], [fz - 0.25 - lean(3.35), 3.35]], 'rgba(0,0,0,.6)', 0.012);
+  S.line('side', [[fz - 0.22, 0.95], [fz - 0.22, 2.2]], 'rgba(0,0,0,.6)', 0.012);
+  S.fill(S.R('side', fz - 0.95, 0.72, fz - 0.45, 0.9, 0.02), '#0d0f10', 0.7);
+  S.fill(S.R('side', fz - 0.95, 1.05, fz - 0.45, 1.2, 0.02), '#0d0f10', 0.7);
+  S.fill(S.R('side', fz - 2.3, 0.7, fz - 1.0, 0.9), DARKP, 0.7);
+  S.fill(S.R('side', fz - 1.2, 2.1, fz - 1.12, 2.4, 0.02), '#22282b', 0.3);
+  // ---- front: the windscreen, the big grille with its slats, the badge bar
+  S.fill(S.R('front', -w + 0.12, 2.38, w - 0.12, 3.5, 0.06), FRAME, 0.3);
+  S.fill(S.R('front', -w + 0.16, 2.44, w - 0.16, 3.44, 0.05), '#131c20', 0.04, { glass: true });
+  for (const s of [1, -1]) S.line('front', [[s * 0.1, 2.48], [s * 0.85, 2.6]], '#050607', 0.025);
+  S.fill(S.R('front', -0.8, 1.28, 0.8, 2.26, 0.05), '#0b0d0e', 0.45);
+  for (let y = 1.36; y < 2.22; y += 0.095) S.fill(S.R('front', -0.74, y, 0.74, y + 0.035, 0.01), '#2a2e31', 0.35);
+  S.fill(S.R('front', -0.55, 2.29, 0.55, 2.34, 0.02), '#a9b0b3', 0.15);
+  S.fill(S.R('front', -w, 0.7, w, 0.95), DARKP, 0.6);
+  S.plate('front', 0.8);
+}
+
+/** A box's rear: two doors, their hinges and locking bars, the contour strips. */
+function paintBoxRear(S, y0, y1, w) {
+  S.line('rear', [[0, y0 + 0.02], [0, y1 - 0.02]], 'rgba(0,0,0,.8)', 0.015);
+  S.fill(S.R('rear', -w, y1 - 0.12, w, y1), '#2a2d30', 0.5); // header
+  S.fill(S.R('rear', -w, y0, w, y0 + 0.1), '#2a2d30', 0.5); // sill
+  for (const s of [1, -1]) {
+    for (let k = 0; k < 4; k++) {
+      const y = y0 + 0.35 + (k * (y1 - y0 - 0.7)) / 3;
+      S.fill(S.R('rear', s * (w - 0.02), y - 0.06, s * (w - 0.24), y + 0.06, 0.01), '#3a3e41', 0.4); // hinges
+    }
+    for (const x of [0.32, 0.72]) {
+      S.fill(S.R('rear', s * (x - 0.025), y0 + 0.12, s * (x + 0.025), y1 - 0.14, 0.01), '#7d8588', 0.3); // locking bars
+      S.fill(S.R('rear', s * (x - 0.06), y0 + 1.05, s * (x + 0.06), y0 + 1.11, 0.01), '#50585b', 0.3);
+    }
+    S.reflect(S.R('rear', s * (w - 0.08), y0 + 0.14, s * (w - 0.03), y1 - 0.18), '#d8402a');
+  }
+  S.reflect(S.R('rear', -w + 0.08, y0 + 0.12, w - 0.08, y0 + 0.17), '#d8402a');
+  S.plate('rear', 0.77);
+}
+
+function paintRigid(S) {
+  paintCab(S, 5.1, 1.225);
+  const rz = -5.1, bf = 2.65;
+  S.fill(S.R('side', rz, 3.82, bf, 3.9), '#2a2d30', 0.5);
+  S.fill(S.R('side', rz, 1.15, bf, 1.27), '#2a2d30', 0.5);
+  for (let z = rz + 1.2; z < bf - 0.3; z += 1.2) S.line('side', [[z, 1.27], [z, 3.82]], 'rgba(0,0,0,.18)', 0.012);
+  for (let z = rz + 0.3; z < bf - 0.4; z += 0.9) S.reflect(S.R('side', z, 1.3, z + 0.5, 1.35), '#e8c84a');
+  paintBoxRear(S, 1.15, 3.9, 1.25);
+}
+
+function paintTrailer(S, kind) {
+  const { z0, z1, y0, y1 } = TRAILER;
+  S.fill(S.R('side', z0, y1 - 0.09, z1, y1), '#2a2d30', 0.5); // top rail
+  S.fill(S.R('side', z0, y0, z1, y0 + 0.1), '#2a2d30', 0.5); // bottom rail
+  if (kind === 'curtain') {
+    // the curtain: rough fabric, soft folds, the straps with their buckles
+    S.fill(S.R('side', z0 + 0.05, y0 + 0.1, z1 - 0.05, y1 - 0.09), null, 0.8);
+    for (let z = z1 - 0.6; z > z0 + 0.2; z -= 1.15) {
+      S.fill(S.R('side', z - 0.32, y0 + 0.1, z - 0.18, y1 - 0.09), 'rgba(0,0,0,.08)', 0.8);
+      S.fill(S.R('side', z - 0.03, y0 + 0.1, z + 0.03, y1 - 0.09), '#2a2c2e', 0.7);
+      S.fill(S.R('side', z - 0.05, y0 + 0.12, z + 0.05, y0 + 0.3, 0.01), '#5e6366', 0.35);
+    }
+  } else {
+    for (let z = z1 - 1.2; z > z0 + 0.3; z -= 1.2) S.line('side', [[z, y0 + 0.1], [z, y1 - 0.09]], 'rgba(0,0,0,.16)', 0.012);
+    if (kind === 'reefer') S.fill(S.R('side', z0 + 0.05, y0 + 0.1, z1 - 0.05, y1 - 0.09), null, 0.3); // smooth panels
+  }
+  for (let z = z0 + 0.3; z < z1 - 0.4; z += 0.9) S.reflect(S.R('side', z, y0 + 0.12, z + 0.5, y0 + 0.17), '#e8c84a');
+  paintBoxRear(S, y0, y1, TRAILER.w);
+  if (kind === 'reefer') S.fill(S.R('front', -0.85, 2.45, 0.85, 3.6, 0.06), null, 0.45);
+}
+
+function paintCaravan(S) {
+  const { z0, z1, w } = CARAVAN;
+  S.fill(S.R('side', z0, 1.12, z1 - 0.35, 1.27), '#6a4630', 0.6); // the stripe
+  S.fill(S.R('side', z0, 1.31, z1 - 0.4, 1.34), '#6a4630', 0.6);
+  S.fill(S.R('side', z0, 0.42, z1, 0.5), DARKP, 0.7);
+  for (const [a, b, y0, y1] of [[-3.3, -2.0, 1.5, 1.98], [-4.6, -4.0, 1.6, 1.95], [-6.6, -5.6, 1.5, 1.98]]) {
+    S.fill(S.R('side', a - 0.05, y0 - 0.05, b + 0.05, y1 + 0.05, 0.08), '#8c9094', 0.4);
+    S.fill(S.R('side', a, y0, b, y1, 0.06), '#1a1c1e', 0.08, { glass: true });
+  }
+  S.fill(S.R('front', -0.75, 1.42, 0.75, 1.98, 0.12), '#8c9094', 0.4);
+  S.fill(S.R('front', -0.7, 1.46, 0.7, 1.94, 0.1), '#1a1c1e', 0.08, { glass: true });
+  S.line('front', [[-0.6, 0.6], [0.6, 0.6], [0.6, 1.1], [-0.6, 1.1], [-0.6, 0.6]], 'rgba(0,0,0,.35)', 0.012); // gas locker
+  S.fill(S.R('rear', -0.62, 1.6, 0.62, 2.12, 0.1), '#8c9094', 0.4);
+  S.fill(S.R('rear', -0.58, 1.64, 0.58, 2.08, 0.08), '#1a1c1e', 0.08, { glass: true });
+  S.fill(S.R('rear', -w, 0.42, w, 0.5), DARKP, 0.7);
+  S.plate('rear', 0.5);
+}
+
+const texCache = new Map();
+function texOf(ctx, srgb) {
+  const t = new THREE.CanvasTexture(ctx.canvas);
+  t.anisotropy = 8;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  return t;
+}
+/** The textures of one kind, painted once. */
+function workTextures(kind) {
+  if (texCache.has(kind)) return texCache.get(kind);
+  const S = new Sheet(kind);
+  if (kind.startsWith('van')) paintVan(S, kind === 'van:rack');
+  else if (kind === 'tractor') paintCab(S, 3.05, 1.24);
+  else if (kind === 'rigid') paintRigid(S);
+  else if (kind === 'trailer:caravan') paintCaravan(S);
+  else paintTrailer(S, kind.slice(8));
+  S.lamps(lampsOf(kind));
+  const t = { col: texOf(S.col, true), mat: texOf(S.mat, false), emi: texOf(S.emi, false), plates: S.plates };
+  texCache.set(kind, t);
+  return t;
+}
+
+/** Paint every kind now, so nothing is painted while driving. */
+export function paintAllWork() {
+  const out = [];
+  for (const k of WORK_KINDS) {
+    const t = workTextures(k);
+    out.push(t.col, t.mat, t.emi);
+  }
+  out.push(plateAtlas());
+  return out;
+}
+
+// ---------------------------------------------------------------- material
+const GLSL = `
+uniform sampler2D tCol, tEmi, tMat, tPlate;
+uniform vec4 uProj, uArch, uPlateR, uPlateF;
+uniform vec3 uRim, uTailC, uIndC, uHeadC, uMarkC;
+uniform float uHead, uMarker, uReflect;
+varying vec3 vP, vN, vPaint2; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;
+vec4 cC; vec4 cE; vec3 cM; bool cPlate; float wRough, wMetal;
+bool inRect(vec2 uv, vec4 r) { return uv.x > r.x && uv.x < r.z && uv.y > r.y && uv.y < r.w; }
+void project() {
+  vec3 n = normalize(vN), a = abs(n); vec2 uv = vec2(-1.);
+  if (a.x > .62 && a.z < .6) uv = vec2((vP.z - uProj.x) / uProj.y, .5 + vP.y / uProj.z * .5);
+  else if (n.z > .2) uv = vec2(.5 + (vP.x + uProj.w) / (4. * uProj.w), vP.y / uProj.z * .5);
+  else if (n.z < -.28) uv = vec2((-vP.x + uProj.w) / (4. * uProj.w), vP.y / uProj.z * .5);
+  cC = vec4(0.); cE = vec4(0., 0., 0., 1.); cM = vec3(.45, 0., 0.); cPlate = false;
+  if (uv.x < 0. || uv.y > 1. || uv.y < 0.) return;
+  cC = texture2D(tCol, uv); cE = texture2D(tEmi, uv); cM = texture2D(tMat, uv).rgb;
+  bool rp = inRect(uv, uPlateR), fp = inRect(uv, uPlateF);
+  if (rp || fp) {
+    vec4 r = rp ? uPlateR : uPlateF; vec2 l = (uv - r.xy) / (r.zw - r.xy);
+    float cell = floor(vLamp.w + .5); vec2 c = vec2(mod(cell, 4.), floor(cell / 4.));
+    cC = vec4(texture2D(tPlate, (c + clamp(l, .02, .98)) / 4.).rgb, 1.); cM.r = .45; cPlate = true;
+  }
+}`;
+
+/**
+ * The material of one kind: paint, second paint, glass, trim and lamps in one.
+ * `inst`: the lamp state (tail, indL, indR, plate) and the second paint are the
+ * per-instance aLamp and aPaint2 attributes; otherwise `lamps` (an object with
+ * tail/indL/indR/head/marker materials, read every frame) and `paint2` give them.
+ */
+export function workMaterial(kind, { color = 0xffffff, inst = true, lamps = null, paint2 = 0xffffff, plate = 0 } = {}) {
+  const K = kindInfo(kind), tx = workTextures(kind);
+  const v4 = new THREE.Vector4();
+  const u = {
+    tCol: { value: tx.col },
+    tEmi: { value: tx.emi },
+    tMat: { value: tx.mat },
+    tPlate: { value: plateAtlas() },
+    uProj: { value: new THREE.Vector4(...K.proj) },
+    uArch: { value: new THREE.Vector4(...K.arch) },
+    uPlateR: { value: tx.plates.rear },
+    uPlateF: { value: tx.plates.front },
+    uRim: { value: new THREE.Vector3(...K.rim) },
+    uTailC: { value: new THREE.Color(0xff1a0a) },
+    uIndC: { value: new THREE.Color(0xff8a10) },
+    uHeadC: { value: new THREE.Color(0xfff4e0) },
+    uMarkC: { value: new THREE.Color(0xff8a10) },
+    uHead: { value: 0.8 },
+    uMarker: { value: 0 },
+    uReflect: { value: 0 },
+    uLampI: { value: v4 },
+    uPaint2: { value: new THREE.Color(paint2) },
+  };
+  if (lamps) {
+    // a solo vehicle (the cast viewer's): its lamp materials say how bright
+    Object.defineProperty(u.uLampI, 'value', { get: () => v4.set(lamps.tail.emissiveIntensity, lamps.indL.emissiveIntensity, lamps.indR.emissiveIntensity, plate) });
+    Object.defineProperty(u.uHead, 'value', { get: () => lamps.head.emissiveIntensity });
+    Object.defineProperty(u.uMarker, 'value', { get: () => lamps.marker.emissiveIntensity });
+    Object.defineProperty(u.uReflect, 'value', { get: () => (lamps.marker.emissiveIntensity > 0 ? 0.25 : 0) });
+  }
+  const m = new THREE.MeshStandardMaterial({ color, metalness: 0.05, roughness: 0.45, envMapIntensity: 1.0 });
+  if (inst) m.defines.WORK_INST = '';
+  m.userData.work = u;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float aPart; attribute vec2 aWUV;
+#ifdef WORK_INST
+attribute vec4 aLamp; attribute vec3 aPaint2;
+#else
+uniform vec4 uLampI; uniform vec3 uPaint2;
+#endif
+varying vec3 vP, vN, vPaint2; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vPart = aPart; vWUV = aWUV; vSide = position.x; vP = position; vN = normal;
+#ifdef WORK_INST
+vLamp = aLamp; vPaint2 = aPaint2;
+#else
+vLamp = uLampI; vPaint2 = uPaint2;
+#endif`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>' + GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 base = diffuseColor.rgb, col = base; wRough = .45; wMetal = .05;
+vec4 lamp = vec4(0.); float mk = 0., rf = 0.; vec3 refC = vec3(0.);
+if (vPart > .5 && vPart < 1.5) { // wheel: the tyre, and a steel rim on the cap
+  float d = length(vWUV); col = vec3(.014); wRough = .85; wMetal = 0.;
+  if (d < .62) {
+    float an = atan(vWUV.x, vWUV.y);
+    col = uRim; wRough = .38; wMetal = .4;
+    if (d > .4 && d < .5) col = mix(uRim, vec3(.02), smoothstep(.3, .7, cos(an * 8.)));
+    if (d > .55) col = uRim * .7;
+    if (d < .24) col = uRim * .55;
+  }
+} else if (vPart > 1.5 && vPart < 2.5) { col = vec3(.006, .007, .008); wRough = .9; wMetal = 0.; }
+else if (vPart > 5.5 && vPart < 6.5) { col = vec3(.62, .64, .66); wRough = .25; wMetal = 1.; }
+else if (vPart > 2.5 && vPart < 3.5) { col = base; }
+else if (vPart > 6.5) { col = vPaint2; }
+else {
+  if (abs(vP.x) > .45 && (distance(vP.zy, vec2(uArch.x, uArch.z)) < uArch.w || distance(vP.zy, vec2(uArch.y, uArch.z)) < uArch.w)) discard;
+  project();
+  if (vPart > 4.5) { // trim: dark plastic, carrying only the plate and the lamps painted on it
+    col = cPlate ? cC.rgb : vec3(.03, .032, .035); wRough = cPlate ? .45 : .6; wMetal = 0.;
+  } else {
+    vec3 p = vPart > 3.5 ? vPaint2 : base;
+    col = mix(mix(p, vPaint2, cM.g), cC.rgb, cC.a);
+    wRough = cM.r; wMetal = .05 * (1. - cC.a) * (1. - cM.b);
+  }
+  // the dark housing round a lamp, then the lens itself
+  float hous = clamp((1. - cE.a) * 2., 0., 1.);
+  col = mix(col, vec3(.018, .019, .021), hous); wRough = mix(wRough, .12, hous);
+  mk = min(cE.r, cE.g); rf = min(cE.r, cE.b); refC = cC.rgb; // a reflector shines in its own colour
+  lamp = vec4(max(cE.r - mk - rf, 0.), max(cE.g - mk, 0.), max(cE.b - rf, 0.), mk);
+  float lens = clamp(lamp.x + lamp.y + lamp.z + lamp.w, 0., 1.);
+  if (lens > .01) {
+    vec3 lc = (vec3(.3, .012, .01) * lamp.x + vec3(.4, .14, .01) * (lamp.y + lamp.w) + vec3(.55, .6, .63) * lamp.z) / max(lens, .001);
+    col = mix(col, lc, smoothstep(.02, .35, lens)); wRough = mix(wRough, .07, lens);
+  }
+}
+diffuseColor.rgb = col;
+if (vP.y < .45 && (vPart < .5 || (vPart > 2.5 && vPart < 4.5) || vPart > 6.5)) diffuseColor.rgb *= smoothstep(.1, .42, vP.y) * .55 + .45;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = wRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = wMetal;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += uTailC * lamp.x * vLamp.x + uIndC * lamp.y * (vSide > 0. ? vLamp.y : vLamp.z) + uHeadC * lamp.z * uHead + uMarkC * lamp.w * uMarker + refC * rf * uReflect * 2.5;`);
+  };
+  m.customProgramCacheKey = () => (inst ? 'flowwork-inst' : 'flowwork');
+  return m;
+}
+
+// ---------------------------------------------------------------- a solo vehicle
+/** One kind as ordinary meshes (the cast viewer's): the near body, its own material and a contact shadow. */
+export function makeSoloWork(kind, { color, paint2, lamps, plate = 0 }) {
+  const g = new THREE.Group();
+  const mat = workMaterial(kind, { color, paint2, inst: false, lamps, plate });
+  const body = new THREE.Mesh(workGeometry(kind, 'near'), mat);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const sh = new THREE.Mesh(contactShadowGeometry(), contactShadowMaterial());
+  const [sw, sl, sz] = workShadow(kind);
+  sh.scale.set(sw, 1, sl);
+  sh.position.z = sz;
+  sh.renderOrder = 2;
+  g.add(sh);
+  return { group: g, material: mat, body };
+}

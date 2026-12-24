@@ -16,9 +16,10 @@ import { GlowSystem, BeamSystem } from './fx.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
-import { createVehicleVisual, initVehicleMaterials, setVehicleNight, setLayerRecursive } from './vehicles.js';
+import { createVehicleVisual, setLayerRecursive } from './vehicles.js';
 import { setMaxAnisotropy, matrixTexture } from './textures.js';
 import { paintAllCars, carMaterial, carGeometry, contactShadowMaterial, contactShadowGeometry, CAR_SIGS } from './carBody.js';
+import { paintAllWork, workMaterial, workGeometry } from './workBody.js';
 import { MSI, gantryS } from './msi.js';
 import { ClosureView } from './closureView.js';
 import { Input } from './input.js';
@@ -51,7 +52,6 @@ setMaxAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const LAYER_WORLD = 0, LAYER_SELF = 1, LAYER_COCKPIT = 2;
 
 const scene = new THREE.Scene();
-initVehicleMaterials();
 
 // ?scenario=<name> sets up a repeatable situation (see src/scenarios.js).
 // Overrides are not saved to your settings. Dev only: the hosted build is the game.
@@ -94,8 +94,6 @@ if (REPLAY) {
 // F-24: ?rain=1 drives wet without saving it (like ?scenario=); a replay takes
 // it from its config instead.
 if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '0';
-// F-67: ?look=old shows the old cars and sky beside the new ones (not saved)
-if (DEV && PARAMS.has('look')) CONFIG.look = PARAMS.get('look') === 'old' ? 'old' : 'new';
 // The closure rolls are Math.random in free play, but a replay must reproduce:
 // the runner seeds them from the same number.
 const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
@@ -568,7 +566,6 @@ function applyTime(m) {
   mode = m;
   env.setMode(m, CONFIG.world);
   scenery.setNight(m);
-  setVehicleNight(m === 'night');
   applyTimeSim(sim, m);
   // the other carriageway: visuals only here, it never touches your lane
   oncoming.night = m === 'night';
@@ -1069,7 +1066,7 @@ function updateCamera(dt, pad) {
     camera.layers.enable(LAYER_SELF);
     // F-67: the new body's windows are painted, not see-through, and its rounded
     // tail no longer hides the cockpit's rear half: outside views leave it out
-    if (playerVis.isNew) camera.layers[v === 'cockpit' ? 'enable' : 'disable'](LAYER_COCKPIT);
+    camera.layers[v === 'cockpit' ? 'enable' : 'disable'](LAYER_COCKPIT);
     if (v === 'cockpit') {
       camera.layers.disable(LAYER_SELF); // the body shell would block the view from inside
       // slight head motion with acceleration
@@ -1092,7 +1089,7 @@ function updateCamera(dt, pad) {
   } else {
     if (camera.parent !== scene) scene.add(camera);
     camera.layers.enable(LAYER_SELF);
-    if (playerVis.isNew) camera.layers.disable(LAYER_COCKPIT);
+    camera.layers.disable(LAYER_COCKPIT);
     let dy = player.yaw - chaseYaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     chaseYaw += dy * approach(4, dt);
@@ -1398,30 +1395,36 @@ async function replayThenStart() {
   requestAnimationFrame(frame);
 }
 
-// F-67: paint every car canvas once and compile the car shaders behind the menu,
-// so the first car of a kind on screen does not stall a frame.
+// F-67: paint every vehicle canvas once and compile the car and work shaders
+// behind the menu, so the first vehicle of a kind on screen does not stall a frame.
 function warmCars() {
   const t0 = performance.now();
-  for (const t of paintAllCars(CAR_SIGS)) renderer.initTexture(t);
+  for (const t of [...paintAllCars(CAR_SIGS), ...paintAllWork()]) renderer.initTexture(t);
   const painted = performance.now() - t0;
   const g = new THREE.Group();
-  const geo = carGeometry('hatch', false, 'far').clone();
-  geo.setAttribute('aLamp', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-  const inst = new THREE.InstancedMesh(geo, carMaterial('hatch', false, 'std'), 1);
-  inst.setColorAt(0, new THREE.Color(0xffffff));
-  inst.castShadow = inst.receiveShadow = true;
-  const shadow = new THREE.InstancedMesh(contactShadowGeometry(), contactShadowMaterial(), 1);
-  g.add(inst, shadow);
+  const geos = [];
+  const add = (geo, material, attrs) => {
+    geo = geo.clone();
+    for (const [name, size] of attrs) geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(size), size));
+    geos.push(geo);
+    const inst = new THREE.InstancedMesh(geo, material, 1);
+    inst.setColorAt(0, new THREE.Color(0xffffff));
+    inst.castShadow = inst.receiveShadow = true;
+    g.add(inst);
+  };
+  add(carGeometry('hatch', false, 'far'), carMaterial('hatch', false, 'std'), [['aLamp', 4]]);
+  add(workGeometry('van', 'far'), workMaterial('van'), [['aLamp', 4], ['aPaint2', 3]]);
+  g.add(new THREE.InstancedMesh(contactShadowGeometry(), contactShadowMaterial(), 1));
   g.position.copy(playerVis.front.position);
   scene.add(g);
   const done = () => {
     scene.remove(g);
-    geo.dispose();
-    console.log(`[look] cars painted and compiled in ${Math.round(performance.now() - t0)} ms (painted in ${Math.round(painted)} ms, ready at ${Math.round(performance.now())} ms)`);
+    for (const geo of geos) geo.dispose();
+    console.log(`[look] vehicles painted and compiled in ${Math.round(performance.now() - t0)} ms (painted in ${Math.round(painted)} ms, ready at ${Math.round(performance.now())} ms)`);
   };
   (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera))).then(done, done);
 }
-if (CONFIG.look !== 'old') warmCars();
+warmCars();
 
 if (REPLAY) {
   replayThenStart().catch((e) => {

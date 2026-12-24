@@ -98,6 +98,15 @@ stays leaning for at least 3 s before it eases back; after you flash a car that 
 wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
 clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
 
+## P-15 · Own cars and sky: behind a lorry, next to a van
+- from: Q-32
+- plan: docs/specs/F-67-own-cars-and-sky.md
+- added: 2026-12-24
+
+`npm run dev`, set Time of day to Dusk and tick **Rain**, and drive five minutes in traffic behind a lorry and
+next to a van; then the same by day and at night. Look at the cab, the trailer's rear doors and contour, a
+curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
+
 ## Passed
 
 ## P-14 · Own cars and sky: dusk rain and day, old beside new

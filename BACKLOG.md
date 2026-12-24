@@ -1256,7 +1256,7 @@ Built 2026-12-10:
   ambient so the beams carry the scene.
 
 ## F-67 · Our own better cars and sky
-- status: building
+- status: built
 - priority: P1
 - value: 4
 - effort: L
@@ -1273,6 +1273,12 @@ and lorries. Trees and land are a later plan. Takes the place of F-10 and F-11.
 Slice 1 built (2026-12-23): the clouded sky by day, at dusk and in the rain, and the passenger cars in our own
 smooth bodies with every light signature. They are in the traffic, the mirrors, the player's car and the cast
 viewer, with fewer draw calls than before. `?look=old` shows the old look. Vans and lorries are slice 2.
+
+Slice 2 built (2026-12-24): the van, the tractor and rigid cabs, the box, curtain and reefer trailers and the
+caravan in the same style (`src/workBody.js`): lofted cabs with a real windscreen, flat-sided boxes with painted
+doors, hinges, underrun bars, markers and reflective contour, in flatter commercial paint. The old look, its
+builders, `CONFIG.look` and three.js `Sky` are gone; `npm run perf` checks a 2 M triangle limit beside the
+draw-call one.
 
 ## F-64 · Grey day
 - status: built

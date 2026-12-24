@@ -2,19 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-32 · Own cars and sky, steps 5–6: vans, lorries, old look out · build
-- state: in progress
-- who: strong
-- after: Q-31
-- backlog: F-67
-- plan: docs/specs/F-67-own-cars-and-sky.md
-- added: 2026-12-23
-
-Slice 2: van, lorry, trailers and caravan in the same style, what the user said after slice 1, then the
-old builders and the switch go.
-
-Tier strong: the same shaders and budget, and it deletes the old path.
-
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -74,6 +61,23 @@ jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
 
 ## Done
+
+## Q-32 · Own cars and sky, steps 5–6: vans, lorries, old look out · build
+- state: done
+- done: 2026-12-24
+- who: strong
+- after: Q-31
+- backlog: F-67
+- plan: docs/specs/F-67-own-cars-and-sky.md
+- added: 2026-12-23
+
+Slice 2: van, lorry, trailers and caravan in the same style, what the user said after slice 1, then the
+old builders and the switch go.
+
+Tier strong: the same shaders and budget, and it deletes the old path.
+
+Built: work bodies in `src/workBody.js`, old look gone; 688 draw calls and 0.75 M triangles at density 25,
+frames faster than the old look.
 
 ## Q-31 · Own cars and sky, steps 1–4: the sky and the passenger cars · build
 - state: done

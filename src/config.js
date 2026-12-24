@@ -39,10 +39,6 @@ export const DEFAULTS = {
   // 'grey' is the dry overcast day (F-64): daylight, so the same 100 as 'day'.
   timeOfDay: 'day', // 'day' | 'grey' | 'dusk' | 'night'
 
-  // --- F-67: our own better cars and sky. 'new' or 'old', read at load (no live
-  // switching); `?look=old` in dev, not saved. Slice 2 removes it with the old look.
-  look: 'new',
-
   // --- F-24 rain: a toggle, not a weather timeline ---
   // Every number in `wet` is a proposal from general driving research, held to
   // a 10-15% capacity drop by `npm run rain`.

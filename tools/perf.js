@@ -3,7 +3,7 @@
 // the traffic sim and every renderer.render (with gl.finish, so GPU time lands
 // on the pass that caused it) per setting. Draw calls per frame are the number
 // to watch: in 2026-11 each vehicle cost ~13 of them.
-// Usage: npm run build && npm run perf [-- <label filter>] [look=old]
+// Usage: npm run build && npm run perf [-- <label filter>]
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { browserPath } from './lib/browser.js';
@@ -21,12 +21,7 @@ const CASES = [
   // F-30: standing in a split zone (both roads ahead drawn, five lanes, gantries, the flyover)
   ['dense split zone', { trafficDensity: 25, oncomingDensity: 20 }, { split: true }],
 ];
-// F-67: `look=old` (or `look=new`) anywhere in the arguments picks the look; the
-// other argument is the label filter.
-const args = process.argv.slice(2);
-const lookArg = args.find((a) => a.startsWith('look='));
-const LOOK = lookArg ? lookArg.slice(5) : 'new';
-const only = args.find((a) => !a.startsWith('look='));
+const only = process.argv[2];
 
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4797', '--strictPort'], { cwd: repo });
 await new Promise((r) => setTimeout(r, 2500));
@@ -43,7 +38,7 @@ for (const [label, cfg, opt = {}] of CASES) {
   const page = await browser.newPage();
   await page.evaluateOnNewDocument((cfg) => {
     localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: 'day', ...cfg }));
-  }, { ...cfg, look: LOOK });
+  }, cfg);
   await page.goto('http://localhost:4797/', { waitUntil: 'load' });
   await new Promise((r) => setTimeout(r, 2000));
   await page.mouse.click(800, 450);
@@ -123,13 +118,23 @@ for (const [label, cfg, opt = {}] of CASES) {
 await browser.close();
 server.kill();
 
-// The budget (plan section 5.4): busy traffic stays inside 1,500 draw calls a frame.
-const BUDGET = 1500;
+// The budgets: busy traffic stays inside 1,500 draw calls (F-54, plan section 5.4)
+// and 2.0 M triangles a frame (F-67), main view and mirrors together.
+const BUDGET = 1500, TRI_BUDGET = 2.0e6;
 const dense = results.find(([label]) => label === 'dense d25 cockpit');
-if (!dense) console.log('\nDraw-call budget not checked: this run was filtered and did not include "dense d25 cockpit".');
-if (dense) console.log(`\nDraw-call budget: ${dense[1].callsPerFrame} of ${BUDGET} calls a frame at density 25 (main ${dense[1].callsMain}, mirrors ${dense[1].callsMirror}).`);
-if (dense && dense[1].callsPerFrame > BUDGET) {
-  console.error(`Draw-call budget missed: ${dense[1].callsPerFrame} > ${BUDGET} at density 25.`);
-  process.exit(1);
+if (!dense) console.log('\nBudgets not checked: this run was filtered and did not include "dense d25 cockpit".');
+let missed = false;
+if (dense) {
+  const r = dense[1];
+  console.log(`\nDraw-call budget: ${r.callsPerFrame} of ${BUDGET} calls a frame at density 25 (main ${r.callsMain}, mirrors ${r.callsMirror}).`);
+  console.log(`Triangle budget: ${(r.trisPerFrame / 1e6).toFixed(2)} M of ${TRI_BUDGET / 1e6} M a frame at density 25.`);
+  if (r.callsPerFrame > BUDGET) {
+    console.error(`Draw-call budget missed: ${r.callsPerFrame} > ${BUDGET} at density 25.`);
+    missed = true;
+  }
+  if (r.trisPerFrame > TRI_BUDGET) {
+    console.error(`Triangle budget missed: ${r.trisPerFrame} > ${TRI_BUDGET} at density 25.`);
+    missed = true;
+  }
 }
-process.exit(0);
+process.exit(missed ? 1 : 0);

@@ -1,6 +1,6 @@
 # F-67: our own better cars and sky, in the game
 
-Status: slice 1 built 2026-12-23, waiting for the user's try; slice 2 next. Cars and sky first; trees and land come later as their own plan.
+Status: slice 1 built 2026-12-23, passed 2026-12-24 (P-14); slice 2 built 2026-12-24, waiting for the user's try (P-15). Cars and sky first; trees and land come later as their own plan.
 
 ## Why
 
@@ -155,7 +155,7 @@ belongs to: tail, indicator, head or running light. Left and right follow from t
 
 ## Slice 2: vans, lorries and clean-up
 
-### Step 5. Van, lorry, rigid, caravan
+### Step 5. Van, lorry, rigid, caravan *(built)*
 
 Otherwise the old blocks jar next to the new cars.
 
@@ -166,10 +166,33 @@ Otherwise the old blocks jar next to the new cars.
   `instancedPaint`).
 - Same budgets, near and far bodies, and sim lengths. The articulation and `hitchZ` do not change.
 
-### Step 6. Take the old look out
+### Step 6. Take the old look out *(built)*
 
 Apply what the user said after slice 1. Remove `CONFIG.look`, the old car builders and the old `Sky` use. Add the
 triangle limit to `npm run perf` beside the draw-call limit. Update the README where it describes the cars.
+
+### Slice 2 as built (2026-12-24)
+
+- **Changed from the plan:**
+  - Nothing to apply from slice 1: P-14 passed without notes.
+  - The work bodies live in their own file, `src/workBody.js`, beside `carBody.js`: one lofted rounded box with
+    deforms for cabs, vans and boxes, small parts (mirrors, tanks, legs) dropped in the far body, and one canvas
+    set per kind painted at load. Commercial paint is a plain standard material, no clearcoat.
+  - Trailers and the caravan are fitted to the sim lengths (12.6 m behind the king pin, caravan 5.9 m); the
+    hitch and axle distances did not change.
+  - The reflective contour and the trailer markers glow in their own painted colour at night (red at the back,
+    white on the flanks); a single amber made the red rear strips read as indicators.
+  - The light bar and underrun bar take the projected plate and rear lamps, so a trailer's plate sits on its
+    light bar.
+  - Grey and night keep the dome sky; three.js `Sky` is gone for every light.
+- **Measured** (`npm run perf -- cockpit`, old look from the slice 1 tree and new, twice each at density 25):
+  - Draw calls: 1,155 and 1,158 old, 688 and 688 new.
+  - Triangles: 1.37 M old, 0.75 M new.
+  - Frame p50: 15.5 and 16.7 ms old, 11.4 and 10.0 ms new.
+  - Work bodies (`npm run carcheck`): near 1.6–4.1 k triangles, far 0.4–1.0 k; every width and length within the
+    variant's.
+- **Full check time:** about 40 s with the tools side by side; junction 39 s, bottest 16 s, simtest 13 s. Every sim
+  tool printed the same as before this slice. `lookshots` at six lights: no page errors.
 
 ## Edge cases
 
@@ -206,7 +229,7 @@ Nothing unbuilt. F-54 (instancing), F-24 (rain), F-64 (grey), F-66 (cockpit and 
 
 ## Not in this build
 
-- Slice 2 (vans, lorries, the old look out) and the plates' night glow.
+- The plates' night glow.
 - Trees, banks, ditches and land: the next plan. The look test's trees are not good enough up close.
 - The look test's blurred road mirror. The game keeps F-24's wet road; the mirror draws the scene again and needs
   its own budget.

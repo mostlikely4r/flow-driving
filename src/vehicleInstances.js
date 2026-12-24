@@ -1,28 +1,20 @@
 // Instanced traffic (F-54): every vehicle in the world is drawn from a handful of
-// InstancedMeshes instead of ten Meshes per car.
+// InstancedMeshes instead of a dozen Meshes per car.
 //
-// A batch is one geometry with one material per slot (paint, glass, trim, head,
-// tail ...), keyed by everything that changes the geometry:
-//   body     variant + lowered + rack + tinted glass   (no lamp slots)
-//   lamps    variant + lowered + lamp signature        (only the lamp slots)
-//   trailer  truck or caravan trailer geometry         (the whole trailer)
-// Splitting the body from the lamps keeps the body batches down to one per body
-// shape, because the lamp geometry is the only thing two cars of the same shape
-// and different lights disagree on.
+// F-67: every body is one geometry with one material (paint, glass, lamps and
+// wheels in one): a passenger car from carBody.js, a van, a lorry's cab, a trailer
+// or a caravan from workBody.js. A batch is one such body, keyed by everything that
+// changes its geometry or its painting (variant, lowered, light signature, tint, or
+// the work kind), and comes as a near body (under 60 m, with a 5 m hysteresis) and
+// a far one; the mirrors always take the far one. A lorry or a caravan is two
+// parts, front and trailer, each in a batch of its own.
 //
-// What differs per vehicle stays instance data: the paint colour holds the body
-// colour (instanceColor) and the brake and indicator lamps read their emissive
-// amount from the aGlow attribute (see vehicles.js). A vehicle's visual is then a
-// pose plus a slot in two or three batches, so nothing that reads
-// `veh.vis.front.position` (lane map, audio, glow) has to change.
-//
-// F-67: a passenger car (and a caravan's tow car) is one body instead of nine
-// slots: paint, glass, lamps and wheels in one mesh with one material (carBody.js).
-// Its batches are keyed by variant, lowered, light signature and tint, and come
-// as a near body (under 60 m, with a 5 m hysteresis) and a far one; the mirrors
-// always take the far one. Tail, left and right indicator and the number plate
-// are one per-instance attribute, aLamp, which replaces aGlow for these cars. A
-// soft contact shadow under every one of them is a single instanced draw.
+// What differs per vehicle is instance data: the paint colour (instanceColor), the
+// tail, left and right indicator and the number plate (aLamp), and on the work
+// bodies the second paint (aPaint2: a trailer's, a rigid's box, a van's stripe). A
+// vehicle's visual is then a pose plus a slot in its batches, so nothing that reads
+// `veh.vis.front.position` (lane map, audio, glow) has to change. A soft contact
+// shadow under every part is one more instanced draw.
 //
 // Counts are compacted every frame: TrafficView poses the cars it wants drawn and
 // writes them in order, so a car out of range is simply not written.
@@ -34,18 +26,9 @@
 // mirror passes stop drawing the whole motorway. (Measured 2026-11: the three
 // mirror passes were 793 of 1302 draw calls at density 25.)
 import * as THREE from 'three';
-import {
-  getVariantGeo,
-  instancedPaint,
-  instancedLampMaterial,
-  lampSig,
-  pickVehicleLook,
-  GLOW_SLOTS,
-  LAMP_SLOTS,
-  SHARED,
-  newLook,
-} from './vehicles.js';
+import { pickVehicleLook, isCar, lampSig } from './vehicles.js';
 import { carGeometry, carMaterial, carEmitters, contactShadowGeometry, contactShadowMaterial, shadowScale, NEAR_M, FAR_M } from './carBody.js';
+import { frontKind, workGeometry, workMaterial, workEmitters, workShadow, HITCH } from './workBody.js';
 
 // Layers: the main-view instances and the mirror-only ones are on layers of their
 // own, and each camera looks at exactly one of them (plus the world on layer 0),
@@ -64,29 +47,16 @@ const SHADOW_M = 150; // contact shadows fade out by here (the shader fades them
 const _m4 = new THREE.Matrix4();
 const _s4 = new THREE.Matrix4();
 
-function materialFor(slot, ctx) {
-  switch (slot) {
-    case 'paint': return ctx.paint;
-    case 'paint2': return ctx.paint2;
-    case 'glass': return ctx.tint ? SHARED.glassTint : SHARED.glass;
-    case 'head': case 'tail': case 'indL': case 'indR': case 'marker': case 'drl':
-      return ctx.lamps[slot];
-    default: return SHARED[slot] || SHARED.trim;
-  }
-}
-
 /**
  * A geometry for one instanced mesh: it shares the cached geometry's vertex data
  * (same attribute objects, so the same GPU buffers) and only adds what is per
  * instance, so the build geometry stays untouched for the player and the cast rig.
  */
-function shellFor(geometry, glow, capacity) {
+function shellFor(geometry, work, capacity) {
   const g = new THREE.BufferGeometry();
   for (const [name, attr] of Object.entries(geometry.attributes)) g.setAttribute(name, attr);
   if (geometry.index) g.setIndex(geometry.index);
-  if (glow) {
-    // aGlow for an old lamp slot; aLamp (tail, indL, indR, plate) for a new car body
-    const [name, size] = glow === 'car' ? ['aLamp', 4] : ['aGlow', 1];
+  for (const [name, size] of work ? [['aLamp', 4], ['aPaint2', 3]] : [['aLamp', 4]]) {
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size);
     attr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute(name, attr);
@@ -94,7 +64,7 @@ function shellFor(geometry, glow, capacity) {
   return g;
 }
 
-function makeMesh(shell, material, capacity, slot, layer) {
+function makeMesh(shell, material, capacity, layer) {
   const mesh = new THREE.InstancedMesh(shell, material, capacity);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
@@ -103,9 +73,8 @@ function makeMesh(shell, material, capacity, slot, layer) {
   // the instances move every frame and cover kilometres: one batch cannot be
   // culled as a whole, and a stale bounding sphere would cull it wrongly
   mesh.frustumCulled = false;
-  // the same slots cast and receive shadows as the per-vehicle meshes did
-  mesh.castShadow = slot === 'paint' || slot === 'paint2' || slot === 'trim' || slot === 'car';
-  mesh.receiveShadow = slot === 'paint' || slot === 'paint2' || slot === 'car';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -115,20 +84,15 @@ export class VehicleInstances {
     this.batches = new Map();
     this.meshes = 0;
     this.cam = new THREE.Vector3();
-    this.carMats = new Map();
-    this.shadow = null; // made on the first new car
+    this.mats = new Map();
+    this.shadow = null; // made on the first vehicle
   }
 
   // ---------------------------------------------------------------- vehicle visuals
   /** A pose-only visual for one vehicle, plus its batches. Returns the visual. */
   add(veh, look, rng) {
     const variant = veh.variant;
-    const low = !!look?.low;
-    const tint = !!look?.tint;
-    const sig = lampSig(variant, look?.lights);
     const pick = pickVehicleLook(variant, rng, look ? { color: look.color } : {});
-    if (newLook(variant)) return this.addCar(veh, look, pick);
-    const G = getVariantGeo(variant, low, sig);
     const front = new THREE.Object3D();
     front.rotation.order = 'YXZ';
     const vis = {
@@ -138,57 +102,7 @@ export class VehicleInstances {
       root: new THREE.Object3D(), // only the visible flag: nothing is in the scene graph
       front,
       trailer: null,
-      emFront: G.emFront,
-      emTrailer: [],
-      hitchZ: G.hitchZ,
-      axleDist: G.axleDist,
-      axle: new THREE.Vector3(),
-      axleInit: false,
-      colors: {
-        paint: new THREE.Color(pick.color),
-        paint2: new THREE.Color(pick.paint2 ?? pick.color),
-      },
-      bodyBatch: null,
-      lampBatch: null,
-      trailerBatch: null,
-    };
-    // the body is the same for every lamp signature; the glass tint is not
-    vis.bodyBatch = this.batch(
-      `b:${variant}:${low ? 'L' : ''}:${sig === 'rack' ? 'R' : ''}:${tint ? 'T' : ''}`,
-      G.front, { tint, flatPaint: pick.flatPaint }, 'body',
-    );
-    vis.lampBatch = this.batch(`l:${variant}:${low ? 'L' : ''}:${sig}`, G.front, { sig }, 'lamps');
-    if (pick.trailerKind) {
-      const kind = pick.trailerKind;
-      vis.trailer = new THREE.Object3D();
-      vis.trailer.rotation.order = 'YXZ';
-      vis.emTrailer = G.emTrailers[kind] || [];
-      vis.trailerBatch = this.batch(`t:${variant}:${kind}`, G.trailers[kind], { sig: 'std' }, 'all');
-    }
-    veh.vis = vis;
-    return vis;
-  }
-
-  /** F-67: the new body: a near and a far batch, the old caravan trailer behind it. */
-  addCar(veh, look, pick) {
-    const variant = veh.variant;
-    const low = !!look?.low && variant !== 'caravan';
-    const tint = !!look?.tint;
-    const sig = variant === 'caravan' ? 'std' : look?.lights || 'std';
-    const front = new THREE.Object3D();
-    front.rotation.order = 'YXZ';
-    const key = `${variant}:${low ? 'L' : ''}:${sig}:${tint ? 'T' : ''}`;
-    if (!this.carMats.has(key)) this.carMats.set(key, carMaterial(variant, low, sig, { tint }));
-    const material = this.carMats.get(key);
-    const vis = {
-      variant,
-      look,
-      instanced: true,
-      isNew: true,
-      root: new THREE.Object3D(),
-      front,
-      trailer: null,
-      emFront: carEmitters(variant, low, sig),
+      emFront: null,
       emTrailer: [],
       hitchZ: 0,
       axleDist: 0,
@@ -200,26 +114,50 @@ export class VehicleInstances {
       },
       plate: ((veh.id ?? 0) % 16 + 16) % 16, // from the vehicle id, never the shared rng
       nearBody: false,
-      shadowScale: shadowScale(variant),
-      nearBatch: this.batch(`cn:${key}`, { car: carGeometry(variant, low, 'near') }, { material, mainOnly: true }, 'car'),
-      farBatch: this.batch(`cf:${key}`, { car: carGeometry(variant, low, 'far') }, { material }, 'car'),
-      bodyBatch: null,
-      lampBatch: null,
-      trailerBatch: null,
+      parts: [],
     };
+    if (isCar(variant)) {
+      const low = !!look?.low && variant !== 'caravan';
+      const tint = !!look?.tint;
+      const sig = variant === 'caravan' ? 'std' : look?.lights || 'std';
+      const key = `c:${variant}:${low ? 'L' : ''}:${sig}:${tint ? 'T' : ''}`;
+      if (!this.mats.has(key)) this.mats.set(key, carMaterial(variant, low, sig, { tint }));
+      vis.emFront = carEmitters(variant, low, sig);
+      const [w, l] = shadowScale(variant);
+      vis.parts.push(this.part(key, front, carGeometry(variant, low, 'near'), carGeometry(variant, low, 'far'), this.mats.get(key), false, [w, l, 0]));
+    } else {
+      const kind = frontKind(variant, lampSig(variant, look?.lights));
+      vis.emFront = workEmitters(kind);
+      vis.parts.push(this.workPart(kind, front));
+    }
     if (pick.trailerKind) {
-      const G = getVariantGeo(variant, false, 'std');
-      const kind = pick.trailerKind;
+      const kind = `trailer:${pick.trailerKind}`;
+      const h = HITCH[variant === 'caravan' ? 'caravan' : 'truck'];
       vis.trailer = new THREE.Object3D();
       vis.trailer.rotation.order = 'YXZ';
-      vis.emTrailer = G.emTrailers[kind] || [];
-      vis.hitchZ = G.hitchZ;
-      vis.axleDist = G.axleDist;
-      vis.trailerBatch = this.batch(`t:${variant}:${kind}`, G.trailers[kind], { sig: 'std' }, 'all');
+      vis.emTrailer = workEmitters(kind);
+      vis.hitchZ = h.hitchZ;
+      vis.axleDist = h.axleDist;
+      vis.parts.push(this.workPart(kind, vis.trailer));
     }
     if (!this.shadow) this.makeShadow();
     veh.vis = vis;
     return vis;
+  }
+
+  workPart(kind, obj) {
+    const key = `w:${kind}`;
+    if (!this.mats.has(key)) this.mats.set(key, workMaterial(kind));
+    return this.part(key, obj, workGeometry(kind, 'near'), workGeometry(kind, 'far'), this.mats.get(key), true, workShadow(kind));
+  }
+
+  part(key, obj, nearGeo, farGeo, material, work, shadow) {
+    return {
+      obj,
+      near: this.batch(`n${key}`, nearGeo, material, work, true),
+      far: this.batch(`f${key}`, farGeo, material, work, false),
+      shadow,
+    };
   }
 
   /** One instanced mesh for every contact shadow, drawn by the main view and the mirrors. */
@@ -243,47 +181,17 @@ export class VehicleInstances {
   }
 
   // ---------------------------------------------------------------- batches
-  /**
-   * One batch per key, created on first use. `slots` is 'body' (everything but the
-   * lamps), 'lamps' (only the lamps) or 'all' (a trailer's whole geometry).
-   */
-  batch(key, geo, opts, slots) {
+  /** One batch per key, created on first use. A near body never shows in a mirror: no mirror set. */
+  batch(key, geometry, material, work, mainOnly) {
     const existing = this.batches.get(key);
     if (existing) return existing;
-    const ctx = {
-      paint: instancedPaint(!!opts.flatPaint),
-      paint2: instancedPaint(true),
-      tint: !!opts.tint,
-      lamps: {},
-    };
-    if (slots !== 'body' && slots !== 'car') for (const s of LAMP_SLOTS) ctx.lamps[s] = instancedLampMaterial(s, opts.sig);
-    const b = {
-      key,
-      night: null,
-      capacity: START_CAPACITY,
-      worn: [], // {slot, shell, material, glow} — one entry per material slot
-      sets: [
-        { meshes: [], count: 0 },
-        { meshes: [], count: 0 },
-      ],
-    };
-    if (slots === 'car') b.worn.push({ slot: 'car', geometry: geo.car, material: opts.material, glow: 'car' });
-    else for (const [slot, geometry] of Object.entries(geo)) {
-      const isLamp = LAMP_SLOTS.has(slot);
-      if (slots !== 'all' && isLamp !== (slots === 'lamps')) continue;
-      b.worn.push({ slot, geometry, material: materialFor(slot, ctx), glow: GLOW_SLOTS.has(slot) });
-    }
-    // a near car body never shows in a mirror: no mirror set to make
-    for (let s = MAIN; s <= (opts.mainOnly ? MAIN : MIRROR); s++) {
-      const set = b.sets[s];
-      for (const w of b.worn) {
-        // one shell per mesh: aGlow lives on the geometry, and each set writes its own
-        const shell = shellFor(w.geometry, w.glow, b.capacity);
-        const mesh = makeMesh(shell, w.material, b.capacity, w.slot, s === MAIN ? LAYER_TRAFFIC : LAYER_TRAFFIC_MIRROR);
-        set.meshes.push({ mesh, slot: w.slot });
-        this.scene.add(mesh);
-        this.meshes++;
-      }
+    const b = { key, material, work, night: null, capacity: START_CAPACITY, sets: [{ mesh: null, count: 0 }, { mesh: null, count: 0 }] };
+    for (let s = MAIN; s <= (mainOnly ? MAIN : MIRROR); s++) {
+      // one shell per mesh: the instance attributes live on the geometry, and each set writes its own
+      const mesh = makeMesh(shellFor(geometry, work, b.capacity), material, b.capacity, s === MAIN ? LAYER_TRAFFIC : LAYER_TRAFFIC_MIRROR);
+      b.sets[s].mesh = mesh;
+      this.scene.add(mesh);
+      this.meshes++;
     }
     this.batches.set(key, b);
     return b;
@@ -297,26 +205,25 @@ export class VehicleInstances {
   grow(b) {
     const cap = b.capacity * 2;
     for (const set of b.sets) {
-      for (const entry of set.meshes) {
-        const mesh = entry.mesh;
-        const attr = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
-        attr.setUsage(THREE.DynamicDrawUsage);
-        attr.array.set(mesh.instanceMatrix.array);
-        mesh.instanceMatrix = attr;
-        if (mesh.instanceColor) {
-          const c = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-          c.setUsage(THREE.DynamicDrawUsage);
-          c.array.set(mesh.instanceColor.array);
-          mesh.instanceColor = c;
-        }
-        for (const name of ['aGlow', 'aLamp']) {
-          const glow = mesh.geometry.getAttribute(name);
-          if (!glow) continue;
-          const g = new THREE.InstancedBufferAttribute(new Float32Array(cap * glow.itemSize), glow.itemSize);
-          g.setUsage(THREE.DynamicDrawUsage);
-          g.array.set(glow.array);
-          mesh.geometry.setAttribute(name, g);
-        }
+      const mesh = set.mesh;
+      if (!mesh) continue;
+      const attr = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      attr.array.set(mesh.instanceMatrix.array);
+      mesh.instanceMatrix = attr;
+      if (mesh.instanceColor) {
+        const c = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+        c.setUsage(THREE.DynamicDrawUsage);
+        c.array.set(mesh.instanceColor.array);
+        mesh.instanceColor = c;
+      }
+      for (const name of ['aLamp', 'aPaint2']) {
+        const old = mesh.geometry.getAttribute(name);
+        if (!old) continue;
+        const g = new THREE.InstancedBufferAttribute(new Float32Array(cap * old.itemSize), old.itemSize);
+        g.setUsage(THREE.DynamicDrawUsage);
+        g.array.set(old.array);
+        mesh.geometry.setAttribute(name, g);
       }
     }
     b.capacity = cap;
@@ -332,17 +239,16 @@ export class VehicleInstances {
       b.sets[MIRROR].count = 0;
       if (b.night === night) continue;
       b.night = night;
-      for (const w of b.worn) {
-        const s = w.slot;
-        // head, marker and drl are the same for every car in a batch
-        if (s === 'car') {
-          // the new body: head and running lights are the same for every car in a batch
-          const u = w.material.userData.car;
-          u.uHead.value = night ? 1.3 : 0.8;
-          u.uDrl.value = night ? 2.2 : 5;
-        } else if (s === 'head') w.material.emissiveIntensity = night ? 1.3 : 0.8;
-        else if (s === 'marker') w.material.emissiveIntensity = night ? 2.5 : 0;
-        else if (s === 'drl') w.material.emissiveIntensity = night ? 2.2 : 5;
+      // head, running and marker lights, and the reflectors, are the same for every vehicle in a batch
+      if (b.work) {
+        const u = b.material.userData.work;
+        u.uHead.value = night ? 1.3 : 0.8;
+        u.uMarker.value = night ? 2.5 : 0;
+        u.uReflect.value = night ? 0.25 : 0;
+      } else {
+        const u = b.material.userData.car;
+        u.uHead.value = night ? 1.3 : 0.8;
+        u.uDrl.value = night ? 2.2 : 5;
       }
     }
   }
@@ -351,22 +257,17 @@ export class VehicleInstances {
   write(vis, night, brake, indL, indR, near) {
     const tail = (night ? 0.5 : 0) + (brake ? (night ? 1.5 : 4) : 0);
     const lamp = { tail, indL: indL ? 6 : 0, indR: indR ? 6 : 0, plate: vis.plate ?? 0 };
-    if (vis.isNew) {
-      const p = vis.front.position;
-      const d = Math.hypot(p.x - this.cam.x, p.z - this.cam.z);
-      vis.nearBody = vis.nearBody ? d < FAR_M : d < NEAR_M;
+    const p = vis.front.position;
+    const d = Math.hypot(p.x - this.cam.x, p.z - this.cam.z);
+    vis.nearBody = vis.nearBody ? d < FAR_M : d < NEAR_M;
+    for (const part of vis.parts) {
       // the main view takes the near or the far body; a mirror always the far one
       if (vis.nearBody) {
-        this.place(vis.nearBatch, vis.front, vis.colors, lamp, false);
-        if (near) this.place(vis.farBatch, vis.front, vis.colors, lamp, true, MIRROR);
-      } else this.place(vis.farBatch, vis.front, vis.colors, lamp, near);
-      if (vis.trailerBatch) this.place(vis.trailerBatch, vis.trailer, vis.colors, lamp, near);
-      if (d < SHADOW_M) this.placeShadow(vis);
-      return;
+        this.place(part.near, part.obj, vis.colors, lamp, false);
+        if (near) this.place(part.far, part.obj, vis.colors, lamp, true, MIRROR);
+      } else this.place(part.far, part.obj, vis.colors, lamp, near);
+      if (d < SHADOW_M) this.placeShadow(part);
     }
-    this.place(vis.bodyBatch, vis.front, vis.colors, null, near);
-    this.place(vis.lampBatch, vis.front, vis.colors, lamp, near);
-    if (vis.trailerBatch) this.place(vis.trailerBatch, vis.trailer, vis.colors, lamp, near);
   }
 
   /** Write into the main set, and the mirror set too when `near`; `from` MIRROR writes only the mirror set. */
@@ -378,33 +279,32 @@ export class VehicleInstances {
     for (let s = from; s < sets; s++) {
       const set = b.sets[s];
       const i = set.count++;
-      for (const { mesh, slot } of set.meshes) {
-        mesh.setMatrixAt(i, m4);
-        if (slot === 'paint' || slot === 'paint2' || slot === 'car') {
-          if (!mesh.instanceColor) {
-            mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.capacity * 3).fill(1), 3);
-            mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-          }
-          const c = colors[slot === 'car' ? 'paint' : slot], a = mesh.instanceColor.array;
-          a[i * 3] = c.r;
-          a[i * 3 + 1] = c.g;
-          a[i * 3 + 2] = c.b;
-          if (slot === 'car') {
-            const a = mesh.geometry.getAttribute('aLamp').array;
-            a[i * 4] = lamp.tail;
-            a[i * 4 + 1] = lamp.indL;
-            a[i * 4 + 2] = lamp.indR;
-            a[i * 4 + 3] = lamp.plate;
-          }
-        } else if (GLOW_SLOTS.has(slot)) {
-          mesh.geometry.getAttribute('aGlow').array[i] = lamp[slot];
-        }
+      const mesh = set.mesh;
+      mesh.setMatrixAt(i, m4);
+      if (!mesh.instanceColor) {
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.capacity * 3).fill(1), 3);
+        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      }
+      const c = colors.paint, a = mesh.instanceColor.array;
+      a[i * 3] = c.r;
+      a[i * 3 + 1] = c.g;
+      a[i * 3 + 2] = c.b;
+      const l = mesh.geometry.getAttribute('aLamp').array;
+      l[i * 4] = lamp.tail;
+      l[i * 4 + 1] = lamp.indL;
+      l[i * 4 + 2] = lamp.indR;
+      l[i * 4 + 3] = lamp.plate;
+      if (b.work) {
+        const c2 = colors.paint2, a2 = mesh.geometry.getAttribute('aPaint2').array;
+        a2[i * 3] = c2.r;
+        a2[i * 3 + 1] = c2.g;
+        a2[i * 3 + 2] = c2.b;
       }
     }
   }
 
-  /** The contact shadow follows the car's pose (height and pitch on ramps and flyovers). */
-  placeShadow(vis) {
+  /** The contact shadow follows the part's pose (height and pitch on ramps and flyovers). */
+  placeShadow(part) {
     const sh = this.shadow;
     if (sh.count + 1 > sh.capacity) {
       const cap = sh.capacity * 2;
@@ -414,8 +314,9 @@ export class VehicleInstances {
       sh.mesh.instanceMatrix = attr;
       sh.capacity = cap;
     }
-    const [w, l] = vis.shadowScale;
-    _m4.multiplyMatrices(vis.front.matrix, _s4.makeScale(w, 1, l));
+    const [w, l, z] = part.shadow;
+    _s4.makeScale(w, 1, l).setPosition(0, 0, z);
+    _m4.multiplyMatrices(part.obj.matrix, _s4);
     sh.mesh.setMatrixAt(sh.count++, _m4);
   }
 
@@ -429,16 +330,16 @@ export class VehicleInstances {
     }
     for (const b of this.batches.values()) {
       for (const set of b.sets) {
+        const mesh = set.mesh;
+        if (!mesh) continue;
         const n = set.count;
-        for (const { mesh } of set.meshes) {
-          mesh.count = n;
-          mesh.visible = n > 0;
-          if (!n) continue;
-          markRange(mesh.instanceMatrix, n);
-          if (mesh.instanceColor) markRange(mesh.instanceColor, n);
-          const glow = mesh.geometry.getAttribute('aGlow') || mesh.geometry.getAttribute('aLamp');
-          if (glow) markRange(glow, n);
-        }
+        mesh.count = n;
+        mesh.visible = n > 0;
+        if (!n) continue;
+        markRange(mesh.instanceMatrix, n);
+        if (mesh.instanceColor) markRange(mesh.instanceColor, n);
+        markRange(mesh.geometry.getAttribute('aLamp'), n);
+        if (b.work) markRange(mesh.geometry.getAttribute('aPaint2'), n);
       }
     }
   }
@@ -449,7 +350,7 @@ export class VehicleInstances {
     for (const b of this.batches.values()) {
       for (const set of b.sets) {
         if (!set.count) continue;
-        used += set.meshes.length;
+        used++;
         instances += set.count;
       }
     }
