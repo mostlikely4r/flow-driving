@@ -3,16 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-15 · Own cars and sky: behind a lorry, next to a van
 - from: Q-32
 - plan: docs/specs/F-67-own-cars-and-sky.md
 - added: 2026-12-24
+- passed: 2026-12-24
 
 `npm run dev`, set Time of day to Dusk and tick **Rain**, and drive five minutes in traffic behind a lorry and
 next to a van; then the same by day and at night. Look at the cab, the trailer's rear doors and contour, a
 curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
-
-## Passed
 
 ## P-13 · Pre-move drift: no snap before a lane change
 - from: Q-30
