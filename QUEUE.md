@@ -73,7 +73,7 @@ using both lanes to the end in a queue, the bot reading the boards, free play pl
 Tier strong: a second closure kind through the sim, the MSI, the scenery and the bot.
 
 ## Q-18 · Far traffic: jams born kilometres ahead · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-19
 - backlog: F-61
