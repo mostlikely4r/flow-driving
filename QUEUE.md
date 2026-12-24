@@ -155,17 +155,29 @@ behind stops and zips past, and the drive ends.
 
 Tier pair: it depends on the user's verdict.
 
-## Q-36 · The train beside the motorway · spec
-- state: in progress
-- who: pair
-- after: Q-33
+## Q-48 · Train, steps 1–4: the track and the intercity · build
+- state: queued
+- who: strong
+- after: Q-39
 - backlog: F-49
+- plan: docs/specs/F-49-train.md
 - added: 2026-12-24
 
-A lit intercity keeping pace in the dark. Compare the cheaper crossing (see F-49) with the stretch alongside.
-It stands in the land from Q-33.
+Slice 1, then stop for the user to try; the play item gets `blocks: yes`. Not at the same time as Q-23 or Q-45.
 
-Tier pair: where it runs and how often is a design choice.
+Tier strong: a new kind of scenery that has to look right by night, and a meeting nobody may notice was arranged.
+
+## Q-49 · Train, steps 5–6: sound, oncoming and freight · build
+- state: queued
+- who: strong
+- after: Q-48
+- backlog: F-49
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-24
+
+Slice 2, after the user has tried slice 1.
+
+Tier strong: it builds on the timing of slice 1.
 
 ## Q-37 · A drive with a beginning and an end · spec
 - state: queued
@@ -191,6 +203,18 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-36 · The train beside the motorway · spec
+- state: done
+- done: 2026-12-24
+- who: pair
+- after: Q-33
+- backlog: F-49
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-24
+
+Specced: a stretch alongside, not a crossing. Every railway stretch has a train that comes past (Q-48), then sound
+and other trains (Q-49).
 
 ## Q-35 · A crash that convinces: the spike · spec
 - state: done

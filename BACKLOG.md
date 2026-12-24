@@ -910,12 +910,13 @@ two kilometres where the old A12 meets the guideway, with ordinary cars on it, o
 water and freight sliding into its tunnel (M5).
 
 ## F-49 · Rail line beside the motorway
-- status: idea
+- status: specced
 - priority: P1
 - value: 4
 - effort: M
 - pillar: Present
 - milestone: M4
+- plan: docs/specs/F-49-train.md
 
 Unparked 2026-12-24 with the adopted vision: a lit intercity that keeps pace with you in the dark for a
 while, then leaves you behind. Touches no traffic code.
@@ -928,6 +929,10 @@ Also where rail and motorway cross (added 2026-11-26): a rail bridge over the mo
 motorway over the tracks on one of the junction-style bridges, with a train passing overhead or
 under you now and then. A crossing is a cheaper first slice than a stretch alongside: one bridge
 and a train on a short straight, no long track beside the road.
+
+Specced 2026-12-24 ([docs/specs/F-49-train.md](docs/specs/F-49-train.md)): the stretch alongside, on the left, in about 4 in 10 gaps
+between junctions. Every stretch has a train that comes past while you are there (the user's choice), at its own steady 140.
+Q-48: track and intercity, after the land (Q-39). Q-49: sound, oncoming and freight trains. Crossings stay an idea.
 
 ## F-50 · Planes on approach
 - status: parked
