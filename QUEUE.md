@@ -2,17 +2,29 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-33 · Land beside the road · spec
-- state: in progress
-- who: pair
+## Q-39 · Land, steps 1–5: mirror sky, ground, trees, haze · build
+- state: queued
+- who: strong
 - backlog: F-68
+- plan: docs/specs/F-68-land.md
 - added: 2026-12-24
 
-Start with which stretch of the A12 it should feel like. Then banks, ditches, trees that hold up close, haze
-and the night horizon, straight into the game. The N-road (Q-23) changes the scenery too: don't build
-the two at the same time.
+Slice 1, then stop for the user to try. Step 1 (black sky in the mirrors) is its own commit. Not at the same
+time as Q-23: both change `src/scenery.js`.
 
-Tier pair: the look is the user's call.
+Tier strong: trees that hold up close are the main risk, and the ground is shared with the player's physics.
+
+## Q-40 · Land, steps 6–7: night horizon and far landmarks · build
+- state: queued
+- who: strong
+- after: Q-39
+- backlog: F-68
+- plan: docs/specs/F-68-land.md
+- added: 2026-12-24
+
+Slice 2: the glow over far towns, black tree lines against it, and a landmark every few kilometres.
+
+Tier strong: night light and fog have to match by eye.
 
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
@@ -129,6 +141,16 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-33 · Land beside the road · spec
+- state: done
+- done: 2026-12-24
+- who: pair
+- backlog: F-68
+- plan: docs/specs/F-68-land.md
+- added: 2026-12-24
+
+Specced: alternating open polder and enclosed stretches, in two slices (Q-39, Q-40).
 
 ## Q-32 · Own cars and sky, steps 5–6: vans, lorries, old look out · build
 - state: done

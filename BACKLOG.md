@@ -1347,13 +1347,14 @@ in the polder instead of being snapped back. Not yet: AI on the ring or the cros
 rules, the bot driving it.
 
 ## F-68 · Land beside the road
-- status: idea
+- status: specced
 - priority: P1
 - value: 5
 - effort: L
 - risk: Med
 - pillar: Present
 - milestone: M4
+- plan: docs/specs/F-68-land.md
 
 Banks, ditches, tree belts that hold up close, haze that fades the distance to pale blue, and a night
 horizon with a glow instead of black. The cars and sky are new since F-67; the land beside them is not,
@@ -1361,6 +1362,10 @@ and today the world ends at the guardrail, so 100 km/h feels like 50. The look t
 clouds on sticks up close, so they are not good enough as they are. The train (F-49) and the first piece
 of future (F-48) both stand in this land. From the adopted vision
 ([docs/future-vision.md](docs/future-vision.md)).
+
+Specced 2026-12-24 ([docs/specs/F-68-land.md](docs/specs/F-68-land.md)): open polder and enclosed stretches with a
+bank and a tree belt alternate every 1–3 km. Slice 1: the black sky in the mirrors, ground, trees, haze (Q-39).
+Slice 2: the night horizon and far landmarks (Q-40).
 
 ## F-69 · Sound of the road
 - status: idea
