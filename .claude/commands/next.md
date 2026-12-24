@@ -14,8 +14,14 @@ hours, with you alongside). It prints one `pick:` line, then what is already `in
 lane, the entries it passed over as another lane's, and the ones in your lane that wait (`after:`)
 and on what.
 
-If `PI_MODEL` is empty (as under Claude Code), the lane still comes from your own model: match
-your model id (from your system prompt, e.g. `claude-opus-…`) against the `modelTiers` keys
+`PI_MODEL` is set by Pi's own shell tools (Pi Pocket's shell does not set it). Inside Pi Pocket
+the pick reads the model from Pi Pocket's config (`$PI_POCKET_DIR/config.json`:
+`lastModel.modelId`, or else `defaultModel.modelId`). If that model is not the one you were given
+(a conversation can run on another), pass `--as=<tier>` to pick for the right lane. In a Pi shell
+`echo "$PI_PROVIDER/$PI_MODEL"` shows your model.
+
+Under Claude Code (no `PI_MODEL`, no `PI_POCKET_DIR`), the lane still comes from your own model:
+match your model id (from your system prompt, e.g. `claude-opus-…`) against the `modelTiers` keys
 (`opus` → `strong`) and run the pick again with `--as=<that tier>`. Only when no key matches is
 your lane unknown.
 
