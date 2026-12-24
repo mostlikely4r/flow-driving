@@ -3,17 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-5 · Driver rules: read the audit, then watch a car edge over
-- from: Q-20
-- plan: docs/specs/F-53-driver-rules.md
-- added: 2026-11-28
-
-Open `docs/specs/F-53-audit.md` and read the verdict table top to bottom (a few minutes): every rule
-you described in the talk should be there, with "conforms" only where you'd agree from driving. Then
-read step 5 and, to see the jerk it explains, `npm run dev` with `?scenario=wave` (or free play at
-traffic 12+) and watch a car in the middle lane a few lengths ahead from the cockpit: it slides 10 cm
-toward the line at one speed, stops dead, sometimes slides back. Then pick the slices to spec.
-
 ## P-6 · Jams: a queue letting go from the front
 - from: Q-19
 - plan: docs/specs/F-22-calibration.md
@@ -77,6 +66,18 @@ next to a van; then the same by day and at night. Look at the cab, the trailer's
 curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
 
 ## Passed
+
+## P-5 · Driver rules: read the audit, then watch a car edge over
+- from: Q-20
+- plan: docs/specs/F-53-driver-rules.md
+- added: 2026-11-28
+- passed: 2026-12-24
+
+Open `docs/specs/F-53-audit.md` and read the verdict table top to bottom (a few minutes): every rule
+you described in the talk should be there, with "conforms" only where you'd agree from driving. Then
+read step 5 and, to see the jerk it explains, `npm run dev` with `?scenario=wave` (or free play at
+traffic 12+) and watch a car in the middle lane a few lengths ahead from the cockpit: it slides 10 cm
+toward the line at one speed, stops dead, sometimes slides back. Then pick the slices to spec.
 
 ## P-4 · Rain: spray behind a lorry, the traffic spreading out
 - from: Q-14
