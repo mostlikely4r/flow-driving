@@ -13,7 +13,7 @@ No install.
 
 **An authentic Dutch driving simulator where the game is being part of traffic.**
 
-Three pillars decide every argument, in this order ([docs/vision.md](docs/vision.md) has the vision
+Four pillars decide every argument, in this order ([docs/vision.md](docs/vision.md) has the vision
 and the milestones, [BACKLOG.md](BACKLOG.md) every feature):
 
 1. **Authentic.** Dutch rules, roads, signs and driver habits. When in doubt, do what really
@@ -23,8 +23,8 @@ and the milestones, [BACKLOG.md](BACKLOG.md) every feature):
    drivers do.
 3. **Calm.** Nothing rewards speed, reflexes or risk. Pressure comes from the flow, never from a
    timer or a score.
-
-Visual quality is a bar, not a pillar: it matters, but it never justifies a feature on its own.
+4. **Present.** It feels like being there. Light, sound and weight serve the moment you forget the
+   screen.
 
 ## Run it locally
 

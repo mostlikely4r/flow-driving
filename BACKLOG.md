@@ -2,8 +2,8 @@
 
 <!-- vibeview backlog v1. Format: see vibeview/FORMAT.md. Vision and pillars: docs/vision.md -->
 
-Every feature by ID. Read [docs/vision.md](docs/vision.md) first: the vision, the three pillars
-(Authentic, Readable traffic, Calm), how items are scored and the milestones. Findings from the
+Every feature by ID. Read [docs/vision.md](docs/vision.md) first: the vision, the four pillars
+(Authentic, Readable traffic, Calm, Present), how items are scored and the milestones. Findings from the
 headless harnesses are in [docs/harness-findings.md](docs/harness-findings.md).
 
 ## F-01 · Headlight toggle works at night
@@ -624,14 +624,17 @@ Voice and HUD arrow, with the blue signs matching the route.
 
 ## F-34 · Trip mode
 - status: idea
-- priority: P3
-- value: 3
+- priority: P2
+- value: 4
 - effort: S
 - risk: Low
 - pillar: Calm
 - milestone: M3
 
 Choose a destination, drive there, see a summary at the end (no score).
+
+Brought forward 2026-12-24 with the adopted vision: a drive with a beginning and an end, specced together
+with navigation (F-33) and the logbook (F-71), which holds the summary.
 
 ## F-35 · Persona viewer (the cast)
 - status: built
@@ -895,9 +898,21 @@ windscreen, a screen in the wheel hub); the airliner is one thick wing; it is su
 full list and the proposed direction (one country, old next to new, instead of a separate mode) are in
 [docs/future-vision.md](docs/future-vision.md). Slices 2 to 4 wait for that decision.
 
+Decided 2026-12-24: one country with an uneven future; the future stops being a separate mode, and the F9
+switch can stay as a toy. Slices 2 to 4 as specced are on hold. A new spec (Q-38) covers the first piece:
+two kilometres where the old A12 meets the guideway, with ordinary cars on it, one terraced hill by the
+water and freight sliding into its tunnel (M5).
+
 ## F-49 · Rail line beside the motorway
-- status: parked
-- pillar: Authentic
+- status: idea
+- priority: P1
+- value: 4
+- effort: M
+- pillar: Present
+- milestone: M4
+
+Unparked 2026-12-24 with the adopted vision: a lit intercity that keeps pace with you in the dark for a
+while, then leaves you behind. Touches no traffic code.
 
 A double-track railway running beside the motorway on some stretches (like the A12 near Utrecht
 and the A2), with an occasional intercity or freight train passing. Present-day first; it is also
@@ -1330,3 +1345,60 @@ crossing road and the ribbons clipped where the rings begin, and `npm run juncti
 whole loop, 0 collisions, one flip). The outer side is no longer a wall: off the road the car drags
 in the polder instead of being snapped back. Not yet: AI on the ring or the crossing road, priority
 rules, the bot driving it.
+
+## F-68 · Land beside the road
+- status: idea
+- priority: P1
+- value: 5
+- effort: L
+- risk: Med
+- pillar: Present
+- milestone: M4
+
+Banks, ditches, tree belts that hold up close, haze that fades the distance to pale blue, and a night
+horizon with a glow instead of black. The cars and sky are new since F-67; the land beside them is not,
+and today the world ends at the guardrail, so 100 km/h feels like 50. The look test's trees look like
+clouds on sticks up close, so they are not good enough as they are. The train (F-49) and the first piece
+of future (F-48) both stand in this land. From the adopted vision
+([docs/future-vision.md](docs/future-vision.md)).
+
+## F-69 · Sound of the road
+- status: idea
+- priority: P1
+- value: 4
+- effort: M
+- risk: Med
+- pillar: Present
+- milestone: M4
+
+Tyres that change with surface, speed and wet; each passing car a short swell and a lorry a wall; rain
+on the roof, the indicator relay, the seat. All sound is synthesised today, and tyres and rain are where
+that shows most. Open question for the user before the spec: may the project use recorded sound? Specced
+together with the wet road (F-24 slice 2).
+
+## F-70 · A crash that convinces
+- status: idea
+- priority: P1
+- value: 4
+- effort: L
+- risk: High
+- pillar: Present
+- milestone: M4
+
+Rare, short and heavy: the sound, the car thrown off line, bent metal, then silence and hazard lights.
+The struck car becomes a real body too, and the cars behind brake and steer round it. No score, no slow
+motion. F-66 improved the impacts, but the vision still calls contact fake. A cheap spike first: a physics
+library such as Rapier is an idea, not tried yet.
+
+## F-71 · Logbook
+- status: idea
+- priority: P2
+- value: 4
+- effort: M
+- risk: Low
+- pillar: Calm
+- milestone: M3
+
+The car keeps a line or two per drive in plain words: "A12, rain. 14 minutes behind a caravan. Let a
+lorry in at Bunnik and it thanked you." No points, levels or unlocks. The moment detectors behind
+Proefrit (F-37) already recognise much of it. Belongs with trip mode (F-34) and navigation (F-33).

@@ -1,8 +1,8 @@
 # Flow Driving: the future vision
 
-Status: proposal, 2026-12-23, second version. Confirmed by you: the reading of the
-book pictures, and making our own models instead of buying them. The rest is not decided until you say so. [vision.md](vision.md) still holds the pillars and milestones; the last
-section lists what would change there. Pictures marked *concept* are drawn to show a mood. They are not
+Status: adopted 2026-12-24 as the direction (written 2026-12-23, second version). [vision.md](vision.md) holds the
+pillars and milestones that follow from it. Details here are still settled per item, in its spec. Still open: whether
+the project may use recorded sound. Pictures marked *concept* are drawn to show a mood. They are not
 game screenshots.
 
 ## The game in one page
@@ -359,6 +359,9 @@ Each step is worth playing on its own. Sizes use the backlog's scale.
 
 ### 1. One kilometre, wet and dry (L)
 
+*Changed 2026-12-24:* not built beside the game. F-67 put the cars and sky straight into it, and the rest of
+this step follows the same way: land (F-68), sound (F-69), wet road (F-24) and the crash (F-70).
+
 One kilometre of A12, growing out of the look test, beside the game and not in it. **First in rain at dusk**, the
 mood you already love. **Then the same kilometre dry, on a clear day**, where nothing hides. Our own
 car bodies, trees that hold up beside the road, tyre sound, and one crash you can cause.
@@ -418,9 +421,7 @@ is slow and close. The future next to the old is what makes this game unlike any
 
 ## What I need from you
 
-1. One country with an uneven future, instead of two worlds: is that what you meant?
-2. Does "Present" become the fourth pillar?
-3. May the project use recorded sound for tyres, rain and passing cars?
-
-On a yes: the pillar and the new milestones go into `vision.md`, the steps become backlog items, and the one
-kilometre gets its own spec.
+1. One country with an uneven future, instead of two worlds: **yes**, adopted 2026-12-24.
+2. "Present" as the fourth pillar: **yes**, adopted 2026-12-24.
+3. May the project use recorded sound for tyres, rain and passing cars? **Still open**; needed before F-69 is
+   specced.

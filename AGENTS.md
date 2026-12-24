@@ -2,7 +2,7 @@
 
 A traffic driving game on Dutch roads about being part of traffic, not racing through it. JavaScript,
 Three.js, Vite. `README.md` explains what is simulated and how to run each tool;
-`docs/vision.md` holds the vision, the pillars (Authentic, Readable traffic, Calm), how items are
+`docs/vision.md` holds the vision, the pillars (Authentic, Readable traffic, Calm, Present), how items are
 scored and the milestones; `BACKLOG.md` holds every feature by ID, in the vibeview format
 (`~/Desktop/vibeview/FORMAT.md`). Read the pillars before proposing anything.
 

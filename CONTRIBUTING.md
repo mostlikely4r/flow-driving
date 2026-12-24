@@ -10,8 +10,10 @@ The pillars in [docs/vision.md](docs/vision.md), in this order:
 1. **Authentic.** Dutch rules, roads, signs and driver habits.
 2. **Readable traffic.** Situations you can see building up and predict.
 3. **Calm.** Nothing rewards speed, reflexes or risk.
+4. **Present.** Light, sound and weight that make you forget the screen. It never wins from the other
+   three.
 
-Visual quality is a quality bar, not a reason on its own. Read the vision and the pillars in
+Read the vision and the pillars in
 `docs/vision.md` before proposing a feature; a change that breaks one of them will be asked to change,
 however nice it looks.
 

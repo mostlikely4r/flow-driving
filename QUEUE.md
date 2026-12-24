@@ -2,6 +2,18 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-33 · Land beside the road · spec
+- state: queued
+- who: pair
+- backlog: F-68
+- added: 2026-12-24
+
+Start with which stretch of the A12 it should feel like. Then banks, ditches, trees that hold up close, haze
+and the night horizon, straight into the game. The N-road (Q-23) changes the scenery too: don't build
+the two at the same time.
+
+Tier pair: the look is the user's call.
+
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -59,6 +71,62 @@ Spec all four slices of F-61 (corridor model, coupling at the window edges, sign
 jam explainer); build slice 1 first. Start from Q-17's measured numbers.
 
 Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
+
+## Q-34 · Sound of the road and the wet road · spec
+- state: queued
+- who: pair
+- backlog: F-69
+- added: 2026-12-24
+
+Tyres, passing cars, rain on the roof, and lights mirrored in the road (F-24 slice 2). First ask the user
+whether recorded sound is allowed.
+
+Tier pair: the open question decides the approach.
+
+## Q-35 · A crash that convinces: the spike · spec
+- state: queued
+- who: pair
+- backlog: F-70
+- added: 2026-12-24
+
+Agree what a convincing crash is, then plan a cheap throwaway test before anything goes into the game.
+
+Tier pair: high risk, and only the user can say when it convinces.
+
+## Q-36 · The train beside the motorway · spec
+- state: queued
+- who: pair
+- after: Q-33
+- backlog: F-49
+- added: 2026-12-24
+
+A lit intercity keeping pace in the dark. Compare the cheaper crossing (see F-49) with the stretch alongside.
+It stands in the land from Q-33.
+
+Tier pair: where it runs and how often is a design choice.
+
+## Q-37 · A drive with a beginning and an end · spec
+- state: queued
+- who: pair
+- after: Q-23
+- backlog: F-34
+- added: 2026-12-24
+
+Destination, navigation (F-33), arriving, and the logbook in plain words (F-71). Needs the N-road.
+
+Tier pair: this sets the shape of a whole drive.
+
+## Q-38 · The first piece of future · spec
+- state: queued
+- who: pair
+- after: Q-33
+- backlog: F-48
+- added: 2026-12-24
+
+Two kilometres where the old A12 meets the guideway. Read the pictures back to the user and get a yes on the
+concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
+
+Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
 

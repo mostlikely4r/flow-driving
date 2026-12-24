@@ -6,6 +6,10 @@ The backlog itself is [BACKLOG.md](../BACKLOG.md); this page holds the rules it 
 
 **An authentic Dutch driving simulator where the game is being part of traffic.**
 
+You drive home through one Netherlands where the promised future arrived, but not everywhere: old
+next to new, with the same rules, drivers and physics on every road. The full picture is in
+[future-vision.md](future-vision.md), adopted 2026-12-24.
+
 ## Design pillars
 
 The pillars decide arguments. When two good ideas conflict, the pillar order says which one wins.
@@ -18,8 +22,16 @@ The pillars decide arguments. When two good ideas conflict, the pillar order say
 3. **Calm.** Nothing rewards speed, reflexes or risk. Pressure comes from the flow, never from
    a timer or a score.
 
-Visual quality (car models, lighting) is a *quality bar*, not a pillar. It matters, but it never
-justifies a feature on its own.
+4. **Present.** It feels like being there. Light, sound and weight serve the moment you forget the
+   screen.
+
+Present comes last, so it never wins from the other three: glare may dazzle but never hides a brake
+light you need, there is no camera shake for excitement, and a boring stretch of A12 stays boring.
+Within it, **the weakest thing in view sets the quality**: what we can't yet draw or move
+convincingly stays out, or far away.
+
+In the parts where the future arrived, Authentic means true to what people around 1990 believed.
+The traffic stays real Dutch drivers.
 
 ## How to score
 
@@ -42,9 +54,19 @@ prototype) before committing to them.
 - **M2: The road breathes.** Traffic enters and leaves the motorway through on-ramps and exits.
   Bottlenecks create jams that form and clear again, matrix signs react, and it rains.
 - **M3: Going somewhere.** You drive a real route from A to B: take the exit, cross a
-  klaverblad (cloverleaf) junction, follow navigation and continue on an 80 km/h N-road.
+  klaverblad (cloverleaf) junction, follow navigation and continue on an 80 km/h N-road. The drive
+  has a beginning and an end, and the car keeps a logbook. *Done when you drive home for twenty
+  minutes and want to tell someone what happened.*
+- **M4: Worth looking at.** Land, light, sound and weight on the motorway we have, built straight
+  into the game. Runs beside M2 and M3; the number is a name, not an order. *Done when a random
+  screenshot at dusk makes someone ask what game that is.*
+- **M5: The first piece of future.** Two kilometres where the old A12 meets the guideway. *Done when
+  you drive it a second time just to look around.*
 - **Horizon: Town.** Urban and suburban driving: cyclists, right-turn checks, right of way.
-  This is a separate game-sized scope and is parked until M3 has been delivered.
+  This is a separate game-sized scope and is parked until M3 and M5 have been delivered. It
+  starts with a cyclist who moves like a person.
+- **Horizon: The Markerwaard.** The polder that was never drained, as the place where the future went
+  furthest. After Town.
 
 ## Done before the backlog
 
