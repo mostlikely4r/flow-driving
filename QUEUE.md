@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-33 · Land beside the road · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-68
 - added: 2026-12-24
