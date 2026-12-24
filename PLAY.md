@@ -3,18 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-13 · Pre-move drift: no snap before a lane change
-- from: Q-30
-- plan: docs/specs/F-53-audit.md
-- added: 2026-12-14
-
-`npm run dev` with `?scenario=wave` (busy, many lane changes), or any free play at traffic 12+: watch
-a car in the middle lane a few lengths ahead from the cockpit view. Its edge toward the line now eases
-out and back over a second or more, never a twitch; a car that wants the lane but does not signal
-stays leaning for at least 3 s before it eases back; after you flash a car that is not already
-wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
-clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
-
 ## P-15 · Own cars and sky: behind a lorry, next to a van
 - from: Q-32
 - plan: docs/specs/F-67-own-cars-and-sky.md
@@ -25,6 +13,19 @@ next to a van; then the same by day and at night. Look at the cab, the trailer's
 curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
 
 ## Passed
+
+## P-13 · Pre-move drift: no snap before a lane change
+- from: Q-30
+- plan: docs/specs/F-53-audit.md
+- added: 2026-12-14
+- passed: 2026-12-24
+
+`npm run dev` with `?scenario=wave` (busy, many lane changes), or any free play at traffic 12+: watch
+a car in the middle lane a few lengths ahead from the cockpit view. Its edge toward the line now eases
+out and back over a second or more, never a twitch; a car that wants the lane but does not signal
+stays leaning for at least 3 s before it eases back; after you flash a car that is not already
+wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
+clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
 
 ## P-11 · The roundabout with traffic on it
 - from: Q-29
