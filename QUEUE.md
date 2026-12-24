@@ -156,7 +156,7 @@ behind stops and zips past, and the drive ends.
 Tier pair: it depends on the user's verdict.
 
 ## Q-36 · The train beside the motorway · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-33
 - backlog: F-49
