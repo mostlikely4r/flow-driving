@@ -51,17 +51,7 @@ Read by `/spec` and `/build`.
   `npm run bottest`, `npm run worldtest` and `npm run junction`. Note in the plan how long they took the first time, so
   this list can be trimmed.
 - **Background only:** `npm run playtest` runs and other multi-minute drives, with output to a log.
-- **Review:** from the repo root, against the uncommitted tree. Run `git add -N <new files>`
-  first so new files show in `git diff`. Codex refuses `--uncommitted` together with a prompt, so
-  the prompt names the tree itself:
-
-      codex exec review -m gpt-6-luna "Review the uncommitted changes (git diff, new files
-      included). This change builds <plan path>. Judge it against that plan, AGENTS.md and the
-      pillars in docs/vision.md: report bugs, missed plan requirements and checks missing; skip
-      style nits. When you say the change misses or misreads the plan, quote the plan's line. When
-      you say a file:line is wrong, give the line it should be. Touched: <files>. Checks: <run>."
-
-  It takes a few minutes; send its output to a log and read the end.
+- **Review also against:** the pillars in `docs/vision.md`.
 
 - **Done also means:** the BACKLOG item's `status:` field is updated (`built`, or `building`
   while slices remain) and its text gets a line on what was built, in its usual style.
@@ -78,6 +68,18 @@ Read by `/spec` and `/build`.
   triaging notes with the user. Triage one note at a time, with the user: fix it now, queue it,
   backlog it or drop it; delete the note in the same change, and name the id it became in the
   commit message (`inbox: I-3 → F-41`) — or in the handoff, where the operator owns commits.
+- **Worktrees:** a thread working in a git worktree lands its finished work on the main branch
+  itself, as `/build`'s Done says; nobody may come back to merge it. `check.ts --ready` and
+  `--pick` print `unlanded:` for a branch whose queue work never reached the main branch.
+- **Review:** `/build`'s review runs on pi, with read-only tools, before you commit. From the
+  repo, name the plan, the checks you ran and every file you touched, in any repo:
+
+      node ~/Desktop/vibeview/scripts/review.ts --plan <plan> --checks "<what ran>" <files>
+
+  It takes a few minutes: run it in the background with its output in a log. If its first model
+  fails, it goes on to the backup by itself: mention that in one line, and never wait for a fix
+  or try one. What this project wants judged besides the plan and this file is under **Review also
+  against**, if it has that line.
 - **Build notes:** never go in `AGENTS.md`; how a thing works now goes where the project's
   `AGENTS.md` says (a file per area, read on demand).
 - **Shared files:** the commands in `.claude/commands/` and this block come from
