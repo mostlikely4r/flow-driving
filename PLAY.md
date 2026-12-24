@@ -98,17 +98,18 @@ stays leaning for at least 3 s before it eases back; after you flash a car that 
 wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
 clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
 
+## Passed
+
 ## P-14 · Own cars and sky: dusk rain and day, old beside new
 - from: Q-31
 - plan: docs/specs/F-67-own-cars-and-sky.md
 - added: 2026-12-23
+- passed: 2026-12-24
 
 `npm run dev`, set Time of day to Dusk and tick **Rain**, and drive five minutes in traffic. Then switch
 to Day without rain. Watch the sky slide over the car you follow, its brake lights on the wet road, and
 your mirrors. Add `?look=old` to the address and reload to compare. Vans and lorries are still the old
 ones.
-
-## Passed
 
 ## P-12 · The split with traffic choosing: cars sorting into two lane groups
 - from: Q-22
