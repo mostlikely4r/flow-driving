@@ -491,6 +491,9 @@ blinds the car behind for its 1–2 s grace before it lifts off to 75 m or overt
 and the fog closing in when your eye is in it, wipers, an overcast sky and a darker road, the bot
 blinded too, and `npm run rain` (closure 86% of dry). Slice 2: reflections, sound.
 
+Slice 2 specced 2026-12-24 in [docs/specs/F-69-sound-and-wet-road.md](docs/specs/F-69-sound-and-wet-road.md): soft streaks under every
+lamp in the rain, no true mirror (step 5, Q-45); the rain's sound is in the same plan (Q-44).
+
 Later: "bij nat wegdek" signs (a 90 with that sub-sign, seen on Dutch roads) belong on sharper
 bends, which the road doesn't have yet (curves, M3); some drivers would slow for them, some not.
 
@@ -1377,18 +1380,23 @@ bank and a tree belt alternate every 1–3 km. Slice 1: the black sky in the mir
 Slice 2: the night horizon and far landmarks (Q-40).
 
 ## F-69 · Sound of the road
-- status: idea
+- status: specced
 - priority: P1
 - value: 4
 - effort: M
 - risk: Med
 - pillar: Present
 - milestone: M4
+- plan: docs/specs/F-69-sound-and-wet-road.md
 
 Tyres that change with surface, speed and wet; each passing car a short swell and a lorry a wall; rain
 on the roof, the indicator relay, the seat. All sound is synthesised today, and tyres and rain are where
 that shows most. Decided 2026-12-24: the game may use recorded sound for tyres, rain and passing cars. Specced
 together with the wet road (F-24 slice 2).
+
+Specced 2026-12-24 ([docs/specs/F-69-sound-and-wet-road.md](docs/specs/F-69-sound-and-wet-road.md)): free CC0 recordings (the user's
+choice) for tyres, passing cars, rain and wipers; engine and small sounds stay made by code. Q-43: choose the recordings
+together. Q-44: build the sound. The wet road (F-24 slice 2) is Q-45.
 
 ## F-70 · A crash that convinces
 - status: idea

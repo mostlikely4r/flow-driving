@@ -96,16 +96,40 @@ Slice 2: a board over the road and a strip map in the dash that show the jams ah
 
 Tier strong: a new screen in the cockpit and signs that must stay readable at speed.
 
-## Q-34 · Sound of the road and the wet road · spec
-- state: in progress
+## Q-43 · Sound, step 0: listen and choose the recordings · other
+- state: queued
 - who: pair
 - backlog: F-69
+- plan: docs/specs/F-69-sound-and-wet-road.md
 - added: 2026-12-24
 
-Tyres, passing cars, rain on the roof, and lights mirrored in the road (F-24 slice 2). First ask the user
-whether recorded sound is allowed.
+The user listens to the CC0 candidates in the plan and picks; the agent checks each licence and fetches only what the
+user has said yes to. A clean dry lorry is still to be found.
 
-Tier pair: the open question decides the approach.
+Tier pair: an agent cannot hear them.
+
+## Q-44 · Sound, steps 1–4: tyres, passing cars, rain · build
+- state: queued
+- who: strong
+- after: Q-43
+- backlog: F-69
+- plan: docs/specs/F-69-sound-and-wet-road.md
+- added: 2026-12-24
+
+Slice 1, then stop for the user to try.
+
+Tier strong: mixing by measurement only, without being able to listen.
+
+## Q-45 · Wet road, step 5: lamps mirrored in the road · build
+- state: queued
+- who: strong
+- backlog: F-24
+- plan: docs/specs/F-69-sound-and-wet-road.md
+- added: 2026-12-24
+
+Slice 2, independent of the sound. Not at the same time as Q-39.
+
+Tier strong: shader work that has to stay readable by eye.
 
 ## Q-35 · A crash that convinces: the spike · spec
 - state: queued
@@ -153,6 +177,16 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-34 · Sound of the road and the wet road · spec
+- state: done
+- done: 2026-12-24
+- who: pair
+- backlog: F-69
+- plan: docs/specs/F-69-sound-and-wet-road.md
+- added: 2026-12-24
+
+Specced: CC0 recordings chosen with the user (Q-43), the sound (Q-44), streaks under lamps in the rain (Q-45).
 
 ## Q-18 · Far traffic: jams born kilometres ahead · spec
 - state: done

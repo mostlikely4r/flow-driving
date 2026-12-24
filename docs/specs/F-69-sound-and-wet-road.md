@@ -1,0 +1,179 @@
+# F-69: the sound of the road, and lamps mirrored in the wet (with F-24 slice 2)
+
+Status: specced 2026-12-24. First the recordings are chosen with the user, then two build slices; stop after slice 1
+for the user to try.
+
+## Why
+
+- The vision (`docs/future-vision.md`, adopted 2026-12-24) calls sound half of presence and the cheapest half.
+- *Decided (user, 2026-12-24):* the game may use **recorded sound** for tyres, rain and passing cars.
+- *Decided (user, 2026-12-24):* the recordings are **free CC0 recordings**.
+- *Decided (user, 2026-12-23):* the wet-dusk jam is a picture they love. Lamps doubled in the road are the heart of it.
+
+Where the premises come from:
+
+| Premise | Source |
+|---|---|
+| Tyres and rain are where made-up sound is weakest | the vision; the user agreed to recordings for them |
+| Fitting CC0 recordings exist | looked up 2026-12-24, from titles and descriptions; **nobody has listened to them yet** |
+| Loops from different cars and microphones will sound like one place | **a guess**, and the main risk; slice 1 stops for a try |
+| Streaks give the wet look without a true mirror | **a guess**; slice 2 is small, so it is cheap to find out |
+
+Everything not marked *decided* is a proposal: the builder may change numbers and names if a look, a listen or a measurement
+says so, and notes why here.
+
+## The picture
+
+At 100 you mostly hear your own tyres, not the engine. The asphalt changes from quiet to coarse, and you notice before you see
+it. A car goes by as a short swell. A lorry is a wall that you slide along. Then it rains: a steady patter on the roof,
+the hiss of water under the tyres, the wipers. You pass under a bridge and for one second the rain stops. It is dusk, the queue
+stands still, and every tail lamp has a long red streak below it in the road.
+
+## Baseline
+
+- `src/audio.js`: everything is made by code. Tyres and wind are filtered noise that follows speed. The six nearest vehicles have
+  a voice each, the same noise with a different filter for a lorry, with direction and a Doppler effect. Engine from
+  three oscillators; horn, relay, beeps, scrape and crash too.
+- It knows nothing of rain, wipers or the road surface.
+- `src/main.js` picks the nearest vehicles and passes `interior` for the cockpit view.
+- The radio is a separate `<audio>` element (`src/radio.js`).
+- `src/wipers.js`: one sweep up and back takes 1.2 s.
+- `Scenery.setWet`: darker, slightly glossier asphalt. No lamp shows in the road. Lamp glows are one additive draw call
+  (`GlowSystem` in `src/fx.js`, filled by `TrafficView.glowPart`).
+- The whole build is about 1 MB.
+
+## Rules
+
+- **Looks and sound only.** Nothing in the sim, bot or journal changes.
+- **CC0 only**, checked on the file's own page on the day it is fetched. Not "royalty free", not CC BY, not "free for games".
+- **Calm:** no sound startles. Nothing is louder than the tyres at 100, except a crash and the horn.
+- **Never a hole:** if a file fails to load, today's made-up sound plays in its place.
+- **Swapping a sound means replacing one file.** The user may put in their own recordings later.
+- **Readable:** a streak never looks like a lamp, and never hides a line, a brake lamp or an indicator.
+
+## Step 0. Choosing the recordings (with the user)
+
+An agent cannot hear them, so the user listens and picks. Then fetch the picks: the user's yes to the exact list, with file
+names and sizes, comes before any download. Freesound needs an account for the originals, so the user downloads those
+themselves; BigSoundBank showed plain download buttons.
+
+Candidates, all listed as CC0 on 2026-12-24 (Freesound through its CC0 filter, so check each page):
+
+| Needed | Candidates |
+|---|---|
+| Tyres inside, dry | Freesound: *Highway drive interior* (gecop, 0:50, steady, Belgian motorway); *191115_SkodaRoomster_Autobahn_ST* (blaukreuz, 4:42); *Car Interior 1–3* (callmethefoo, same car on different surfaces). BigSoundBank: *Car interior, 90 km/h* (3:14); [*Car, Interior, 80km/h*](https://bigsoundbank.com/car-interior-80km-h-s0505.html) (1:01) |
+| Tyres inside, wet | Freesound: *Drive Car in Rain Interior with Windshield wiper* (Borgory, 4:33); *carinteriorrain_long* (j1987, 13:18, mp3) |
+| Car passing, dry | Freesound: *Traffic passing by on freeway* (nickeverest69, 2:10) |
+| Car passing, wet | Freesound: *Passing Car (Wet road)* (Breviceps, 0:06, about 100 km/h); *single car drives by on a wet country road* (Garuda1982, 0:39) |
+| Lorry passing | Freesound: *Cars and trucks passing by on a wet road* (klau78, 1:33). A clean dry one is **still to be found** |
+| Rain on the roof | BigSoundBank: [*Rain on car roof*](https://bigsoundbank.com/rain-on-car-roof-s1293.html) (1:50); *Big rain on car roof* (1:23) |
+| Wipers | BigSoundBank: *Windshield wipers, slow #1–#3*; Freesound: *Car wipers* (domenicodr, 0:45) |
+
+- Listen for: no voices, music, blinker or gear change in the piece you use, a steady speed, and little engine.
+- Two dry pieces are needed that differ clearly: a quiet and a coarse surface, from the same car if possible.
+- Originals go outside the repository. `docs/sound-credits.md` lists every file: title, maker, page, licence, date and which seconds
+  are used. CC0 does not ask for credit; we give it anyway.
+- Cut and compress with ffmpeg, which is on this machine (checked 2026-12-24).
+
+## Slice 1: the sound
+
+### Step 1. The sound files
+
+- Short mono pieces in `src/sounds/`, compressed, **at most 2 MB in all**: loops of 6–15 s, passes of 3–6 s.
+- `src/sounds.js` loads them after the start screen shows, so the first picture is not later than today. It holds one table:
+  name, file, volume, and the speed it was recorded at.
+- Loops are joined in code with a crossfade, so the compression leaves no click. Two copies of a loop run a different
+  length apart, so you do not hear it repeat.
+
+### Step 2. Your own tyres
+
+- Three loops, blended: quiet asphalt, coarse asphalt, wet. Volume and pitch follow speed, pitch by no more than about 20%
+  either way. Below 30 km/h they fade to a soft roll and are silent at a stop.
+- **Surface:** a function of `s` and the seed: mostly quiet asphalt, with stretches of 1–4 km that are coarse. The change is a
+  seam you hear once. The coarse stretches also look a little lighter.
+- Wet: the wet loop comes up and the coarse difference shrinks. After rain is switched off it fades over a few seconds.
+- Grass, water, wind and scraping stay made by code.
+- The engine stays made by code, but quieter at steady speed: at 100 the tyres are clearly louder. It comes forward when you accelerate.
+
+### Step 3. The others
+
+- **Along with you:** cars that pass slowly have a steady loop placed where the car is, as now, with a car and a lorry version, dry and wet.
+- **Oncoming:** they flash by, so they get a recorded pass, started so that its peak falls when the car is beside you.
+- **A lorry** is a wall: low and wide, all along its length instead of one point. In the rain it adds the hiss of its spray.
+- Eight voices instead of six, chosen by how loud they would be instead of only by distance.
+- Inside, everything outside is duller and softer. In the bonnet and chase views it is open.
+- In a standing queue it becomes quiet: idling engines close by, the rain, and nothing else.
+
+### Step 4. The rain and the wipers
+
+- Rain on the roof in the cockpit view; a softer, open rain in the others. Not louder with speed.
+- **Under a bridge the roof goes quiet** for as long as you are under it.
+- Each wiper sweep sounds in time with the blade you see.
+- The radio stays easy to follow with rain at 100; lower the road, not the radio.
+
+**Stop here for the user to try.** The answer does not change slice 2, so its play item does not block.
+
+## Slice 2: lamps in the wet road
+
+### Step 5. The streaks
+
+- For each lamp that shows a glow, in rain: a long soft streak on the road below it, towards you, in the lamp's colour. Tail,
+  brake, indicator, head and running lights, lorry markers, street lamps and lit matrix faces.
+- It lies on the road at the place where a mirror would show the lamp, given its height and your eye's height, and is
+  stretched along your line of sight. As ground geometry it goes behind cars that stand in front of it.
+- **Broken up:** the asphalt's grain and the wheel tracks cut through it, so it shimmers as you move and is never a clean stripe.
+  Stronger further away, weaker near your bonnet.
+- **By light:** strong at dusk and at night, faint by day and in grey.
+- About 250 m far, one draw call, in the manner of `GlowSystem`. In the main view only: it is made for one eye point, so the
+  mirrors do not get it.
+- The wet asphalt gets smoother in the wheel tracks, so the sky shows there too.
+- Not on grass, and not on a dry road.
+
+## Edge cases
+
+- Sound off (mute), volume 0, a paused game and a tab in the background: all loops stop, and return without a bang.
+- The browser gives no sound until the first click, as now.
+- You switch rain, time or view while driving: everything blends in under a second.
+- Crossing to the other carriageway: "oncoming" is then the side you came from.
+- The promised world: same sounds. Its own come with F-48.
+- Lamps on ramps, the roundabout and flyovers have a height: the streak lies on the road under the car, not at y = 0.
+- A hundred lamps in a wet jam: streaks add up to a red glow, never to white.
+
+## How we'll know
+
+After each slice:
+
+- The full check from `AGENTS.md`, with the sim tools printing the same as before. Run independent tools side by side, but never
+  next to `perf`.
+- `npm run perf -- cockpit`: at most 5% more frame time and 5 more draw calls than before, in the same sitting.
+- **Slice 1:** new `tools/soundtest.js` (`npm run soundtest`), under a minute, in a headless browser: renders fixed situations to a
+  file (standing, 50, 100, coarse, wet, a lorry passing, under a bridge) and checks that nothing clips, that loop seams have no jump, that 100 is
+  louder than 50 and standing is quiet, and that the tyres are above the engine at a steady 100. It also checks the size of the folder,
+  that every file is in `docs/sound-credits.md`, and that a missing file falls back.
+- **Slice 2:** `node tools/lookshots.js` for rain at dusk, night and day, in moving traffic and in a queue. Beside them:
+  `docs/media/future/rain.jpg` and `look-wet.jpg`. Brake lamps and indicators still stand out at 150 m.
+- A tool cannot say whether it sounds right. That is the user's try.
+
+**Try it (slice 1):** headphones on, `npm run dev`, cockpit, Day at 100. Drive until the road surface changes, and pass a lorry
+slowly. Then switch on **Rain** and drive under a bridge. Does anything sound like a loop, or like a different car?
+
+**Try it (slice 2):** Dusk with **Rain**, and stop at the back of a queue. The tail lamps should stand double in the road.
+
+## Not doing
+
+- A true mirror of the scene in the road: it draws everything again, and that room is for the land and the train.
+- Recording it ourselves now; single files can be replaced later.
+- Recorded engine, horn or indicator.
+
+## Needs first
+
+F-24 slice 1 and F-67 are in the repo. Slice 1 needs step 0. Slice 2 needs nothing. The land (Q-39) also touches `src/scenery.js` and
+`src/main.js`: do not build at the same time as the step 2 surface or slice 2.
+
+## Not in this build
+
+- The crash's sound: with the crash (F-70).
+- Thumps of bridge joints and the rumble of the edge line. The motorway hardly crosses a bridge yet; that comes with the river bridge (F-58).
+- Trains, planes, wind over a bridge, tunnels, a bicycle bell: with the things themselves.
+- Radio presenter and traffic reports.
+- Puddles, standing water and loss of grip.
