@@ -3,15 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-3 · A drive with F8 marks, for the bot calibration
-- from: Q-5
-- plan: docs/F-37-proefrit.md
-- added: 2026-11-26
-
-`npm run dev` and drive 20 minutes of ordinary free play, pressing F8 every time a car (or you) does
-something that feels wrong or exactly right. Of the 13 journals so far only the first has marks;
-slice 4 of Proefrit needs your "felt wrong" marks to tune the detectors and fit the `jij` bot.
-
 ## P-4 · Rain: spray behind a lorry, the traffic spreading out
 - from: Q-14
 - plan: docs/specs/F-24-rain.md
@@ -98,6 +89,16 @@ next to a van; then the same by day and at night. Look at the cab, the trailer's
 curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
 
 ## Passed
+
+## P-3 · A drive with F8 marks, for the bot calibration
+- from: Q-5
+- plan: docs/F-37-proefrit.md
+- added: 2026-11-26
+- passed: 2026-12-24
+
+`npm run dev` and drive 20 minutes of ordinary free play, pressing F8 every time a car (or you) does
+something that feels wrong or exactly right. Of the 13 journals so far only the first has marks;
+slice 4 of Proefrit needs your "felt wrong" marks to tune the detectors and fit the `jij` bot.
 
 ## P-1 · Proefrit frames: the six moments with their stills
 - from: Q-5
