@@ -15,7 +15,8 @@ code.
 - Mark the user's own calls *decided*; mark my proposals as such.
 - Say where each premise comes from: the user's own use or play, a log or measurement, or a guess.
   If the plan rests on a guess, make step 1 the smallest version the user can try, and write
-  "stop here for the user to try" after it.
+  "stop here for the user to try" after it. Each such stop says whether the answer changes the
+  next slice ("the answer changes what comes next") or not; only then does its play item block.
 - Make it self-contained: someone with no access to this chat must be able to build from it.
   Name the files and systems it touches, the rules, edge cases, and how we'll know it works.
 - "How we'll know" has the checks (tests, probes, runs) and a **Try it** line: what the user does,
@@ -26,7 +27,8 @@ code.
 
 If the project has a `QUEUE.md` (format: `~/Desktop/vibeview/FORMAT.md`):
 
-- When you start, set the queue entry for this work to `state: in progress`, if there is one.
+- When you start, claim the queue entry for this work, if there is one: `state: in progress`,
+  committed on its own and landed on the main branch at once (`FORMAT.md`, *When you start an entry*).
 - When the plan is saved, move that entry to the top of `## Done` (`state: done`,
   `done: <YYYY-MM-DD>`), and add a `build` entry for the same work at the top of the queue, with
   `plan:` set to the plan path (and `backlog:` if it has an item).
