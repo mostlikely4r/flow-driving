@@ -622,6 +622,9 @@ archetype letters; the diagram shows your lane's trajectories over 80 s so waves
 
 Voice and HUD arrow, with the blue signs matching the route.
 
+The screen itself comes with F-61 slice 2 (Q-42): a strip map in the dash with the jams ahead, silent. This item adds the
+destination and the route.
+
 ## F-34 · Trip mode
 - status: idea
 - priority: P2
@@ -1167,13 +1170,14 @@ apply inside these worlds, Readable and Calm still do: the traffic stays real Du
 before M3 and F-48 are done; pick one to spike first.
 
 ## F-61 · Far traffic: jams born kilometres ahead
-- status: idea
+- status: specced
 - priority: P1
 - value: 5
 - effort: L
 - risk: High
 - pillar: Readable
 - milestone: M2
+- plan: docs/specs/F-61-far-traffic.md
 
 A jam you drive into was usually started 5–15 minutes earlier, kilometres further on, by something
 that has long cleared: the wave travels back at 15–20 km/h and you see nothing at its cause. Our
@@ -1199,6 +1203,11 @@ Near-layer numbers (F-22, 2026-11-28, `npm run jams`, limit 100, mixed traffic):
 ~2,200); start wave ~17 km/h back (17–18.5 between runs); closure 3 → 2 passes ~42 veh/min
 (rolling zip, 2026-11-29: ~42 with lorries, the mean of d 14 and 20; ~47–49 cars only). Queued as a spec (Q-18), after Q-17. Spec it against F-30's graph and route frame
 (`docs/specs/F-30-splits.md`, 5.1): edges open at both ends, merges and diverges as nodes.
+
+Specced 2026-12-24 ([docs/specs/F-61-far-traffic.md](docs/specs/F-61-far-traffic.md)): the user chose a rush hour (Quiet /
+Normal / Rush hour, Normal unchanged) and road signs plus a navigation screen that show jams ahead; no radio. A rough
+model showed that jams outlive their closure from about density 18, and that on-ramps alone make none. Q-41: far layer,
+seam, menu, `?scenario=farjam`. Q-42: text boards and navigation.
 
 ## F-62 · Speedometer reads like a real one
 - status: idea

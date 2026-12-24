@@ -72,17 +72,29 @@ using both lanes to the end in a queue, the bot reading the boards, free play pl
 
 Tier strong: a second closure kind through the sim, the MSI, the scenery and the bot.
 
-## Q-18 · Far traffic: jams born kilometres ahead · spec
-- state: in progress
-- who: pair
-- after: Q-19
+## Q-41 · Far traffic, steps 1–4: rush hour and a jam that comes to you · build
+- state: queued
+- who: strong
 - backlog: F-61
-- added: 2026-11-27
+- plan: docs/specs/F-61-far-traffic.md
+- added: 2026-12-24
 
-Spec all four slices of F-61 (corridor model, coupling at the window edges, signs and radio, the
-jam explainer); build slice 1 first. Start from Q-17's measured numbers.
+Slice 1, then stop for the user to try. Normal must keep every baseline identical. Not at the same time as
+Q-23 or Q-28: they touch the same files.
 
-Tier pair: an architecture choice (a second traffic model) the rest of the sim leans on.
+Tier strong: a second traffic model joined to the first one at the window's edge.
+
+## Q-42 · Far traffic, steps 5–6: text boards and the navigation · build
+- state: queued
+- who: strong
+- after: Q-41
+- backlog: F-61
+- plan: docs/specs/F-61-far-traffic.md
+- added: 2026-12-24
+
+Slice 2: a board over the road and a strip map in the dash that show the jams ahead.
+
+Tier strong: a new screen in the cockpit and signs that must stay readable at speed.
 
 ## Q-34 · Sound of the road and the wet road · spec
 - state: queued
@@ -141,6 +153,17 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-18 · Far traffic: jams born kilometres ahead · spec
+- state: done
+- done: 2026-12-24
+- who: pair
+- after: Q-19
+- backlog: F-61
+- plan: docs/specs/F-61-far-traffic.md
+- added: 2026-11-27
+
+Specced: a rush hour with a far layer behind it, then road signs and a navigation screen (Q-41, Q-42).
 
 ## Q-33 · Land beside the road · spec
 - state: done
