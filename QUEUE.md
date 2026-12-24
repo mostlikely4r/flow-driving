@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-32 · Own cars and sky, steps 5–6: vans, lorries, old look out · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-31
 - backlog: F-67
