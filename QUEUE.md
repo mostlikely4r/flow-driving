@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-40 · Land, steps 6–7: night horizon and far landmarks · build
-- state: in progress
-- who: strong
-- after: Q-39
-- backlog: F-68
-- plan: docs/specs/F-68-land.md
-- added: 2026-12-24
-
-Slice 2: the glow over far towns, black tree lines against it, and a landmark every few kilometres.
-
-Tier strong: night light and fog have to match by eye.
-
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: queued
 - who: strong
@@ -191,6 +179,18 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-40 · Land, steps 6–7: night horizon and far landmarks · build
+- state: done
+- done: 2026-12-25
+- who: strong
+- after: Q-39
+- backlog: F-68
+- plan: docs/specs/F-68-land.md
+- added: 2026-12-24
+
+Built: the glow of far towns and greenhouses at night with black tree lines against it, and a far landmark every few
+kilometres ([plan](docs/specs/F-68-land.md)). To try: P-17.
 
 ## Q-39 · Land, steps 1–5: mirror sky, ground, trees, haze · build
 - state: done

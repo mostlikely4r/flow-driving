@@ -81,6 +81,28 @@ const blockM = () => ((CONFIG.junctionEveryKm[0] + CONFIG.junctionEveryKm[1]) / 
 export const junctionHalf = () => Math.max(520 + 330, 15 + CONFIG.rampRoadM + CONFIG.rampStripM + 115);
 const MIN_RUN = 1200, MAX_RUN = 3200; // with both tapers in
 
+/**
+ * What is planned between junction b − 1 and junction b, from the seed alone: the free
+ * land [a, z], the enclosed stretch's [from, to] or null, and `only`, the one side it is
+ * on (0: both). It knows nothing of estates and split zones, which `gapOf` takes off it.
+ */
+function planOf(b, salt) {
+  const half = junctionHalf();
+  const a = junction(b - 1).sBridge + half, z = junction(b).sBridge - half;
+  const len = z - a;
+  if (len < MIN_RUN) return { a, z, run: null, only: 0 };
+  let want = clamp(len * (0.74 + 0.26 * h(b, 1, salt)), MIN_RUN, Math.min(len, MAX_RUN));
+  let from = a + (len - want) * h(b, 2, salt);
+  // (block 0's junction is at 2,500: free play starts in the open and drives
+  // into its first corridor within the first minute)
+  if (b === 0 && z > 1500) {
+    from = 260 + 90 * h(b, 2, salt);
+    want = z - from;
+  }
+  const r = h(b, 3, salt); // a third of them on one side only (an estate makes some more)
+  return { a, z, run: [from, from + want], only: r < 0.17 ? 1 : r < 0.34 ? -1 : 0 };
+}
+
 const gaps = new Map();
 /**
  * The land between junction b − 1 and junction b: { a, z, run: {1, -1}, dyke: {1, -1} }.
@@ -88,8 +110,7 @@ const gaps = new Map();
  * inside, or null; `dyke[sg]` a low dyke far out in an open side, or null.
  */
 function gapOf(b, salt) {
-  const half = junctionHalf();
-  const a = junction(b - 1).sBridge + half, z = junction(b).sBridge - half;
+  const { a, z, run, only } = planOf(b, salt);
   const key = `${b}:${salt}:${CONFIG.seed}:${a}:${z}:${nLanes()}`;
   if (gaps.has(key)) return gaps.get(key);
   const g = { a, z, run: { 1: null, [-1]: null }, dyke: { 1: null, [-1]: null } };
@@ -103,22 +124,11 @@ function gapOf(b, salt) {
     }
     return parts.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0] || [a, a];
   };
-  const len = z - a;
-  if (len >= MIN_RUN) {
-    let want = clamp(len * (0.74 + 0.26 * h(b, 1, salt)), MIN_RUN, Math.min(len, MAX_RUN));
-    let from = a + (len - want) * h(b, 2, salt);
-    // (block 0's junction is at 2,500: free play starts in the open and drives
-    // into its first corridor within the first minute)
-    if (b === 0 && z > 1500) {
-      from = 260 + 90 * h(b, 2, salt);
-      want = z - from;
-    }
-    const r = h(b, 3, salt); // a third of them on one side only (an estate makes some more)
-    const only = r < 0.17 ? 1 : r < 0.34 ? -1 : 0;
+  if (run) {
     for (const sg of [1, -1]) {
       if (only && sg !== only) continue;
       const [fa, fz] = free(sg);
-      const x = Math.max(from, fa), y = Math.min(from + want, fz);
+      const x = Math.max(run[0], fa), y = Math.min(run[1], fz);
       if (y - x >= MIN_RUN) g.run[sg] = [x, y];
     }
   }
@@ -155,6 +165,19 @@ export function enclosedAt(s, sg, salt = 0) {
     if (o != null) t *= smooth01((Math.abs(s - o) - 32) / 70);
   }
   return t;
+}
+
+/**
+ * Is one side free of any planned bank all the way from sa to sb? From the plan alone,
+ * so the answer never depends on what has been asked before, nor makes the route
+ * place its splits earlier (landmarks.js builds a chain on it).
+ */
+export function openBetween(sa, sb, sg, salt = 0) {
+  for (let b = Math.floor(sa / blockM()) - 1; b <= Math.floor(sb / blockM()) + 2; b++) {
+    const { run, only } = planOf(b, salt);
+    if (run && (!only || only === sg) && run[1] > sa && run[0] < sb) return false;
+  }
+  return true;
 }
 
 /** The stretch at s: 'open' or 'enclosed', and how far each side has closed (0–1). */

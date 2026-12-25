@@ -1364,7 +1364,7 @@ in the polder instead of being snapped back. Not yet: AI on the ring or the cros
 rules, the bot driving it.
 
 ## F-68 · Land beside the road
-- status: building
+- status: built
 - priority: P1
 - value: 5
 - effort: L
@@ -1386,7 +1386,11 @@ Slice 2: the night horizon and far landmarks (Q-40).
 
 Slice 1 built 2026-12-25 (Q-39): open polder and enclosed stretches with a bank and a tree belt, five kinds of our
 own trees with real leaves and branches, ditches, reeds, far tree lines, a pale blue haze, and sky in the mirrors.
-The car drives on the same ground that is drawn. Left: slice 2 (Q-40).
+The car drives on the same ground that is drawn.
+
+Slice 2 built 2026-12-25 (Q-40): at night two far towns glow low on the horizon, with tree lines, banks and turbines
+black against them, now and then the violet or yellow light of greenhouses, and a far landmark every few kilometres:
+a village with a church tower, a row of greenhouses or a pumping station by a dyke.
 
 ## F-69 · Sound of the road
 - status: specced

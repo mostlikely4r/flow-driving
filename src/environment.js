@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { mulberry32 } from './util.js';
 import { SkyDome, skyTable } from './skyDome.js';
+import { horizonGlows, greenGlowAt } from './horizon.js';
 
 const MODES = {
   day: {
@@ -30,7 +31,7 @@ const MODES = {
   },
   night: {
     sun: 0x8ea6e0, sunI: 0.06, hemiSky: 0x1d2742, hemiGround: 0x0b0c0a, hemiI: 0.055,
-    fog: 0x030408, fogNear: 60, fogFar: 2600, exposure: 1.0, bloom: 0.75, envI: 0.12,
+    fog: 0x07080c, fogNear: 60, fogFar: 2600, exposure: 1.0, bloom: 0.75, envI: 0.12,
   },
 };
 
@@ -68,7 +69,7 @@ const WET = {
     sun: 0xc8a088, sunI: 0.45,
     hemiSky: 0x4d5263, hemiGround: 0x22231e, hemiI: 0.42, fog: 0x55555c, envI: 0.5,
   },
-  night: { fog: 0x05060a, hemiI: 0.03 },
+  night: { fog: 0x07080b, hemiI: 0.03 },
 };
 const WET_FOG_NEAR = 0.5, WET_FOG_FAR = 0.45, WET_EXPOSURE = 0.92;
 
@@ -87,6 +88,51 @@ function sunVector(m) {
   const phi = THREE.MathUtils.degToRad(90 - m.elevation);
   const theta = THREE.MathUtils.degToRad(m.azimuth);
   return new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+}
+
+/**
+ * F-68: the night sky. At and below the horizon it is exactly the fog colour, so far
+ * land fades into it without a line; the towns' glows (horizon.js) are laid over it
+ * from the horizon up, so tree lines and banks stand black against them.
+ */
+function nightMaterial() {
+  const glows = horizonGlows();
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uHor: { value: new THREE.Color() },
+      uDir: { value: glows.map((g) => new THREE.Vector2(Math.sin(g.az), Math.cos(g.az))) },
+      uSize: { value: glows.map((g) => new THREE.Vector2(g.width, g.height)) },
+      uCol: { value: glows.map((g) => new THREE.Vector3(...g.color)) },
+      uOn: { value: new THREE.Vector3(1, 1, 0) }, // the greenhouses' glow comes and goes along the road
+      uRain: { value: 0 },
+    },
+    // (z = w: never cut off by a mirror's far distance)
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
+    fragmentShader: `varying vec3 vDir;
+      uniform vec3 uHor, uOn, uCol[3]; uniform vec2 uDir[3], uSize[3]; uniform float uRain;
+      void main(){
+        vec3 v = normalize(vDir);
+        float h = max(v.y, 0.0);
+        vec3 c = mix(uHor, vec3(0.0010, 0.0014, 0.0042), smoothstep(0.0, 0.35, h));
+        for (int i = 0; i < 3; i++) {
+          float a = acos(clamp(dot(normalize(v.xz + 1e-5), uDir[i]), -1.0, 1.0)) / (uSize[i].x * mix(1.0, 1.7, uRain));
+          float up = h / (uSize[i].y * mix(1.0, 0.6, uRain));
+          // a low bright heart in a wide weak skirt
+          float g = 0.6 * exp(-a * a * 2.2 - up * 1.6) + 0.4 * exp(-a * a * 0.7 - up * 0.6);
+          c += uCol[i] * uOn[i] * g * mix(1.0, 0.45, uRain);
+        }
+        if (v.y < 0.0) c = uHor;
+        // a little noise, or the slow dark gradients show as bands
+        float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5;
+        c = max(c + n * (0.0003 + 0.02 * c), 0.0);
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 export class Environment {
@@ -130,25 +176,7 @@ export class Environment {
 
   makeNightSky() {
     const g = new THREE.Group();
-    const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(4000, 32, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: {},
-        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }` /* F-68: never cut off by a mirror's far distance */,
-        fragmentShader: `varying vec3 vDir; void main(){
-          float h = vDir.y;
-          vec3 zen = vec3(0.002,0.003,0.009);
-          vec3 hor = vec3(0.012,0.011,0.013);  // a faint town glow on the horizon
-          vec3 c = mix(hor, zen, smoothstep(-0.02, 0.3, h));
-          c += vec3(0.012,0.008,0.004) * exp(-max(h,0.0)*22.0);
-          if (h < 0.0) c = vec3(0.004,0.004,0.005);
-          gl_FragColor = vec4(c,1.0);
-        }`,
-      }),
-    );
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), nightMaterial());
     sphere.renderOrder = -10;
     g.add(sphere);
     // stars
@@ -178,6 +206,13 @@ export class Environment {
     return g;
   }
 
+  /** The night sky takes the mode's fog colour at the horizon, and the rain's wider, dimmer glow. */
+  setNightSky(sky, m, rain) {
+    const u = sky.children[0].material.uniforms;
+    u.uHor.value.set(m.fog);
+    u.uRain.value = rain ? 1 : 0;
+  }
+
   /** The mode's numbers for a world (F-48 lays PROMISED over MODES). */
   modeTable(mode, world, rain = false) {
     const m = world === 'promised' ? { ...MODES[mode], ...PROMISED[mode] } : MODES[mode];
@@ -205,6 +240,7 @@ export class Environment {
     if (table) sc.add(this.dome.envMesh(table, m.fog, sunVector(m)));
     else if (mode === 'night') {
       const ns = this.makeNightSky();
+      this.setNightSky(ns, m, rain);
       ns.scale.setScalar(0.02);
       if (rain) ns.children[1].visible = false; // no stars through the cloud
       sc.add(ns);
@@ -242,6 +278,7 @@ export class Environment {
     const table = skyTable(mode, world, this.rain);
     this.dome.set(table, m.fog, night ? this.sunDir : sunVector(m));
     this.nightSky.visible = night;
+    if (night) this.setNightSky(this.nightSky, m, this.rain);
     // the stars and the moon are behind the cloud in the rain
     for (const c of this.nightSky.children.slice(1)) c.visible = !this.rain;
     if (!night) {
@@ -279,7 +316,8 @@ export class Environment {
     if (this.mode) this.setMode(this.mode, world);
   }
 
-  update(focus, time = 0) {
+  update(focus, time = 0, s = 0) {
+    this.nightSky.children[0].material.uniforms.uOn.value.z = greenGlowAt(s);
     // shadow camera follows the player, snapped to texel grid to avoid shimmer
     const texel = 140 / 2048;
     const fx = Math.round(focus.x / texel) * texel;

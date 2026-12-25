@@ -1,13 +1,15 @@
 // F-68: the land's own rules, over 40 km and three seeds (npm run landtest):
 // the verge is untouched to 16 m, no slope steeper than 0.3, flat ground at every
 // junction, estate and split, stretch lengths and share within range, both kinds
-// in free play's first 4 km, and every plant on the ground, off the road.
+// in free play's first 4 km, and every plant on the ground, off the road. And the far
+// landmarks: apart, over open land, off every road, and the same however you ask.
 import { CONFIG } from '../src/config.js';
 import { Route } from '../src/route.js';
 import { pavementEdge, vergeY } from '../src/layout.js';
 import { junctionsNear, junction, overpassS, inSplitZone, inJunction } from '../src/junctions.js';
 import { landY, landRow, rowH, stretchAt, enclosedAt, estatesNear, FIELD_Y, junctionHalf, ditchS } from '../src/land.js';
 import { plantsFor, PLANT_CHUNK } from '../src/planting.js';
+import { landmarksNear, onLandmark } from '../src/landmarks.js';
 import { hash01 } from '../src/util.js';
 
 const KM = 40;
@@ -83,6 +85,29 @@ for (const seed of [CONFIG.seed, 3, 77]) for (const splits of [false, true]) {
     if (w < 55 || w > 125) fail('ditch spacing', w);
   }
 
+  // ---- the far landmarks
+  const marks = landmarksNear(-600, S1, { road: route });
+  const by = [];
+  for (let s = -600; s < S1; s += PLANT_CHUNK) by.push(...landmarksNear(s, s + PLANT_CHUNK, { road: route }));
+  if (JSON.stringify(by) !== JSON.stringify(marks)) fail('landmarks by chunk differ', `${by.length} against ${marks.length}`);
+  if (marks.length < (splits ? 3 : 5)) fail('few landmarks', `${marks.length} in ${KM} km`);
+  marks.forEach((m, i) => {
+    const what = `${m.kind} s ${m.s}`;
+    // (the scenery reaches from 600 m behind you to 2,800 m ahead, plus a chunk either end)
+    if (i && m.s - marks[i - 1].s < 3800) fail('two landmarks in view', what);
+    if (m.d < 400 || m.d > 1200) fail('landmark distance', `${what} d ${m.d}`);
+    if (inSplitZone(m.s - m.r, m.s + m.r)) fail('landmark in a split zone', what);
+    for (let s = m.s - 1000; s <= m.s + 200; s += 20) {
+      if (enclosedAt(s, m.sg) > 0) return fail('landmark behind a bank', what);
+      if (estatesNear(s, s).some((e) => e.sg === m.sg)) return fail('landmark behind an estate', what);
+    }
+    const p = route.toWorld(m.s, m.lat);
+    for (let s = m.s - 2400; s <= m.s + 2400; s += 20) {
+      const q = route.sample(s);
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 340) return fail('landmark by the road', what);
+    }
+  });
+
   // ---- the plants
   const byKind = {};
   let plants = 0;
@@ -94,12 +119,13 @@ for (const seed of [CONFIG.seed, 3, 77]) for (const splits of [false, true]) {
       const d = Math.abs(p.lat) - E;
       if (p.kind !== 'reed' && d < 18) fail('a tree within 18 m', `${p.kind} s ${Math.round(p.s)} d ${d.toFixed(1)}`);
       if (inJunction(p.s, p.lat, 4)) fail('a plant on a junction', `${p.kind} s ${Math.round(p.s)} lat ${p.lat.toFixed(0)}`);
+      if (onLandmark(marks, p.s, Math.sign(p.lat), d)) fail('a plant on a landmark', `${p.kind} s ${Math.round(p.s)} d ${d.toFixed(0)}`);
       if (Math.abs(p.y - landY(p.s, p.lat)) > 0.3) fail('a plant off the ground', `${p.kind} s ${Math.round(p.s)} d ${d.toFixed(0)}`);
     }
   }
   const again = JSON.stringify(plantsFor(600, 800, { road: route, blocked: null }));
   if (again !== JSON.stringify(plantsFor(600, 800, { road: route, blocked: null }))) fail('not deterministic', 'chunk 3');
-  console.log(`seed ${seed} splits ${splits ? 'on ' : 'off'}: enclosed ${(share * 100).toFixed(0)}% (one side only ${((one / enc) * 100).toFixed(0)}% of it), ${lens.length} stretches of ${Math.min(...lens)}-${Math.max(...lens)} m, ${Math.round(plants / KM)} plants a km ${JSON.stringify(byKind)}`);
+  console.log(`seed ${seed} splits ${splits ? 'on ' : 'off'}: enclosed ${(share * 100).toFixed(0)}% (one side only ${((one / enc) * 100).toFixed(0)}% of it), ${lens.length} stretches of ${Math.min(...lens)}-${Math.max(...lens)} m, ${marks.length} landmarks (${marks.map((m) => m.kind[0]).join('')}), ${Math.round(plants / KM)} plants a km ${JSON.stringify(byKind)}`);
 }
 console.log(bad ? `land: ${bad} failures` : 'land: all rules hold');
 process.exit(bad ? 1 : 0);

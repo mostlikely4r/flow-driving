@@ -40,6 +40,8 @@ import { ringsOf, RING, ARM_END } from './junctionDrive.js';
 import { landRow, rowH, landH, estatesNear, ditchS, parcelAt, parcelHash } from './land.js';
 import { plantsFor, onEstate } from './planting.js';
 import { TreeField } from './trees.js';
+import { landmarksNear } from './landmarks.js';
+import { landmarkMaterials, landmarkNight, buildLandmark } from './landmarkScenery.js';
 
 export const CHUNK = 200;
 // Most Dutch motorways are unlit nowadays; lighting stays near junctions.
@@ -273,6 +275,7 @@ export class Scenery {
     M.poolWhite = M.pool.clone();
     M.poolWhite.color.set(0xcfe0ff);
     this.M = M;
+    landmarkMaterials(M); // F-68: the far landmarks' glass and lights
     // the promised world's pieces (F-48), so a bucket name is also a material
     futureMaterials(M, conc);
     // colours the world switch tints (the tint is a multiply on the material)
@@ -344,6 +347,7 @@ export class Scenery {
     // the promised world lights with cool white instead of sodium
     this.applyWorldTint();
     futureNight(M, mode, this.world === 'promised');
+    landmarkNight(M, mode);
     for (const ch of this.chunks.values()) for (const m of ch.signMats) m.emissiveIntensity = night ? m.userData.nightE : 0;
     this.signNightFactor = night;
   }
@@ -413,7 +417,7 @@ export class Scenery {
     this.trees.remove(ch.key);
     this.scene.remove(ch.group);
     ch.group.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry && !o.isSprite) o.geometry.dispose(); // (sprites share one geometry)
     });
     for (const m of ch.ownMats) {
       if (m.map && m.userData.ownTex) m.map.dispose();
@@ -870,6 +874,9 @@ export class Scenery {
     }
     this.trees.set(key, trees);
 
+    // F-68: a far landmark is built whole by the chunk that holds its place
+    for (const m of landmarksNear(s0, s1, { road, salt, n })) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
+
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
     if (hs(tb, 31) < 0.4) {
@@ -878,6 +885,7 @@ export class Scenery {
       for (let s = Math.ceil(Math.max(s0, sFrom) / 420) * 420; s < s1; s += 420) {
         const lt = latBase + (hash01(Math.round(s), 34) - 0.5) * 60;
         if (SP && SP.blocked(s, lt)) continue;
+        if (landmarksNear(s - 400, s + 400, { road, salt, n }).some((m) => Math.hypot(m.s - s, m.lat - lt) < m.r + 120)) continue; // (F-68)
         const local3 = local(s, lt, -1.7);
         this.turbine(local3, bucket, group, key);
       }

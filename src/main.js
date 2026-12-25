@@ -1252,7 +1252,7 @@ function frame(now) {
   }
   selfGlow.end();
 
-  env.update(playerVis.front.position, time);
+  env.update(playerVis.front.position, time, player.s);
   ground.position.x = Math.round(player.x / 400) * 400;
   ground.position.z = Math.round(player.z / 400) * 400;
   scenery.update(player.s, 1);

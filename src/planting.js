@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 import { mulberry32 } from './util.js';
 import { pavementEdge } from './layout.js';
 import { inJunction, inSplitZone, overpassS } from './junctions.js';
+import { landmarksNear, onLandmark } from './landmarks.js';
 import { landRow, rowH, noise1, estatesNear, ditchS, parcelHash, FAR_Y } from './land.js';
 
 export const PLANT_CHUNK = 200;
@@ -29,6 +30,7 @@ export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefine
   const E = pavementEdge(n);
   const out = [];
   const smp = {};
+  const marks = landmarksNear(s0 - 400, s1 + 700, { road, salt, n });
   for (const sg of [1, -1]) {
     const rng = mulberry32((Math.round(s0) * 7919 + (CONFIG.seed | 0) * 131 + salt * 104729 + (sg > 0 ? 17 : 91)) >>> 0);
     const put = (s, d, kind, scale, shade = 1) => {
@@ -36,6 +38,7 @@ export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefine
       if (s < s0 || s >= s1) return;
       if (inJunction(s, lat, kind === 'reed' ? 6 : 25) || onEstate(s, lat, 6)) return;
       if (blocked && blocked(s, lat)) return;
+      if (marks.length && onLandmark(marks, s, sg, d)) return; // (a landmark's grounds, and the view of a low one)
       const y = d > 340 ? FAR_Y : rowH(landRow(s, sg, salt), d);
       out.push({ s, lat, y, kind, scale, rot: rng() * Math.PI * 2, shade });
     };

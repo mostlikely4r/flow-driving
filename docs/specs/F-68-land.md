@@ -1,6 +1,6 @@
 # F-68: the land beside the road
 
-Status: slice 1 (steps 1–5) built 2026-12-25, waiting for the user's try (P-16). Slice 2 (steps 6–7) is Q-40.
+Status: built 2026-12-25, both slices. Waiting for the user's tries: slice 1 is P-16, slice 2 is P-17.
 
 ## Why
 
@@ -167,7 +167,7 @@ feel wrong, fix those first.
 
 ## Slice 2: the night horizon and far landmarks
 
-### Step 6. The night horizon
+### Step 6. The night horizon (built 2026-12-25)
 
 - A dull orange glow low over one or two far towns, in fixed compass directions, so it moves round as the road
   bends. Now and then a violet or yellow glow over greenhouses.
@@ -177,11 +177,32 @@ feel wrong, fix those first.
 - Unlit stretches must stay really dark: your beams are the world there. Trees near the road catch the edge of the
   headlights and nothing more.
 
-### Step 7. Far landmarks
+### Step 7. Far landmarks (built 2026-12-25)
 
 One thing now and then, about every 4–6 km and only on open stretches: a village with a church tower, a row of
 greenhouses that is lit at night, or a pumping station by a dyke. They stand 400–1,200 m out, as simple shapes with
 a few lights. Never two in view on the same side.
+
+### What changed while building slice 2
+
+- **Glow:** always two towns, one within about 26° of the way the road sets off and one about behind it. The
+  greenhouses' glow in the sky has its own direction and is there in about half of the 6 km blocks (`src/horizon.js`).
+- **Fog:** the night sky at the horizon is now exactly the fog colour, a little lighter than before
+  (0x07080c, was 0x030408), and the old even town haze all round is gone. Away from the towns the horizon is darker
+  than it was; only the glows light it.
+- **Landmarks:** places follow from the seed alone (`src/landmarks.js`), 4–6 km apart. Some are then left out: in
+  split zones, behind a distribution centre, or where the road bends round to within 350 m. So 7–9 are left in
+  40 km, 5–6 with splits on, and a gap can reach 17 km. Where no open land falls in the 4–6 km window, the
+  next one stands further on.
+- **Open land** means: no bank on that side from 1,000 m before the landmark to 200 m past it.
+- **Trees** keep off a landmark's grounds, and off the view of the low ones (greenhouses, pumping station).
+  A field's own poplars or willows can still stand in front. Turbines keep clear as well.
+- **Files:** `src/horizon.js` and `src/landmarks.js` (no rendering), `src/landmarkScenery.js` (shapes and lights).
+- **Measured** at density 25, old and new land in turns, twice each: median 8.6 and 8.8 ms against 8.7 and 8.4,
+  660 draw calls against 662, 0.66 M triangles. A chunk with a landmark builds in about 6 ms.
+- **Tools:** `landtest` checks the landmarks. `lookshots` has `rain-night`, `land-night` and `mark-*` and takes a list of
+  names; `perf` takes `DIST`.
+- **Not checked by a tool:** how the glow reads on a real screen in a dark room, and whether far lights flicker at speed.
 
 ## Edge cases
 

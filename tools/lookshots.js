@@ -5,8 +5,10 @@
 // day and at dusk it is sky, so black there is a failure.
 // F-68: `land-day` and `land-dusk` stand still instead: in an open stretch, in an
 // enclosed one, in the change between them, 5 m beside a tree on the bank, and at a crossing road.
+// `mark-*` looks at the first landmark of each kind, from the road and from close by.
 // The lights run three at a time, each in its own browser.
 // Usage: npm run build && node tools/lookshots.js [outdir] [only]
+//   [only] is a part of a name, or a list of whole names: day,mark-night
 //   DIST=<dir> shoots another build (the old one, to compare).
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
@@ -15,6 +17,8 @@ import { browserPath } from './lib/browser.js';
 import { CONFIG } from '../src/config.js';
 import { stretchAt, enclosedAt } from '../src/land.js';
 import { junctionsNear } from '../src/junctions.js';
+import { landmarksNear } from '../src/landmarks.js';
+import { Route } from '../src/route.js';
 
 const out = process.argv[2] || 'shots/look';
 const only = process.argv[3];
@@ -28,11 +32,17 @@ const LIGHTS = [
   ['night', { timeOfDay: 'night' }],
   ['rain-dusk', { timeOfDay: 'dusk', rain: true }],
   ['rain-day', { timeOfDay: 'day', rain: true }],
+  ['rain-night', { timeOfDay: 'night', rain: true }],
   ['land-day', { timeOfDay: 'day' }],
   ['land-dusk', { timeOfDay: 'dusk' }],
+  ['land-night', { timeOfDay: 'night' }],
+  ['mark-day', { timeOfDay: 'day' }],
+  ['mark-dusk', { timeOfDay: 'dusk' }],
+  ['mark-night', { timeOfDay: 'night' }],
 ];
 // where the land is what: the same functions the game draws from
 CONFIG.seed = 7;
+const route = new Route(7, { splits: true }); // (first of all, as in the game: estates look at the split zones)
 const find = (ok) => { for (let s = 0; s < 20000; s += 10) if (ok(s)) return s; return 0; };
 const SPOTS = {
   open: find((s) => s > 3500 && [0, 300, 600].every((d) => stretchAt(s + d).t === 0)),
@@ -40,6 +50,9 @@ const SPOTS = {
   enclosed: find((s) => [0, 200, 400].every((d) => Math.min(enclosedAt(s + d, 1), enclosedAt(s + d, -1)) === 1)),
   crossing: junctionsNear(0, 8000)[0].sBridge,
 };
+// the first landmark of each kind, from the road 700 m before it and from 150 m in front of it
+const MARKS = {};
+for (const m of landmarksNear(0, 60000, { road: route })) MARKS[m.kind] ||= m;
 /** One picture from any point, outside the frame loop: eye and target in the road's (s, lat, height). */
 const snap = ({ eye, at, fov = 55, tree }) => {
   const g = window.__game, cam = g.camera, V = cam.position.constructor;
@@ -70,6 +83,10 @@ const snap = ({ eye, at, fov = 55, tree }) => {
   return { url, calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles };
 };
 async function landShots(page, name) {
+  const marks = Object.values(MARKS).flatMap((m) => [
+    [m.kind, m.s - 700, { eye: [m.s - 700, 9.4, 1.3], at: [m.s, m.lat, 8], fov: 40 }],
+    [`${m.kind}-near`, m.s - 700, { eye: [m.s - 60, m.lat - m.sg * 170, 4], at: [m.s, m.lat, 8] }],
+  ]);
   const { open, change, enclosed, crossing } = SPOTS;
   const L = 9.4; // the middle lane
   const VIEWS = [
@@ -84,7 +101,7 @@ async function landShots(page, name) {
     ['crossing-side', crossing - 130, { eye: [crossing - 60, 110, 2], at: [crossing, 110, 5] }],
   ];
   let stood = null;
-  for (const [what, s, v] of VIEWS) {
+  for (const [what, s, v] of name.startsWith('mark') ? marks : VIEWS) {
     if (stood !== s) await page.evaluate((x) => window.__game.teleport(x), s);
     if (stood !== s) await sleep(700);
     stood = s;
@@ -140,7 +157,7 @@ async function shoot([name, cfg]) {
     await page.waitForFunction(() => window.__game, { timeout: 30000 });
     await sleep(2000);
     await page.mouse.click(640, 360);
-    if (name.startsWith('land')) {
+    if (name.startsWith('land') || name.startsWith('mark')) {
       await sleep(500);
       await landShots(page, name);
       if (errors.length) console.log(name, errors.slice(0, 5).join('\n  '));
@@ -164,7 +181,7 @@ async function shoot([name, cfg]) {
 }
 
 try {
-  const jobs = LIGHTS.filter(([name]) => !only || name.includes(only));
+  const jobs = LIGHTS.filter(([name]) => !only || (only.includes(',') ? only.split(',').includes(name) : name.includes(only)));
   await Promise.all([0, 1, 2].map(async () => {
     while (jobs.length) await shoot(jobs.shift());
   }));

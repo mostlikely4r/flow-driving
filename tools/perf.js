@@ -3,7 +3,7 @@
 // the traffic sim and every renderer.render (with gl.finish, so GPU time lands
 // on the pass that caused it) per setting. Draw calls per frame are the number
 // to watch: in 2026-11 each vehicle cost ~13 of them.
-// Usage: npm run build && npm run perf [-- <label filter>]
+// Usage: npm run build && npm run perf [-- <label filter>]   (DIST=<dir> times another build)
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { browserPath } from './lib/browser.js';
@@ -23,7 +23,7 @@ const CASES = [
 ];
 const only = process.argv[2];
 
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4797', '--strictPort'], { cwd: repo });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4797', '--strictPort', ...(process.env.DIST ? ['--outDir', process.env.DIST] : [])], { cwd: repo });
 await new Promise((r) => setTimeout(r, 2500));
 const browser = await puppeteer.launch({
   executablePath: browserPath(),
