@@ -1440,6 +1440,7 @@ if (REPLAY) {
 window.__game = {
   radio,
   player, traffic, oncoming, road, scene, renderer, CONFIG, scenery, laneMap,
+  mirrors, // (tools/lookshots.js reads their pictures)
   /** The main camera, so `npm run perf` can tell the main pass from the mirrors. */
   get camera() {
     return camera;

@@ -73,7 +73,7 @@ What the code does today:
 
 ## Slice 1: ground, trees and haze
 
-### Step 1. The sky in the mirrors
+### Step 1. The sky in the mirrors (built 2026-12-25)
 
 Keep the dome from being cut off by the mirror camera's far distance: put its depth at the far plane in the vertex
 shader in `src/skyDome.js` (`gl_Position.z = gl_Position.w`), and do the same for the night dome in

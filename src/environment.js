@@ -137,7 +137,7 @@ export class Environment {
         depthWrite: false,
         fog: false,
         uniforms: {},
-        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }` /* F-68: never cut off by a mirror's far distance */,
         fragmentShader: `varying vec3 vDir; void main(){
           float h = vDir.y;
           vec3 zen = vec3(0.002,0.003,0.009);

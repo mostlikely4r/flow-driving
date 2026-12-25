@@ -46,7 +46,9 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-const VERT = 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+// (F-68: at the far plane whatever the camera's far distance is: the mirrors draw to 650 m
+// and cut the 4,200 m dome off, which left their sky black)
+const VERT = 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }';
 
 /**
  * The look of each sky, in sRGB hex as everywhere in environment.js. `hor` is
