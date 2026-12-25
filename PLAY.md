@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-16 · The land beside the road: open polder and tree belts
+- from: Q-39
+- plan: docs/specs/F-68-land.md
+- added: 2026-12-25
+
+`npm run dev`, Day, and drive five minutes at 100. You should pass through both an open and an enclosed stretch. Look
+at the trees beside you, not only ahead. Watch where one kind of land becomes the other, and look in the mirrors:
+they show sky again. Then the same at Dusk with **Rain**. Does it feel faster between the trees, and does anything
+jar? One thing no tool could check: do the leaves crawl or shimmer at speed?
+
 ## Passed
 
 ## P-15 · Own cars and sky: behind a lorry, next to a van

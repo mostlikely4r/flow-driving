@@ -1,6 +1,6 @@
 # F-68: the land beside the road
 
-Status: specced 2026-12-24. Two slices; stop after slice 1 for the user to try.
+Status: slice 1 (steps 1–5) built 2026-12-25, waiting for the user's try (P-16). Slice 2 (steps 6–7) is Q-40.
 
 ## Why
 
@@ -80,7 +80,7 @@ shader in `src/skyDome.js` (`gl_Position.z = gl_Position.w`), and do the same fo
 `src/environment.js`. The mirrors' own 650 m stays, because it saves draw calls. Check that the reflections, which
 use the same shader, look as before. Commit this step on its own.
 
-### Step 2. Open and enclosed stretches
+### Step 2. Open and enclosed stretches (built 2026-12-25)
 
 New file `src/land.js`, with no rendering code in it:
 
@@ -92,7 +92,7 @@ New file `src/land.js`, with no rendering code in it:
 - In free play, both kinds appear within the first 4 km, so a short drive shows them.
 - `landY(s, lat)`: ground height. To 16 m past the asphalt it returns `vergeY`; beyond that, the shape of step 3.
 
-### Step 3. The ground
+### Step 3. The ground (built 2026-12-25)
 
 - **Enclosed:** from 16 m the ground rises to a bank of 2.5–3.5 m at about 30 m, then sinks slowly to the field by
   about 90 m. The top rolls gently along the road and never repeats visibly.
@@ -105,7 +105,7 @@ New file `src/land.js`, with no rendering code in it:
 - Trees, farms, turbines and dykes stand on `landY`, not at −0.3.
 - No noise wall on an enclosed stretch.
 
-### Step 4. The trees
+### Step 4. The trees (built 2026-12-25)
 
 New file `src/trees.js`, replacing `makeTreeGeos`, written so the N-road (F-31) can use it too.
 
@@ -128,7 +128,7 @@ New file `src/trees.js`, replacing `makeTreeGeos`, written so the N-road (F-31) 
 If a budget is missed, cut in this order: the distance of the near version, clusters per crown, kinds. If the near
 trees still look wrong, move the belts further from the road before adding detail.
 
-### Step 5. The haze
+### Step 5. The haze (built 2026-12-25)
 
 - **Day:** the distance fades to pale blue. Start near 120 m and end near 2,200 m, keeping linear fog so the spray
   code works.
@@ -141,6 +141,29 @@ trees still look wrong, move the belts further from the road before adding detai
 
 **Stop here for the user to try.** The answer does not change slice 2, so its play item does not block. If the trees
 feel wrong, fix those first.
+
+### What changed while building slice 1
+
+- **Junctions:** only the works themselves stay open, 880 m to each side of the bridge, not the signs before them.
+  The first sign stands 1,820 m before the bridge, so keeping all of those open left no room for 40% enclosed. The
+  signs stand about 3 m past the asphalt; the bank starts at 16 m and the first trees at 18.6 m.
+- **Distribution centres** keep only their own side open. The bank also dips at a viaduct.
+- **Share:** 44–46% of the road is enclosed over 40 km, and 30–36% with split zones on, because a stretch that
+  touches a split zone is dropped. One side only: 12–41% of the enclosed length, by seed. Stretches are 1.1–3.0 km.
+- **Bank:** foot at 17 m, crest at about 33 m and 2.4–3.15 m high, back at the field by 90 m.
+- **Far trees** are one flat picture (2 triangles) that turns to the camera, taken from the near tree at the start
+  from 8 sides, instead of crossed pictures. The change is dithered between 66 and 88 m.
+  Near trees have at most 1,282 triangles.
+- **Inside bends** the first row stands further back, so it hides no car or sign.
+- **Files:** `src/land.js` (shape, no rendering), `src/planting.js` (what grows where), `src/trees.js` (shapes and
+  drawing). `Scenery` now takes the renderer, for the tree pictures.
+- **Measured** against the old land, both builds taking turns in one browser at density 25: render time 11.8 ms
+  against 12.1, 661 draw calls, 0.66 M triangles, longest frame 41 ms. This replaces `perf`, whose runs drifted
+  by a factor of two on this machine that day. Building one chunk takes 7–9 ms, at worst 21.
+- **Checks:** simtest 11 s, personas 3, moments 2, bottest 14, worldtest 2, junction 31; side by side about half a
+  minute. Same results as before; `worldtest` walks one more sim module (`land.js`).
+- **Not checked by a tool:** whether leaves crawl at speed. A 3 cm camera move changes 0.67% of the pixels clearly;
+  only a drive tells whether that shows.
 
 ## Slice 2: the night horizon and far landmarks
 

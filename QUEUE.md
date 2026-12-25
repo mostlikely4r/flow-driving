@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-39 · Land, steps 1–5: mirror sky, ground, trees, haze · build
-- state: in progress
-- who: strong
-- backlog: F-68
-- plan: docs/specs/F-68-land.md
-- added: 2026-12-24
-
-Slice 1, then stop for the user to try. Step 1 (black sky in the mirrors) is its own commit. Not at the same
-time as Q-23: both change `src/scenery.js`.
-
-Tier strong: trees that hold up close are the main risk, and the ground is shared with the player's physics.
-
 ## Q-40 · Land, steps 6–7: night horizon and far landmarks · build
 - state: queued
 - who: strong
@@ -203,6 +191,17 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-39 · Land, steps 1–5: mirror sky, ground, trees, haze · build
+- state: done
+- done: 2026-12-25
+- who: strong
+- backlog: F-68
+- plan: docs/specs/F-68-land.md
+- added: 2026-12-24
+
+Built: sky in the mirrors, open and enclosed stretches with a bank and tree belts, new trees near and far, and haze
+([plan](docs/specs/F-68-land.md)). To try: P-16.
 
 ## Q-36 · The train beside the motorway · spec
 - state: done

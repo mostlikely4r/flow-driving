@@ -37,6 +37,9 @@ import {
   railGaps,
 } from './junctions.js';
 import { ringsOf, RING, ARM_END } from './junctionDrive.js';
+import { landRow, rowH, landH, estatesNear, ditchS, parcelAt, parcelHash } from './land.js';
+import { plantsFor, onEstate } from './planting.js';
+import { TreeField } from './trees.js';
 
 export const CHUNK = 200;
 // Most Dutch motorways are unlit nowadays; lighting stays near junctions.
@@ -122,8 +125,6 @@ const DUTCH_PLACES = DUTCH_PLACES_J;
 const ROUTES = ROUTES_J;
 
 // Distribution centres (F-40): made-up companies, and the usual sandwich-panel colours.
-const ESTATE_BLOCK = 5000;
-const ESTATE_SHARE = 0.8;
 const BRANDS = [
   { name: 'POLDERHUB', color: '#1f4e9c', mark: 2 },
   { name: 'Kruidhof Logistiek', color: '#0f7a4a', mark: 0 },
@@ -146,7 +147,7 @@ const hexRGB = (h) => [1, 3, 5].map((i) => {
 });
 
 export class Scenery {
-  constructor(scene, road, envMapGetter) {
+  constructor(scene, road, renderer) {
     this.scene = scene;
     this.msiSigns = new Map(); // gantry index -> { ch, mats: [per lane] } (faces set by main from msi.js)
     this.road = road;
@@ -161,6 +162,7 @@ export class Scenery {
     this.sPlayer = 0;
     this.time = 0;
     this.makeMaterials();
+    this.trees = new TreeField(scene, renderer); // F-68: every plant of every chunk
     this.convoys = new Convoys(road);
     this.convoys.setWorld(this.world);
   }
@@ -221,16 +223,19 @@ export class Scenery {
     const conc = TX.concreteTexture();
     M.concrete = new THREE.MeshStandardMaterial({ map: conc, roughness: 0.9, side: THREE.DoubleSide });
     const grass = TX.grassTexture();
-    M.grass = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0xd8e8c8, side: THREE.DoubleSide });
-    this.fieldsTex = TX.fieldsTexture();
-    M.fields = new THREE.MeshStandardMaterial({ map: this.fieldsTex, roughness: 1 });
+    M.grass = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0xd6d8b4, side: THREE.DoubleSide });
+    patchyGrass(M.grass);
+    // F-68: the land beside the road, the same grass with a colour per place
+    M.land = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0xd8e8c8, vertexColors: true, side: THREE.DoubleSide });
+    patchyGrass(M.land);
+    this.fieldsTex = TX.fieldsTexture(); // (the far plane's, in main.js)
     M.water = new THREE.MeshStandardMaterial({ color: 0x2a3434, roughness: 0.04, metalness: 0.6, envMapIntensity: 0.7 });
+    M.ditch = new THREE.MeshStandardMaterial({ color: 0x2a3434, roughness: 0.08, metalness: 0.6, envMapIntensity: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     M.steel = new THREE.MeshStandardMaterial({ color: 0xb4b9be, roughness: 0.38, metalness: 0.8, side: THREE.DoubleSide });
     M.post = new THREE.MeshStandardMaterial({ color: 0x7a7f84, roughness: 0.6, metalness: 0.5 });
     M.gantry = new THREE.MeshStandardMaterial({ color: 0x9aa1a7, roughness: 0.5, metalness: 0.6 });
     M.dark = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.7 });
     M.reflector = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 });
-    M.tree = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     M.building = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     M.windowLit = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffc070, emissiveIntensity: 0 });
     M.lampHead = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xff9a3c, emissiveIntensity: 0, roughness: 0.4 }); // sodium
@@ -271,7 +276,7 @@ export class Scenery {
     // the promised world's pieces (F-48), so a bucket name is also a material
     futureMaterials(M, conc);
     // colours the world switch tints (the tint is a multiply on the material)
-    this.baseTint = { grass: M.grass.color.getHex(), fields: M.fields.color.getHex(), lamp: M.lampHead.emissive.getHex() };
+    this.baseTint = { grass: M.grass.color.getHex(), land: M.land.color.getHex(), lamp: M.lampHead.emissive.getHex() };
   }
 
   /** Is the motorway lit at s? Lit stretches are 1.6 km long, lamps every 50 m. */
@@ -398,13 +403,14 @@ export class Scenery {
   applyWorldTint() {
     const promised = this.world === 'promised';
     const M = this.M;
-    M.grass.color.set(promised ? 0xd6f4bc : this.baseTint.grass);
-    M.fields.color.set(promised ? 0xd8f0c0 : this.baseTint.fields);
+    M.grass.color.set(promised ? 0xd4e3a9 : this.baseTint.grass);
+    M.land.color.set(promised ? 0xd6f4bc : this.baseTint.land);
     M.lampHead.emissive.set(promised ? 0xcfe2ff : this.baseTint.lamp);
     M.pool.color.set(promised ? 0xa8c8ff : 0xffa04a);
   }
 
   dispose(ch) {
+    this.trees.remove(ch.key);
     this.scene.remove(ch.group);
     ch.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -632,22 +638,14 @@ export class Scenery {
     if (this.world === 'promised' && !inSplitZone(s0, s1)) buildTrack({ s0, s1, bucket, mat, road, ox, oz });
 
     // ---- verges, ditches, fields, guardrails on both sides
+    // (F-68: the verge to 16 m past the asphalt is as it was; beyond it lies land.js's
+    // ground, a bank or the flat polder. With a split near, both are measured from each
+    // row's asphalt edge and stop at the separator between the two roads.)
+    for (const sg of [1, -1]) this.buildLand(sg, { rows, bucket, ox, oz, salt, edgeOf: sg > 0 ? bR : (R) => -bL(R), clipOf: sg > 0 ? (R) => cR(R, Infinity) : (R) => -cL(R, -Infinity) });
     if (!SP) {
-      const vergeR = [[E, 0], [E + 1.5, -0.08], [E + 5, -0.35], [E + 8.5, -1.2], [E + 11, -1.25], [E + 14.5, -0.35], [E + 16, -0.3]];
-      const vergeL = vergeR.map(([l, y]) => [-l, y]).reverse();
-      sweep(bucket('grass'), vergeR, worldUV(7));
-      sweep(bucket('grass'), vergeL, worldUV(7));
-      sweep(bucket('fields'), [[E + 16, -0.3], [E + 280, -0.3]], worldUV(400));
-      sweep(bucket('fields'), [[-E - 280, -0.3], [-E - 16, -0.3]], worldUV(400));
       sweep(bucket('water'), [[E + 7.6, -0.98], [E + 12, -0.98]], () => [0, 0]);
       sweep(bucket('water'), [[-E - 12, -0.98], [-E - 7.6, -0.98]], () => [0, 0]);
     } else {
-      // the same profiles, measured from each row's asphalt edge and stopped at the separator
-      const V = [[0, 0], [1.5, -0.08], [5, -0.35], [8.5, -1.2], [11, -1.25], [14.5, -0.35], [16, -0.3]];
-      sweep(bucket('grass'), V.map(([d, y]) => [(R) => cR(R, bR(R) + d), y]), worldUV(7));
-      sweep(bucket('grass'), V.map(([d, y]) => [(R) => cL(R, bL(R) - d), y]).reverse(), worldUV(7));
-      sweep(bucket('fields'), [[(R) => cR(R, bR(R) + 16), -0.3], [(R) => cR(R, bR(R) + 280), -0.3]], worldUV(400));
-      sweep(bucket('fields'), [[(R) => cL(R, bL(R) - 280), -0.3], [(R) => cL(R, bL(R) - 16), -0.3]], worldUV(400));
       sweep(bucket('water'), [[(R) => cR(R, bR(R) + 7.6), -0.98], [(R) => cR(R, bR(R) + 12), -0.98]], () => [0, 0]);
       sweep(bucket('water'), [[(R) => cL(R, bL(R) - 12), -0.98], [(R) => cL(R, bL(R) - 7.6), -0.98]], () => [0, 0]);
     }
@@ -791,7 +789,8 @@ export class Scenery {
     for (const sg of [1, -1]) {
       // (F-63: not where a junction's ramps, boards and signs stand: a wall ran
       // through them)
-      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1)) && junc.length === 0) {
+      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1)) && junc.length === 0 &&
+        !rows.some((R) => landRow(R.s, sg, salt).enc > 0)) { // (F-68: nor in front of a bank and its belt)
         const wl = G + 2.6;
         const prof = sg > 0 ? [[wl, -0.3], [wl, 4.2]] : [[-wl, 4.2], [-wl, -0.3]];
         sweep(bucket('wall'), prof, (R, l, y) => [R.s / 8, (y + 0.3) / 4.5]);
@@ -799,35 +798,32 @@ export class Scenery {
     }
 
     // ---- trees, farms, turbines
-    const trees = [];
-    const addTreeRaw = (s, lat, kind, scale) => {
+    const trees = []; // in the world, for the tree field
+    const addTreeRaw = (s, lat, kind, scale, y = null, shade = 1) => {
       const p = road.sample(s);
-      trees.push({ x: p.x - ox + p.nx * lat, z: p.z - oz + p.nz * lat, kind, scale, rot: rng() * 6.28 });
+      trees.push({
+        x: p.x + p.nx * lat, z: p.z + p.nz * lat, kind, scale, shade, rot: rng() * 6.28,
+        y: y ?? landH(s, lat < 0 ? -1 : 1, Math.abs(lat) - E, salt) - SINK,
+      });
     };
     const addTree = (s, lat, kind, scale) => {
-      if (this.inEstate(s, lat) || inJunction(s, lat, 25)) return;
+      if (onEstate(s, lat) || inJunction(s, lat, 25)) return;
       if (SP && (s < sFrom || SP.blocked(s, lat))) return; // (F-30: not on the other road, its connector or the new lanes)
       addTreeRaw(s, lat, kind, scale);
     };
+    // F-68: the belts, the polder's rows and reeds and the far tree lines (planting.js)
+    const shut = SP ? (s, lat) => s < sFrom || SP.blocked(s, lat) : null;
+    for (const q of plantsFor(s0, s1, { road, blocked: shut, salt, n })) {
+      const p = road.sample(q.s);
+      trees.push({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat, y: q.y - SINK, kind: q.kind, scale: q.scale, rot: q.rot, shade: q.shade });
+    }
+    this.buildDitches(s0, s1, { bucket, local, E, salt, shut });
     for (const sg of [1, -1]) {
-      const block = Math.floor(s0 / 600);
-      const rowFlag = hs(block, sg > 0 ? 21 : 22);
-      if (rowFlag < 0.35) {
-        const lat = sg * (E + 20 + hs(block, 23) * 25);
-        const kind = rowFlag < 0.2 ? 'poplar' : 'oak';
-        const sp = kind === 'poplar' ? 8 : 11;
-        for (let s = Math.ceil(s0 / sp) * sp; s < s1; s += sp) addTree(s, lat + (rng() - 0.5), kind, 0.85 + rng() * 0.3);
-      }
-      // scattered clumps
-      const nClumps = Math.floor(rng() * 3);
-      for (let k = 0; k < nClumps; k++) {
-        const cs = s0 + rng() * CHUNK, cl = sg * (E + 35 + rng() * 220);
-        const n = 3 + Math.floor(rng() * 8);
-        for (let t = 0; t < n; t++) addTree(cs + (rng() - 0.5) * 30, cl + (rng() - 0.5) * 30, rng() < 0.3 ? 'poplar' : 'oak', 0.7 + rng() * 0.6);
-      }
       if (rng() < 0.22) {
-        const fs = s0 + rng() * CHUNK, fl = sg * (E + 70 + rng() * 160);
-        if (!this.inEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
+        const fs = s0 + rng() * CHUNK, fd = 70 + rng() * 160, fl = sg * (E + fd);
+        const row = landRow(fs, sg, salt);
+        const clear = row.enc === 0 && !(row.dyke > 0 && Math.abs(fd - row.dykeD) < 45); // (F-68: on the flat, not on a dyke)
+        if (clear && !onEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
       }
     }
     // F-31 5.4: a poplar corridor along each end of the crossing road, out past
@@ -838,16 +834,18 @@ export class Scenery {
       for (const sg of [1, -1]) {
         for (let m = 100; m < ARM_END - 2; m += 9) {
           for (const side of [-6.6, 6.6]) {
-            const kind = m > 130 ? 'poplar' : 'oak';
-            if (this.inEstate(j.sBridge + side, sg * m, 8)) continue; // (not on the estate's service road)
-            addTreeRaw(j.sBridge + side + (rng() - 0.5) * 2, sg * (m + (rng() - 0.5) * 2), kind, 0.85 + rng() * 0.3);
+            const kind = m > 130 ? 'poplar' : 'ash';
+            if (onEstate(j.sBridge + side, sg * m, 8)) continue; // (not on the estate's service road)
+            const y = crossRoadY(m + 1) - 0.1; // (F-68: rooted on the embankment's shoulder, not under it)
+            addTreeRaw(j.sBridge + side + (rng() - 0.5) * 0.8, sg * (m + (rng() - 0.5) * 2), kind, 0.85 + rng() * 0.3, y);
+            addTreeRaw(j.sBridge + side * 1.1, sg * (m + 4.5), 'bush', 0.8 + rng() * 0.4, y);
           }
         }
       }
     }
     // distribution centres (F-40): each box is built whole by the chunk holding its centre;
     // the young trees along the service road stream with the chunks
-    for (const est of SP ? [] : this.estatesNear(s0, s1)) {
+    for (const est of SP ? [] : estatesNear(s0, s1)) {
       for (const box of est.boxes) if (box.sC >= s0 && box.sC < s1) this.distributionCentre(est, box, group, ch, bucket, ox, oz);
       // a junction estate gets a straight service road from the crossing road to its car park
       if (est.j) {
@@ -862,8 +860,7 @@ export class Scenery {
       }
       const lat = est.sg * (est.d0 - 51);
       for (let s = Math.ceil(Math.max(s0, est.sA) / 9) * 9; s < Math.min(s1, est.sB); s += 9) {
-        const p = road.sample(s);
-        trees.push({ x: p.x - ox + p.nx * lat, z: p.z - oz + p.nz * lat, kind: 'oak', scale: 0.4 + rng() * 0.15, rot: rng() * 6.28 });
+        addTreeRaw(s, lat, 'ash', 0.45 + rng() * 0.15);
       }
     }
     // ---- F-30: the split's own pieces (lines, cushion, signs, gantries, connector, tree belt)
@@ -871,7 +868,7 @@ export class Scenery {
       const sign = (tex, w, h, x, y, z, yaw) => this.signMesh(group, ch, tex, w, h, x, y, z, yaw, 0.35);
       buildSplitPieces(SP, { s0, s1, road, bucket, mat, local, rows, sweep, ox, oz, group, ch, sign, addTreeRaw, n });
     }
-    this.buildTrees(trees, group);
+    this.trees.set(key, trees);
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
@@ -890,7 +887,7 @@ export class Scenery {
     for (const [name, b] of Object.entries(B)) {
       if (b.empty) continue;
       const mesh = new THREE.Mesh(b.build(), this.M[name]);
-      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'concrete', 'fields', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE].includes(name);
+      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'land', 'concrete', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE].includes(name);
       mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', ...FUTURE_CAST].includes(name);
       if (name === 'pool' || name === 'poolWhite') mesh.renderOrder = 4;
       group.add(mesh);
@@ -1211,59 +1208,7 @@ export class Scenery {
   }
 
   // ------------------------------------------------------------------
-  // Distribution centres (F-40, "verdozing"). Every 5 km block may hold one estate of
-  // 1-3 boxes on one side of the road, all on one building line. Everything follows
-  // from the block number, so any chunk can ask where the estates are.
-  estate(b) {
-    this.estates ||= new Map();
-    if (this.estates.has(b)) return this.estates.get(b);
-    let est = null;
-    if (hash01(b, 41) < ESTATE_SHARE) {
-      const E = pavementEdge();
-      // an estate at a junction sits on the on-ramp side, behind the ramp road,
-      // and gets a service road back to the crossing road (F-20 slice 2, F-40)
-      const j = junctionAtEstateBlock(b);
-      const sg = j ? 1 : hash01(b, 42) < 0.65 ? 1 : -1; // mostly on your own side of the road
-      const d0 = j ? E + 150 + hash01(b, 43) * 50 : E + 100 + hash01(b, 43) * 60; // near (dock) face
-      const dRoom = Math.min(140, E + 275 - d0); // keep the box on the fields
-      const n = 1 + Math.floor(hash01(b, 44) * 3);
-      const boxes = [];
-      let s = j ? j.rampTop + 150 + hash01(b, 45) * 250 : b * ESTATE_BLOCK + 600 + hash01(b, 45) * 2600;
-      const sA = s - 55; // car park before the first box
-      for (let i = 0; i < n; i++) {
-        const L = 150 + hash01(b, 50 + i) * 200;
-        const D = Math.min(L, 70 + hash01(b, 60 + i) * (dRoom - 70));
-        const H = 12 + hash01(b, 70 + i) * 3;
-        const look = Math.floor(hash01(b, 80 + i) * 1e6);
-        boxes.push({ i, sC: s + L / 2, L, D, H, look });
-        s += L + 45;
-      }
-      est = { b, sg, d0, sA, sB: s - 45 + 15, dMax: d0 + Math.max(...boxes.map((x) => x.D)), boxes, j };
-    }
-    this.estates.set(b, est);
-    if (this.estates.size > 64) this.estates.delete(this.estates.keys().next().value);
-    return est;
-  }
-
-  estatesNear(sa, sb) {
-    const out = [];
-    for (let b = Math.floor(sa / ESTATE_BLOCK); b <= Math.floor(sb / ESTATE_BLOCK); b++) {
-      const e = this.estate(b);
-      if (e && e.sB > sa && e.sA < sb) out.push(e);
-    }
-    return out;
-  }
-
-  /** Is (s, lat) on an estate's grounds (yard, service road, boxes), widened by margin? */
-  inEstate(s, lat, margin = 0) {
-    for (const e of this.estatesNear(s - margin, s + margin)) {
-      if (Math.sign(lat) !== e.sg) continue;
-      const d = Math.abs(lat);
-      if (s > e.sA - margin && s < e.sB + margin && d > e.d0 - 47 - margin && d < e.dMax + 12 + margin) return true;
-    }
-    return false;
-  }
-
+  // Distribution centres (F-40, "verdozing"); where they stand is in land.js.
   distributionCentre(est, box, group, ch, bucket, ox, oz) {
     const rng = mulberry32(box.look);
     const pick = (list) => list[Math.floor(rng() * list.length)];
@@ -1615,8 +1560,8 @@ export class Scenery {
       wl.addGeo(new THREE.PlaneGeometry(1.0, 1.1), mat(wx2, 1.4, wz2, yaw + Math.PI / 2));
     }
     // yard trees
-    for (let k = 0; k < 7; k++) {
-      addTree(s + (rng() - 0.5) * 50, lat + (rng() - 0.5) * 45 + Math.sign(lat) * 12, rng() < 0.4 ? 'poplar' : 'oak', 0.8 + rng() * 0.5);
+    for (let k = 0; k < 13; k++) {
+      addTree(s + (rng() - 0.5) * 50, lat + (rng() - 0.5) * 45 + Math.sign(lat) * 12, rng() < 0.3 ? 'poplar' : rng() < 0.6 ? 'oak' : 'ash', 0.75 + rng() * 0.4);
     }
   }
 
@@ -1648,65 +1593,127 @@ export class Scenery {
     this.rotors.push({ mesh: rotor, speed: 1.2 + hash01(Math.round(z), 4) * 0.5, chunk: idx });
   }
 
-  buildTrees(trees, group) {
-    if (!trees.length) return;
-    if (!this.treeGeos) this.treeGeos = makeTreeGeos();
-    for (const kind of ['oak', 'poplar']) {
-      const list = trees.filter((t) => t.kind === kind);
-      if (!list.length) continue;
-      const im = new THREE.InstancedMesh(this.treeGeos[kind], this.M.tree, list.length);
-      const col = new THREE.Color();
-      list.forEach((t, i) => {
-        im.setMatrixAt(i, mat(t.x, -0.3, t.z, t.rot, t.scale, t.scale * (0.9 + (t.rot % 0.3)), t.scale));
-        const g = 0.8 + (t.rot % 1) * 0.35;
-        im.setColorAt(i, col.setRGB(g, g * (0.95 + (t.rot % 0.1)), g * 0.9));
-      });
-      im.castShadow = true;
-      im.receiveShadow = false;
-      im.computeBoundingSphere();
-      group.add(im);
+  /**
+   * F-68: one side's ground, from the asphalt's edge to the far plane. The first 16 m
+   * are the verge as it always was; beyond that the heights come from land.js.
+   */
+  buildLand(sg, { rows, bucket, ox, oz, salt, edgeOf, clipOf }) {
+    const b = bucket('land', true);
+    const LR = rows.map((R) => landRow(R.s, sg, salt));
+    const D = [0, 1.5, 5, 8.5, 11, 14.5, 16, 17];
+    if (LR.some((r) => r.enc > 0)) D.push(18.5, 20.5, 23, 26, 29, 31, 33, 35, 38, 43, 50, 58, 67, 78, 92);
+    else D.push(50, 92);
+    if (LR.some((r) => r.dyke > 0)) for (let d = 145; d <= 250; d += 3.5) D.push(d);
+    D.push(300, 308, 315, 322, 332);
+    const VY = [0, -0.08, -0.35, -1.2, -1.25, -0.35, -0.3];
+    const verge = (d) => {
+      for (let i = 1; i < 7; i++) if (d <= D[i]) return VY[i - 1] + ((VY[i] - VY[i - 1]) * (d - D[i - 1])) / (D[i] - D[i - 1]);
+      return VY[6];
+    };
+    const yAt = (r, d) => (d <= 16 ? verge(d) : rowH(r, d) - SINK);
+    // (all points and normals first: the bank is round, not faceted)
+    const P = [], N = [], C = [], X = [];
+    rows.forEach((R, i) => {
+      const r = LR[i], e0 = edgeOf(R), clip = clipOf(R);
+      const next = LR[Math.min(i + 1, rows.length - 1)], prev = LR[Math.max(i - 1, 0)];
+      const ds = Math.max(1, rows[Math.min(i + 1, rows.length - 1)].s - rows[Math.max(i - 1, 0)].s);
+      P.push(D.map((d) => {
+        const l = Math.max(e0, Math.min(e0 + d, clip)) * sg;
+        return [R.x + R.nx * l, yAt(r, Math.max(0, Math.min(d, clip - e0))), R.z + R.nz * l];
+      }));
+      N.push(D.map((d) => {
+        const across = ((yAt(r, d + 0.6) - yAt(r, Math.max(0, d - 0.6))) / 1.2) * sg;
+        const along = d > 16 ? (rowH(next, d) - rowH(prev, d)) / ds : 0;
+        const v = [-across * R.nx - along * R.tx, 1, -across * R.nz - along * R.tz];
+        const l = Math.hypot(...v);
+        return [v[0] / l, v[1] / l, v[2] / l];
+      }));
+      X.push(D.map((d) => e0 + d >= clip));
+      const k = parcelAt(R.s + 0.1, sg, salt);
+      C.push([D.map((d) => groundTone(d, r.enc, k, sg, salt)), D.map((d) => groundTone(d, r.enc, parcelAt(R.s - 0.1, sg, salt), sg, salt))]);
+    });
+    const put = (p, n, c) => {
+      b.p.push(p[0], p[1], p[2]);
+      b.n.push(n[0], n[1], n[2]);
+      b.u.push((p[0] + ox) / 7, -(p[2] + oz) / 7);
+      b.c.push(c[0], c[1], c[2]);
+    };
+    for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < D.length - 1; j++) {
+      if (X[i][j] && X[i + 1][j]) continue; // past the separator
+      const q = [[i, j, 0], [i, j + 1, 0], [i + 1, j + 1, 1], [i + 1, j, 1]];
+      const order = sg > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      for (const t of order) {
+        const [a, c, side] = q[t];
+        put(P[a][c], N[a][c], C[a][side][c]); // (a parcel's colour stops at its ditch)
+      }
+    }
+  }
+
+  /** F-68: the open polder's narrow ditches, square to the road, and a farm road here and there. */
+  buildDitches(s0, s1, { bucket, local, E, salt, shut }) {
+    const Z = [0, 0];
+    for (const sg of [1, -1]) {
+      for (let k = parcelAt(s0, sg, salt); ; k++) {
+        const s = ditchS(k, sg, salt);
+        if (s >= s1) break;
+        if (s < s0) continue;
+        const row = landRow(s, sg, salt);
+        if (row.enc > 0.02) continue;
+        const use = parcelHash(k, sg, 1, salt);
+        const strip = (name, sa, sb, dA, dB, lift) => {
+          for (let d = dA; d < dB; d += 14) {
+            const e = Math.min(d + 14, dB);
+            if (row.dyke > 0 && e > row.dykeD - 14 && d < row.dykeD + 14) continue; // it stops at a dyke's foot
+            const l = sg * (E + (d + e) / 2);
+            if (inJunction(s, l, 12) || onEstate(s, l, 8) || (shut && shut(s, l))) continue;
+            const y = rowH(row, (d + e) / 2) - SINK + lift;
+            groundQuad(bucket(name), local(sa, sg * (E + d), y), local(sa, sg * (E + e), y), local(sb, sg * (E + e), y), local(sb, sg * (E + d), y), [Z, Z, Z, Z]);
+          }
+        };
+        strip('ditch', s - 0.75, s + 0.75, 16.2, 298, 0.03);
+        if (use >= 0.24 && use < 0.33) strip('yard', s + 7.2, s + 10.4, 24, 298, 0.05);
+      }
     }
   }
 }
 
-function makeTreeGeos() {
-  const rng = mulberry32(99);
-  const out = {};
-  // oak / generic deciduous: trunk + lumpy crown
-  {
-    const b = new GeoBuilder(true);
-    b.addGeo(new THREE.CylinderGeometry(0.22, 0.35, 4.2, 6), mat(0, 2.1, 0, 0), [0.28, 0.21, 0.15]);
-    for (let k = 0; k < 5; k++) {
-      const crown = new THREE.IcosahedronGeometry(2.2 + rng() * 0.9, 1);
-      const pa = crown.attributes.position;
-      for (let i = 0; i < pa.count; i++) {
-        const f = 0.85 + rng() * 0.3;
-        pa.setXYZ(i, pa.getX(i) * f, pa.getY(i) * f, pa.getZ(i) * f);
-      }
-      crown.computeVertexNormals();
-      const a = (k / 5) * 6.28;
-      const r = k === 0 ? 0 : 1.6;
-      const c = 0.75 + rng() * 0.25;
-      b.addGeo(crown, mat(Math.cos(a) * r, 5.8 + rng() * 1.6, Math.sin(a) * r, 0), [0.2 * c, 0.33 * c, 0.12 * c]);
-    }
-    out.oak = b.build();
-  }
-  // poplar: tall narrow
-  {
-    const b = new GeoBuilder(true);
-    b.addGeo(new THREE.CylinderGeometry(0.18, 0.28, 5, 6), mat(0, 2.5, 0, 0), [0.3, 0.26, 0.2]);
-    const crown = new THREE.IcosahedronGeometry(1.0, 2);
-    crown.scale(1.7, 7, 1.7);
-    const pa = crown.attributes.position;
-    for (let i = 0; i < pa.count; i++) {
-      const f = 0.88 + rng() * 0.22;
-      pa.setXYZ(i, pa.getX(i) * f, pa.getY(i), pa.getZ(i) * f);
-    }
-    crown.computeVertexNormals();
-    b.addGeo(crown, mat(0, 11, 0, 0), [0.22, 0.34, 0.14]);
-    out.poplar = b.build();
-  }
-  return out;
+const SINK = 0.03; // the drawn field lies this much under land.js's, as the old one did (yards and lanes lie on it)
+
+/** The grass's colour at d on one side (a multiplier): dry by the rail, dark by the water, parcels in the polder, litter under a belt. */
+function groundTone(d, enc, parcel, sg, salt) {
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const dry = [1.32, 1.02, 0.86], base = [0.98, 0.86, 0.8], wet = [0.62, 0.64, 0.56];
+  if (d <= 5) return mix(dry, base, d / 5);
+  if (d <= 11) return mix(base, wet, Math.min(1, (d - 5) / 3.5));
+  if (d <= 16) return mix(wet, base, (d - 11) / 5);
+  const a = parcelHash(parcel, sg, 5, salt), b = parcelHash(parcel, sg, 6, salt);
+  const g = 0.8 + 0.3 * a;
+  const field = b < 0.12 ? [1.5 * g, 1.0 * g, 0.95 * g] : b < 0.4 ? [1.2 * g, 1.0 * g, 0.8 * g] : [0.92 * g, 0.92 * g, 0.72 * g]; // stubble, hay, grass
+  const litter = [0.5, 0.36, 0.38];
+  const under = Math.min(1, Math.max(0, (d - 20) / 7)) * Math.min(1, Math.max(0, (80 - d) / 15));
+  return mix(mix(base, field, Math.min(1, d - 16)), mix(base, litter, under), enc);
+}
+
+/** Large soft patches over the grass, so its 7 m tile does not show. */
+function patchyGrass(m) {
+  m.onBeforeCompile = (sh) => {
+    // (laid on the world, not on the mesh's own uv: the embankments have none)
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec3 gw = (modelMatrix * vec4(transformed, 1.0)).xyz; vMapUv = (gw.xz + gw.y * vec2(0.8, 0.6)) / 7.0; }`); // (height counts too, or a wall would smear)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        float gh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * vMapUv;
+          float a = gn(q * 2.3), b = gn(q * 0.61), c = gn(q * 0.17);
+          diffuseColor.rgb *= 0.72 + 0.18 * a + 0.2 * b + 0.2 * c;
+          diffuseColor.r *= 0.9 + 0.24 * mix(b, c, 0.5);
+          // (the tile's own green is a lawn's: a polder in the haze is duller and yellower)
+          float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          diffuseColor.rgb = mix(lum * vec3(1.02, 1.0, 0.5), diffuseColor.rgb, 0.42); }`);
+  };
+  m.customProgramCacheKey = () => 'f68grass';
 }
 
 /** Consecutive runs of rows where ok(row) holds. */

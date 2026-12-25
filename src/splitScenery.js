@@ -398,7 +398,10 @@ function treeBelt(P, ctx) {
         const sc = Math.min(Math.max(ss, c.sB), c.sA);
         if (Math.abs(lat - c.latAt(sc)) < c.half + 12 + 2 * c.yAt(sc)) continue;
       }
-      addTreeRaw(ss, lat, rng() < 0.35 ? 'poplar' : 'oak', 0.85 + rng() * 0.45);
+      const kind = rng();
+      addTreeRaw(ss, lat, kind < 0.35 ? 'poplar' : kind < 0.7 ? 'oak' : 'ash', 0.85 + rng() * 0.35);
+      // F-68: bushes between the trunks, so the other road does not show under the crowns
+      if (rng() < 0.6) addTreeRaw(ss + 2.5, lat + 1.5, 'bush', 1.2 + rng() * 0.6, null, 0.7);
     }
   }
 }

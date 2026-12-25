@@ -106,6 +106,7 @@ npm run moments
 npm run bottest
 npm run worldtest
 npm run junction
+npm run landtest
 npm run roundabout
 ```
 
@@ -125,6 +126,10 @@ is over 0.5 s, a car leaves after less than 1 s of indicator, the on-ramp stops 
 drives on (options: `seeds=1,2,3 min=5`).
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
+`npm run landtest` checks the land beside the road (F-68) over 40 km and three seeds: the ground to 16 m past the
+asphalt is unchanged, no steps, flat at junctions, split zones and distribution centres, and every tree stands on
+the ground and clear of the road.
+
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may
 reach a future module or read `CONFIG.world`, the guideway spine stops at every bridge and viaduct,
 and nothing below 4.6 m stands outside the median barrier.
@@ -230,7 +235,7 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `npm run jams [plain|queue|closure|wave|onramp] [--json]` (about 2 minutes) measures the near traffic against real motorway numbers (F-22): the plain road's flow and density, a queue letting go (discharge and start-wave speed), a 3 → 2 closure, the brake tap at two reaction times and whether an on-ramp jam clears, each with its target and PASS / FAIL.
 
 `node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
-`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67).
+`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), plus the open and enclosed land by day and at dusk (F-68).
 `npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
 `node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario (needs ffmpeg). It loads the game with `?dev`.
 `node tools/nightroad.js <dir>` shows an empty unlit road lit only by your own lamps, then traffic.

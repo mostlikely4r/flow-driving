@@ -3,13 +3,18 @@
 // cockpit and a chase shot. Reports page errors, the draw calls and triangles
 // of the last frame, and (F-68) how bright the upper part of each mirror is: by
 // day and at dusk it is sky, so black there is a failure.
+// F-68: `land-day` and `land-dusk` stand still instead: in an open stretch, in an
+// enclosed one, in the change between them, 5 m beside a tree on the bank, and at a crossing road.
 // The lights run three at a time, each in its own browser.
 // Usage: npm run build && node tools/lookshots.js [outdir] [only]
 //   DIST=<dir> shoots another build (the old one, to compare).
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { browserPath } from './lib/browser.js';
+import { CONFIG } from '../src/config.js';
+import { stretchAt, enclosedAt } from '../src/land.js';
+import { junctionsNear } from '../src/junctions.js';
 
 const out = process.argv[2] || 'shots/look';
 const only = process.argv[3];
@@ -23,7 +28,72 @@ const LIGHTS = [
   ['night', { timeOfDay: 'night' }],
   ['rain-dusk', { timeOfDay: 'dusk', rain: true }],
   ['rain-day', { timeOfDay: 'day', rain: true }],
+  ['land-day', { timeOfDay: 'day' }],
+  ['land-dusk', { timeOfDay: 'dusk' }],
 ];
+// where the land is what: the same functions the game draws from
+CONFIG.seed = 7;
+const find = (ok) => { for (let s = 0; s < 20000; s += 10) if (ok(s)) return s; return 0; };
+const SPOTS = {
+  open: find((s) => s > 3500 && [0, 300, 600].every((d) => stretchAt(s + d).t === 0)),
+  change: find((s) => enclosedAt(s, 1) === 0 && enclosedAt(s + 60, 1) > 0),
+  enclosed: find((s) => [0, 200, 400].every((d) => Math.min(enclosedAt(s + d, 1), enclosedAt(s + d, -1)) === 1)),
+  crossing: junctionsNear(0, 8000)[0].sBridge,
+};
+/** One picture from any point, outside the frame loop: eye and target in the road's (s, lat, height). */
+const snap = ({ eye, at, fov = 55, tree }) => {
+  const g = window.__game, cam = g.camera, V = cam.position.constructor;
+  const P = ([s, lat, y]) => { const p = g.road.sample(s, {}); return new V(p.x + p.nx * lat, y, p.z + p.nz * lat); };
+  let e = P(eye), t = P(at);
+  if (tree) { // the nearest tree of that kind to `at`, from 5 m, at standing height
+    const q = g.scenery.trees.list.filter((p) => p.kind === tree && p.shade === 1 && p.scale > 0.8).sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
+    if (!q) return null;
+    t = new V(q.x, q.y + 3.4, q.z);
+    e = e.sub(t).setY(0).normalize().multiplyScalar(5).add(t).setY(q.y + 1.6);
+  }
+  const keep = [cam.position.clone(), cam.quaternion.clone(), cam.fov, cam.parent];
+  g.scene.add(cam);
+  cam.position.copy(e);
+  cam.lookAt(t);
+  cam.fov = fov;
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld(true);
+  cam.layers.disable(2);
+  g.scenery.trees.update(e, t.clone().sub(e).normalize());
+  g.renderer.shadowMap.needsUpdate = true;
+  g.renderer.setRenderTarget(null);
+  g.renderer.render(g.scene, cam);
+  const url = g.renderer.domElement.toDataURL('image/png');
+  [cam.position, cam.quaternion].forEach((o, i) => o.copy(keep[i]));
+  cam.fov = keep[2];
+  keep[3]?.add(cam);
+  return { url, calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles };
+};
+async function landShots(page, name) {
+  const { open, change, enclosed, crossing } = SPOTS;
+  const L = 9.4; // the middle lane
+  const VIEWS = [
+    ['open', open, { eye: [open, L, 1.3], at: [open + 100, L + 14, 2] }],
+    ['open-side', open, { eye: [open, 16, 1.4], at: [open + 60, 90, 1] }],
+    ['change', change, { eye: [change, L, 1.3], at: [change + 100, L + 10, 3] }],
+    ['enclosed', enclosed, { eye: [enclosed, L, 1.3], at: [enclosed + 100, L + 12, 3] }],
+    ['enclosed-side', enclosed, { eye: [enclosed, 14, 1.4], at: [enclosed + 25, 45, 4] }],
+    ['tree', enclosed, { eye: [enclosed, 20, 1.6], at: [enclosed + 30, 45, 3], tree: 'oak' }],
+    ['willow', open, { eye: [open, 20, 1.6], at: [open + 30, 60, 3], tree: 'willow' }],
+    ['crossing', crossing - 130, { eye: [crossing - 130, 9.4, 1.3], at: [crossing, 40, 5] }],
+    ['crossing-side', crossing - 130, { eye: [crossing - 60, 110, 2], at: [crossing, 110, 5] }],
+  ];
+  let stood = null;
+  for (const [what, s, v] of VIEWS) {
+    if (stood !== s) await page.evaluate((x) => window.__game.teleport(x), s);
+    if (stood !== s) await sleep(700);
+    stood = s;
+    const r = await page.evaluate(snap, v);
+    if (r) writeFileSync(`${out}/${name}-${what}.png`, Buffer.from(r.url.split(',')[1], 'base64'));
+    if (r) console.log(`  ${name}-${what}: s ${s}, ${r.calls} calls, ${(r.tris / 1e6).toFixed(2)} M triangles`);
+  }
+  console.log('  trees', JSON.stringify(await page.evaluate(() => window.__game.scenery.trees.stats())));
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', ...(process.env.DIST ? ['--outDir', process.env.DIST] : [])]);
 for (let i = 0; i < 50; i++) {
@@ -70,6 +140,13 @@ async function shoot([name, cfg]) {
     await page.waitForFunction(() => window.__game, { timeout: 30000 });
     await sleep(2000);
     await page.mouse.click(640, 360);
+    if (name.startsWith('land')) {
+      await sleep(500);
+      await landShots(page, name);
+      if (errors.length) console.log(name, errors.slice(0, 5).join('\n  '));
+      failed += errors.length ? 1 : 0;
+      return;
+    }
     await sleep(4000);
     await page.screenshot({ path: `${out}/${name}-cockpit.png` });
     const tops = await page.evaluate(mirrorTops);

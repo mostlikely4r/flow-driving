@@ -105,7 +105,7 @@ if (!REPLAY && !SCENARIO) CONFIG.splits = true;
 if (!REPLAY && !SCENARIO) CONFIG.junctionDrive = true;
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
-const scenery = new Scenery(scene, road);
+const scenery = new Scenery(scene, road, renderer);
 const glow = new GlowSystem();
 scene.add(glow.points);
 const selfGlow = new GlowSystem(64); // the player's own lamps: hidden from the interior mirror
@@ -129,7 +129,7 @@ ground.receiveShadow = false;
 scene.add(ground);
 /** The far ground plane takes the promised world's greener fields (F-48). */
 function tintGround(w) {
-  ground.material.color.set(w === 'promised' ? 0xd8f0c0 : 0xffffff);
+  ground.material.color.set(w === 'promised' ? 0xc0d8a4 : 0xc6ccb0);
 }
 tintGround(CONFIG.world);
 
@@ -1256,6 +1256,7 @@ function frame(now) {
   ground.position.x = Math.round(player.x / 400) * 400;
   ground.position.z = Math.round(player.z / 400) * 400;
   scenery.update(player.s, 1);
+  scenery.trees.update(camWorld, camera.getWorldDirection(_v3)); // F-68: the near trees
 
   // audio
   if (audio.ctx) {

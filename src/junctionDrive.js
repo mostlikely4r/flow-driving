@@ -11,7 +11,8 @@
 // on-ramp (out), the crossing road to the bridge (inwards) and the crossing
 // road to the polder, the estate or the fields (outwards).
 import { CONFIG } from './config.js';
-import { guardrailLat, pavementEdge, vergeY, inDitch } from './layout.js';
+import { guardrailLat, pavementEdge, inDitch } from './layout.js';
+import { landY } from './land.js';
 import { junctionsNear, exitPath, rampPath, crossRoadY, mirrorS, RAMP_TOP_LAT } from './junctions.js';
 
 // The roundabout's rings (metres from its centre), F-31 5.4's geometry: outer
@@ -83,7 +84,8 @@ export function armAt(j, sg, which, s) {
  * corridor, a rail or the crossing road's end), dLo/dHi clamp s − sBridge (the
  * bridge parapets). kind: 'asphalt' | 'apron' | 'island' | 'grass'.
  */
-export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0) {
+export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0, salt = 0) {
+  const ground = (l) => landY(s, l, salt); // the verge, the ditch and the land beyond (flat at the works themselves)
   const dsb = s - j.sBridge;
   const G = guardrailLat();
   const offBand = Math.abs(lat) > G + 0.5;
@@ -153,19 +155,14 @@ export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0) {
   return { y: ground(lat), kind: inDitch(dE) ? 'water' : 'grass', junction: j };
 }
 
-/** The verge, the ditch and the field beside the motorway, at lat (either side). */
-function ground(lat) {
-  return vergeY(Math.abs(lat) - pavementEdge());
-}
-
 /**
  * What the player's car is on at (s, lat), if anything: the first junction near
  * s that offers a surface. Null: the ordinary motorway rules apply.
  */
-export function junctionDriveAt(s, lat, hw = 0.92, yNow = 0) {
+export function junctionDriveAt(s, lat, hw = 0.92, yNow = 0, salt = 0) {
   if (!CONFIG.junctionDrive) return null;
   for (const j of junctionsNear(s, s)) {
-    const r = surfaceAt(j, s, lat, hw, yNow);
+    const r = surfaceAt(j, s, lat, hw, yNow, salt);
     if (r) return r;
   }
   return null;

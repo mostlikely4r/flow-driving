@@ -33,7 +33,8 @@
     "splits": "node tools/splits.js",
     "splitsuite": "node tools/splitsuite.js",
     "splitprobe": "node tools/splitprobe.js",
-    "carcheck": "node tools/carcheck.js"
+    "carcheck": "node tools/carcheck.js",
+    "landtest": "node tools/landtest.js"
   },
   "dependencies": {
     "three": "^0.170.0"

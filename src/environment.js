@@ -10,12 +10,12 @@ const MODES = {
   day: {
     elevation: 36, azimuth: 205,
     sun: 0xfff1dc, sunI: 3.0, hemiSky: 0xbcd3f0, hemiGround: 0x56603e, hemiI: 1.05,
-    fog: 0xc3cfd9, fogNear: 250, fogFar: 3600, exposure: 0.62, bloom: 0.12, envI: 0.9,
+    fog: 0xc2d2e0, fogNear: 120, fogFar: 2200, wetFog: [125, 1620], exposure: 0.62, bloom: 0.12, envI: 0.9,
   },
   dusk: {
     elevation: 2.5, azimuth: 290,
     sun: 0xffa060, sunI: 1.5, hemiSky: 0x5c6a8f, hemiGround: 0x2c2a22, hemiI: 0.45,
-    fog: 0x8a7e86, fogNear: 200, fogFar: 3000, exposure: 0.75, bloom: 0.35, envI: 0.6,
+    fog: 0x92807f, fogNear: 120, fogFar: 2000, wetFog: [100, 1350], exposure: 0.75, bloom: 0.35, envI: 0.6,
   },
   /**
    * F-64: a dry overcast day — the A12 in November, which is most of the year.
@@ -44,11 +44,11 @@ const PROMISED = {
   day: {
     sun: 0xfff7e6, sunI: 3.1,
     hemiSky: 0xaad2f6, hemiGround: 0x6d8346, hemiI: 1.18,
-    fog: 0xd2e6f2, fogNear: 330, fogFar: 4200, exposure: 0.66, bloom: 0.1, envI: 1.0,
+    fog: 0xd2e6f2, fogNear: 160, fogFar: 2600, wetFog: [165, 1890], exposure: 0.66, bloom: 0.1, envI: 1.0,
   },
   dusk: {
     hemiSky: 0x6d80aa, hemiGround: 0x34392a, hemiI: 0.5,
-    fog: 0x9aa4ae, fogNear: 240, fogFar: 3400, exposure: 0.78,
+    fog: 0x9aa4ae, fogNear: 150, fogFar: 2300, wetFog: [120, 1530], exposure: 0.78,
   },
   night: {},
 };
@@ -183,8 +183,9 @@ export class Environment {
     const m = world === 'promised' ? { ...MODES[mode], ...PROMISED[mode] } : MODES[mode];
     if (!rain) return m;
     const w = { ...m, ...WET[mode] };
-    w.fogNear = m.fogNear * WET_FOG_NEAR;
-    w.fogFar = m.fogFar * WET_FOG_FAR;
+    // (F-68: day and dusk have a haze of their own when dry; the rain keeps the distances it had)
+    w.fogNear = m.wetFog ? m.wetFog[0] : m.fogNear * WET_FOG_NEAR;
+    w.fogFar = m.wetFog ? m.wetFog[1] : m.fogFar * WET_FOG_FAR;
     w.exposure = m.exposure * WET_EXPOSURE;
     return w;
   }

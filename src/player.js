@@ -4,7 +4,8 @@
 // speed-sensitive steering and optional curve-following assist.
 import { CONFIG } from './config.js';
 import { KMH, clamp, wrapAngle } from './util.js';
-import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes, pavementEdge, vergeY, inDitch } from './layout.js';
+import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes, pavementEdge, inDitch } from './layout.js';
+import { landH, landY } from './land.js';
 import { leaderIn, gapBetween, idm } from './traffic.js';
 import { junctionDriveAt } from './junctionDrive.js';
 import { junctionsNear, mirrorS, railGaps } from './junctions.js';
@@ -344,7 +345,8 @@ export class Player {
 
     // ---- barriers, and the junction's own surfaces (F-65)
     const hw = this.width / 2;
-    this.drive = junctionDriveAt(this.s, this.lat, hw, this.y);
+    const salt = road.edgeAt ? road.edgeAt(this.s).salt : 0; // F-68: the land is this road's
+    this.drive = junctionDriveAt(this.s, this.lat, hw, this.y, salt);
     let clamped = false;
     let wallLat = 0; // the wall is on the +lat (+1) or the −lat (−1) side
     let surface = 'asphalt';
@@ -375,8 +377,8 @@ export class Player {
       else if (d.kind === 'water') surface = 'water';
       // out in the polder the verge and its ditch run on: their slope pushes
       // (an embankment's own side is left out: it is short, and steep only near the top)
-      if (surface !== 'asphalt' && Math.abs(d.y - vergeY(Math.abs(this.lat) - pavementEdge())) < 0.05) {
-        groundAt = (dl) => vergeY(Math.abs(this.lat + dl * this.dir) - pavementEdge());
+      if (surface !== 'asphalt' && Math.abs(d.y - landY(this.s, this.lat, salt)) < 0.05) {
+        groundAt = (dl) => landY(this.s, this.lat + dl * this.dir, salt);
       }
       // the foot of the far on-ramp: you are on the other carriageway now
       if (d.flip && this.dir > 0) this.dir = -1;
@@ -408,10 +410,11 @@ export class Player {
       // lanes are asphalt, not verge)
       const wideE = bar ? Math.max(0, bar.hi + 0.12 - guardrailLat()) : 0;
       const dE = this.latLocal - pavementEdge() - wideE;
-      this.y = vergeY(dE);
+      const side = this.lat < 0 ? -1 : 1;
+      this.y = landH(this.s, side, dE, salt);
       if (dE > 0.3) {
         surface = inDitch(dE) ? 'water' : 'grass';
-        groundAt = (dl) => vergeY(dE + dl);
+        groundAt = (dl) => landH(this.s, side, dE + dl, salt);
       }
     }
     // the grade under the car along its heading, and across it
