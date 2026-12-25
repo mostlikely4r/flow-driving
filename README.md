@@ -237,7 +237,8 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
 `node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, plus the open and enclosed land by day, at dusk and by night, and the far landmarks (F-68). A second argument picks some: `day,mark-night`.
 `npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
-`node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario (needs ffmpeg). It loads the game with `?dev`.
+`node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` and `--at=<metres>` (with `drive`) set the moment.
+With `--reel=<name>` the video goes to `runs/reel/` in the main checkout (not in git), where vibeview shows it on the play item that has `- demo: <name>`.
 `node tools/nightroad.js <dir>` shows an empty unlit road lit only by your own lamps, then traffic.
 `node tools/night.js <dir>` shoots the night mood on an unlit stretch and inside a sodium-lit one
 (uses the `window.__game.teleport(s)` debug hook).

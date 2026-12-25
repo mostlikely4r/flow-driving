@@ -1,41 +1,95 @@
-// Records a video clip of a scenario, for judging motion without playing.
-// Usage: node tools/clip.js <scenario> [seconds=25] [view=chase|bonnet|cockpit] [overlay=off|ar-rel|ar-abs|dev|map] [out=shots/clip.mp4]
+// Records a video clip, for judging motion without playing.
+// Usage: node tools/clip.js <scenario|drive> [seconds=25] [view=chase|bonnet|cockpit] [overlay=off|ar-rel|ar-abs|dev|map] [out=shots/clip.mp4]
+//   drive       free play (seed 7) instead of a scenario
+//   --reel=<name>  for a play item with `- demo: <name>`: writes runs/reel/<name>.mp4 and its note to the main
+//               checkout, where vibeview finds it (20 to 40 s is a good length)
+//   --tod=day|grey|dusk|night, --rain, --density=<n>, --at=<metres>  the light, the weather, the traffic, where it starts
 // overlay 'map' shows the lane map with the time-space diagram instead.
-// Needs ffmpeg on PATH (puppeteer's screencast uses it).
+// Builds the working tree in a temp folder first, so it never shows an old dist/. A page error fails
+// it, and the old video stays. Needs Edge or Chrome, and ffmpeg on PATH (puppeteer's screencast uses it).
 import puppeteer from 'puppeteer-core';
-import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { build, preview } from 'vite';
 import { browserPath } from './lib/browser.js';
+import { SCENARIOS } from '../src/scenarios.js';
 
-const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', out = `shots/${name}.mp4`] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
+const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', outArg] = args.filter((a) => !a.startsWith('--'));
+const quit = (msg) => { console.error(msg); process.exit(2); };
+const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at'].includes(k));
+if (unknown) quit(`unknown flag --${unknown}`);
+if (name !== 'drive' && !SCENARIOS[name]) quit(`no scenario "${name}": drive, ${Object.keys(SCENARIOS).join(', ')}`);
+if (!(+secs > 0)) quit('seconds must be a number');
+if (flags.reel && !/^[\w-]+$/.test(flags.reel)) quit('--reel=<name>: letters, digits, - and _');
+if (flags.tod && !['day', 'grey', 'dusk', 'night'].includes(flags.tod)) quit('--tod is day, grey, dusk or night');
+if (flags.at && name !== 'drive') quit('--at is for drive: a scenario has its own place');
+
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+const out = flags.reel ? join(dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')), 'runs', 'reel', `${flags.reel}.mp4`) : outArg ?? `shots/${name.replace(/:/g, '-')}.mp4`;
+// The commit it shows; none when the game's own files have changes on top of it.
+const clean = !git('status', '--porcelain', '--', 'src', 'index.html', 'public', 'package.json');
+const stamp = { commit: clean ? git('rev-parse', 'HEAD') : null, commitDate: clean ? git('log', '-1', '--format=%cI') : null };
 mkdirSync(dirname(out), { recursive: true });
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4799', '--strictPort']);
+
+const temp = mkdtempSync(join(tmpdir(), 'flow-clip-'));
+const webm = join(temp, 'clip.webm'), part = out.replace(/\.mp4$/, '.part.mp4');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-await sleep(2500);
-const browser = await puppeteer.launch({
-  executablePath: browserPath(),
-  headless: 'new',
-  args: ['--use-angle=d3d11', '--enable-webgl', '--ignore-gpu-blocklist', '--window-size=1280,720'],
-  defaultViewport: { width: 1280, height: 720 },
-});
-const webm = out.replace(/\.mp4$/, '') + '.webm';
+const errors = [];
+let server, browser, seconds;
 try {
+  await build({ logLevel: 'error', build: { outDir: join(temp, 'dist') } });
+  server = await preview({ logLevel: 'error', build: { outDir: join(temp, 'dist') }, preview: { port: 4799, host: '127.0.0.1' } });
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
+  browser = await puppeteer.launch({
+    executablePath: browserPath(),
+    headless: 'new',
+    args: ['--use-angle=d3d11', '--enable-webgl', '--ignore-gpu-blocklist', '--window-size=1280,720'],
+    defaultViewport: { width: 1280, height: 720 },
+  });
   const page = await browser.newPage();
-  await page.evaluateOnNewDocument((overlay) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(overlay === 'map' ? { overlay: 'off', laneMap: 2, laneMapSpan: 1000, adaptiveCruise: true } : { overlay, adaptiveCruise: true })), overlay); // ACC, so your car follows instead of rear-ending
-  await page.goto(`http://localhost:4799/?scenario=${name}&dev`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await sleep(2500);
+  page.on('pageerror', (e) => errors.push(e.message));
+  const settings = {
+    ...(overlay === 'map' ? { overlay: 'off', laneMap: 2, laneMapSpan: 1000 } : { overlay }),
+    adaptiveCruise: true, // so your car follows instead of rear-ending
+    ...(name === 'drive' && { seed: 7 }),
+    ...(flags.tod && { timeOfDay: flags.tod }),
+    ...(flags.rain && { rain: true }),
+    ...(flags.density && { trafficDensity: +flags.density }),
+  };
+  await page.evaluateOnNewDocument((s) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(s)), settings);
+  await page.goto(`${url}?dev${name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForFunction(() => window.__game, { timeout: 30000 });
+  await sleep(2000);
   await page.mouse.click(640, 360); // start (restarts the scenario)
   await sleep(300);
+  if (flags.at) await page.evaluate((s) => window.__game.teleport(s), +flags.at);
+  // nobody has a foot on the pedal: cruise at the limit, in the lane it starts in
+  if (name === 'drive') await page.evaluate((kmh) => { const { player } = window.__game; player.placeInLane(player.lane, kmh); }, ['dusk', 'night'].includes(flags.tod) ? 120 : 100);
   const presses = { cockpit: 0, bonnet: 1, chase: 2 }[view] ?? 2;
   for (let i = 0; i < presses; i++) await page.keyboard.press('KeyV');
+  if (name === 'drive') await sleep(1500);
   const rec = await page.screencast({ path: webm });
+  const t0 = Date.now();
   await sleep(+secs * 1000);
+  seconds = (Date.now() - t0) / 1000;
   await rec.stop();
+  if (errors.length) throw new Error(`the page threw: ${errors[0]}`);
+  // puppeteer-core 23 collects 30 frames a second and writes them as 25: put the real speed back
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-itsscale', String(25 / 30), '-i', webm, '-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', part]);
+  // vibeview may be sending the old one to a phone
+  for (let i = 0; ; i++) { try { renameSync(part, out); break; } catch (e) { if (i > 20) throw e; await sleep(150); } }
+  if (flags.reel) writeFileSync(out.replace(/mp4$/, 'json'), JSON.stringify({ ...stamp, date: new Date().toISOString(), seconds: +seconds.toFixed(1) }, null, 2) + '\n');
+  console.log('saved', out, flags.reel && !clean ? '(from uncommitted changes: record it again once committed)' : '');
+} catch (e) {
+  console.error(`clip failed: ${e.message}`);
+  process.exitCode = 1;
 } finally {
-  await browser.close();
-  server.kill();
+  await browser?.close();
+  await server?.close();
+  rmSync(part, { force: true });
+  rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', webm, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out]);
-rmSync(webm);
-console.log('saved', out);

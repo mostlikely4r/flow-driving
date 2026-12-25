@@ -50,6 +50,10 @@ Read by `/spec` and `/build`.
 - **Full check:** `npm run build`, `npm run simtest`, `npm run personas`, `npm run moments`,
   `npm run bottest`, `npm run worldtest` and `npm run junction`. Note in the plan how long they took the first time, so
   this list can be trimmed.
+- **A video on the play item:** a build with something to see in motion gets a clip once it is committed:
+  `node tools/clip.js <scenario|drive> 25 cockpit off --reel=<name>` (the light and the place: README), and
+  `- demo: <name>` on its play item, so the user sees it on the phone. Look at stills before you hand it over. If it
+  fails, say so in the reply; it never holds up the build.
 - **Background only:** `npm run playtest` runs and other multi-minute drives, with output to a log.
 - **Review also against:** the pillars in `docs/vision.md`.
 
