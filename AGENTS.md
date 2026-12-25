@@ -86,8 +86,13 @@ Read by `/spec` and `/build`.
   fails, it goes on to the backup by itself: mention that in one line, and never wait for a fix
   or try one. What this project wants judged besides the plan and this file is under **Review also
   against**, if it has that line.
+- **Heavy checks:** run a full test suite, or any check over about a minute, as `node
+  ~/Desktop/vibeview/scripts/heavy.ts <command>`, in the background with its output in a log: one runs
+  at a time on this PC and the rest wait, so threads don't slow each other into timeouts.
+- **A commit, push or tool call the guard stops** (`scripts/guard.ts` in vibeview) broke a rule without
+  exceptions: do what it says instead. `GUARD_OK=1` is only for what the user asked for in so many words.
 - **Build notes:** never go in `AGENTS.md`; how a thing works now goes where the project's
-  `AGENTS.md` says (a file per area, read on demand).
+  `AGENTS.md` says (a file per area, read on demand). It stays under 16 KB.
 - **Shared files:** the commands in `.claude/commands/` and this block come from
   `~/Desktop/vibeview`. The full check must leave
   `node ~/Desktop/vibeview/scripts/sync-prompts.ts --check` clean (exits 1 on a drifted prompt or
