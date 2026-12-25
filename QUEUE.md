@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-39 · Land, steps 1–5: mirror sky, ground, trees, haze · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-68
 - plan: docs/specs/F-68-land.md
