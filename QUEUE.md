@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-40 · Land, steps 6–7: night horizon and far landmarks · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-39
 - backlog: F-68
