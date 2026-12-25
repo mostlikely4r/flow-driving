@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-22
 - backlog: F-31
