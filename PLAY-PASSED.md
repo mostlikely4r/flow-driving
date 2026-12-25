@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-1 · Proefrit frames: the six moments with their stills
+- from: Q-5
+- plan: docs/specs/F-37-slice-3.md
+- added: 2026-11-26
+- passed: 2026-12-24
+
+`npm run build`, then `npm run playtest -- driver=dwars min=10 seeds=2 frames` and open the
+`report.md` it prints the path of: section 4 ends with the six moments, each with the command that
+reproduces it and the two stills next to it. For one moment only:
+`npm run playtest -- driver=forens seed=1 until=33.3 frames`.
+
 ## P-14 · Own cars and sky: dusk rain and day, old beside new
 - from: Q-31
 - plan: docs/specs/F-67-own-cars-and-sky.md

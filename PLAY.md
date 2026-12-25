@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-16 · The land beside the road: open polder and tree belts
 - from: Q-39
 - plan: docs/specs/F-68-land.md
 - added: 2026-12-25
+- passed: 2026-12-25
 
 `npm run dev`, Day, and drive five minutes at 100. You should pass through both an open and an enclosed stretch. Look
 at the trees beside you, not only ahead. Watch where one kind of land becomes the other, and look in the mirrors:
 they show sky again. Then the same at Dusk with **Rain**. Does it feel faster between the trees, and does anything
 jar? One thing no tool could check: do the leaves crawl or shimmer at speed?
-
-## Passed
 
 ## P-17 · The night horizon and the far landmarks
 - from: Q-40
@@ -127,14 +128,3 @@ away.) Also look at the wipers and the drops, the overcast sky, and a wet drive 
 `npm run dev` and drive 20 minutes of ordinary free play, pressing F8 every time a car (or you) does
 something that feels wrong or exactly right. Of the 13 journals so far only the first has marks;
 slice 4 of Proefrit needs your "felt wrong" marks to tune the detectors and fit the `jij` bot.
-
-## P-1 · Proefrit frames: the six moments with their stills
-- from: Q-5
-- plan: docs/specs/F-37-slice-3.md
-- added: 2026-11-26
-- passed: 2026-12-24
-
-`npm run build`, then `npm run playtest -- driver=dwars min=10 seeds=2 frames` and open the
-`report.md` it prints the path of: section 4 ends with the six moments, each with the command that
-reproduces it and the two stills next to it. For one moment only:
-`npm run playtest -- driver=forens seed=1 until=33.3 frames`.
