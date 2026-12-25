@@ -20,9 +20,9 @@ commit rule; read it first.
   `node ~/Desktop/vibeview/scripts/check.ts --ready QUEUE.md`). If that prints an `unlanded:`
   line naming this entry, it is already built (or being built) on that branch: stop, say so and
   offer to merge it. If it waits, say what it waits on
-  and ask before going ahead. Then claim it: `state: in progress`, committed on its own and landed
-  on the main branch at once (`FORMAT.md`, *When you start an entry*). If there is no entry, don't
-  add one. A backlog item at `specced` becomes `building`.
+  and ask before going ahead. Then claim it, unless this thread already has (`/next` does) or this is
+  a continuation: `node ~/Desktop/vibeview/scripts/land.ts claim <id>`. If another thread has it, say
+  so and stop. If there is no entry, don't add one. A backlog item at `specced` becomes `building`.
 
 ## While building
 
@@ -81,12 +81,15 @@ rounds is the limit.
   uncommitted and list the files.
 - **Land it.** If you committed in a git worktree (your branch is not the main checkout's), the user
   may never come back to this thread, and work left on a branch is lost to the queue and the
-  vibeview page. So land it yourself: merge the main branch into yours (`git merge <main>`; on a
-  conflict, stop and say so), run the quick check if that brought anything, then move the main
-  branch up from the main checkout: `git -C <main checkout> merge --ff-only <your branch>`. Do
-  that only when the main checkout is on the main branch with no changes to tracked files;
-  otherwise leave it, and make the first line of your reply `Not landed: <branch>, because …`.
-  Never push. `check.ts --ready` lists a branch left behind as `unlanded:`.
+  vibeview page. So land it yourself:
+
+      node ~/Desktop/vibeview/scripts/land.ts
+
+  It takes its turn with other threads, merges the main branch into yours and moves the main branch
+  up. On `check first:` run the quick check, then run it again. Uncommitted files in the main checkout
+  are no reason to wait: git goes past them, or refuses and nothing changes. On `Not landed:` don't
+  land it another way (no stash, reset or checkout in the main checkout): make that line the first
+  of your reply. Never push. `check.ts --ready` lists a branch left behind as `unlanded:`.
 - Reply with: whether it landed, what was built, the review (raised, fixed, dismissed and why), anything still
   running in the background, and the plan's **Try it** line (with the play item's id, if you
   added one).

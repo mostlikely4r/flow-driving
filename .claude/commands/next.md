@@ -4,40 +4,45 @@ argument-hint: "[queue id (Q-12) or tier (me, pair, cheap, strong); default: the
 ---
 
 Read `QUEUE.md` (format and agent rules: `~/Desktop/vibeview/FORMAT.md`) and the Workflow section
-of `AGENTS.md`. If there is no `QUEUE.md`, say so and stop. Then see what is yours to take:
+of `AGENTS.md`. If there is no `QUEUE.md`, say so and stop. Then take what is yours:
 
-    node ~/Desktop/vibeview/scripts/check.ts --pick QUEUE.md
+    node ~/Desktop/vibeview/scripts/land.ts claim
+
+It picks the entry and claims it in one go, landed on the main branch, so no other thread can take
+the same one.
 
 Your lane is the model's, not your guess: the script reads `PI_MODEL` and the `modelTiers` map in
 `~/Desktop/vibeview/vibeview.config.json` (`cheap` or `strong`; `me` and `pair` are the user's
-hours, with you alongside). It prints one `pick:` line, then what is already `in progress` in your
-lane, the entries it passed over as another lane's, and the ones in your lane that wait (`after:`)
-and on what.
+hours, with you alongside). It prints one `claimed:` line, then the entries it passed over as another
+lane's, and the ones in your lane that wait (`after:`) and on what. If there is nothing to take it
+prints `Not claimed:` and why.
 
 `PI_MODEL` is set by Pi's own shell tools (Pi Pocket's shell does not set it). Inside Pi Pocket
 the pick reads the model from Pi Pocket's config (`$PI_POCKET_DIR/config.json`:
 `lastModel.modelId`, or else `defaultModel.modelId`). If that model is not the one you were given
-(a conversation can run on another), pass `--as=<tier>` to pick for the right lane. In a Pi shell
+(a conversation can run on another), pass `--as=<tier>` to claim in the right lane. In a Pi shell
 `echo "$PI_PROVIDER/$PI_MODEL"` shows your model.
 
 Under Claude Code (no `PI_MODEL`, no `PI_POCKET_DIR`), the lane still comes from your own model:
 match your model id (from your system prompt, e.g. `claude-opus-…`) against the `modelTiers` keys
-(`opus` → `strong`) and run the pick again with `--as=<that tier>`. Only when no key matches is
+(`opus` → `strong`) and run the claim with `--as=<that tier>`. Only when no key matches is
 your lane unknown.
 
-Take the `pick:` line. The rest are rules for when that isn't the whole answer:
+The `claimed:` line is your task. The rest are rules for when that isn't the whole answer:
 
 - `$ARGUMENTS` names a queue id: take that one, whatever its lane — say which lane it is. If it
-  waits, say on what and ask before going ahead.
+  waits (`check.ts --ready QUEUE.md`), say on what and ask before going ahead. Then
+  `land.ts claim <id>`; if that one is already claimed, say so and stop.
 - `$ARGUMENTS` names a tier: take that lane for this run instead (`--as=<tier>`).
 - **Don't pick up an entry from another lane on your own** — that is how a cheap model starts a
-  strong build the user meant for Opus. If the pick is `none`, name the top entry in each other
-  lane in one line and stop; the user says `/next strong` or `/next Q-16` to cross.
-- If the `pick:` line says your model has no lane, say so in one line and ask which lane to use
+  strong build the user meant for Opus. If there is none in yours, name the top entry in each
+  other lane in one line and stop; the user says `/next strong` or `/next Q-16` to cross.
+- If the `Not claimed:` line says your model has no lane, say so in one line and ask which lane to use
   (or add the model to `modelTiers`, one line in `vibeview.config.json`).
-- If an entry is already `in progress` in your lane, name it and ask whether to carry on with it
-  or take the next one.
-- An `unlanded:` line is finished or started work on a branch that was never merged (the pick
+- **An entry that is already `in progress` belongs to another thread.** The claim goes past it to the
+  next one: don't mention it and don't ask about it. Name it only when it is the reason there is
+  nothing to take.
+- An `unlanded:` line is finished or started work on a branch that was never merged (the claim
   already passes its entries over). Say it first, in one line, and offer to merge the branch;
   entries that wait on it stay waiting until it lands.
 
@@ -47,10 +52,8 @@ entry to make it takeable.
 
 Say in a few lines what it is: id, title, stage, tier, its notes, the backlog item and plan it
 points at. If `INBOX.md` has notes waiting, or `PLAY.md` has open play items, add one line for
-each with how many, and leave them unless the user asks. Claim the entry before anything else:
-`state: in progress`, committed on its own and landed on the main branch at once (`FORMAT.md`,
-*When you start an entry*).
-Then run the flow for its stage:
+each with how many, and leave them unless the user asks. If you won't do the entry after all, give
+it back with `land.ts drop <id>`. Then run the flow for its stage:
 
 - **spec:** read the backlog item, the notes and any plan or earlier slice it names. Talk the
   design through with the user: say what you'd propose and ask what's needed to decide. Don't

@@ -27,8 +27,8 @@ code.
 
 If the project has a `QUEUE.md` (format: `~/Desktop/vibeview/FORMAT.md`):
 
-- When you start, claim the queue entry for this work, if there is one: `state: in progress`,
-  committed on its own and landed on the main branch at once (`FORMAT.md`, *When you start an entry*).
+- When you start, claim the queue entry for this work, if there is one and this thread hasn't yet:
+  `node ~/Desktop/vibeview/scripts/land.ts claim <id>`.
 - When the plan is saved, move that entry to the top of `## Done` (`state: done`,
   `done: <YYYY-MM-DD>`), and add a `build` entry for the same work at the top of the queue, with
   `plan:` set to the plan path (and `backlog:` if it has an item).
@@ -45,5 +45,5 @@ If the project has a `QUEUE.md` (format: `~/Desktop/vibeview/FORMAT.md`):
 - Give the backlog item `status: specced` and `plan: <path>`.
 
 Save the plan, and commit it if `AGENTS.md` says the agent commits, with the queue and backlog
-changes in the same commit. Reply with its path and the line to start the build,
+changes in the same commit. In a worktree, land it: `node ~/Desktop/vibeview/scripts/land.ts`. Reply with its path and the line to start the build,
 `/build <path>`, to paste into a new thread.

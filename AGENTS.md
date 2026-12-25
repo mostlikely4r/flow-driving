@@ -68,9 +68,11 @@ Read by `/spec` and `/build`.
   triaging notes with the user. Triage one note at a time, with the user: fix it now, queue it,
   backlog it or drop it; delete the note in the same change, and name the id it became in the
   commit message (`inbox: I-3 → F-41`) — or in the handoff, where the operator owns commits.
-- **Worktrees:** a thread working in a git worktree lands its finished work on the main branch
-  itself, as `/build`'s Done says; nobody may come back to merge it. `check.ts --ready` and
-  `--pick` print `unlanded:` for a branch whose queue work never reached the main branch.
+- **Claim and land:** `node ~/Desktop/vibeview/scripts/land.ts claim Q-<n>` claims a queue entry on the
+  main branch, and `land.ts` alone lands a worktree's committed work there; threads take turns. Use
+  them instead of doing either by hand, and land finished work yourself: nobody may come back to
+  merge it. An entry already `in progress` is another thread's: go past it without mentioning it.
+  `check.ts --ready` prints `unlanded:` for a branch whose queue work never reached the main branch.
 - **Review:** `/build`'s review runs on pi, with read-only tools, before you commit. From the
   repo, name the plan, the checks you ran and every file you touched, in any repo:
 
