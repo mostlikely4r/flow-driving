@@ -13,17 +13,18 @@ at the trees beside you, not only ahead. Watch where one kind of land becomes th
 they show sky again. Then the same at Dusk with **Rain**. Does it feel faster between the trees, and does anything
 jar? One thing no tool could check: do the leaves crawl or shimmer at speed?
 
+## Passed
+
 ## P-17 · The night horizon and the far landmarks
 - from: Q-40
 - plan: docs/specs/F-68-land.md
 - added: 2026-12-25
+- passed: 2026-12-25
 
 Night, without rain. Drive until the street lamps stop. The horizon should glow faintly with black trees against it,
 while the land beside you stays dark. Now and then something stands far out over the open land: a village with a church
 tower, lit greenhouses or a pumping station. Is the glow too weak or too strong on your screen, and do the far
 lights flicker at speed?
-
-## Passed
 
 ## P-15 · Own cars and sky: behind a lorry, next to a van
 - from: Q-32
@@ -137,80 +138,3 @@ slice 4 of Proefrit needs your "felt wrong" marks to tune the detectors and fit 
 `report.md` it prints the path of: section 4 ends with the six moments, each with the command that
 reproduces it and the two stills next to it. For one moment only:
 `npm run playtest -- driver=forens seed=1 until=33.3 frames`.
-
-## P-14 · Own cars and sky: dusk rain and day, old beside new
-- from: Q-31
-- plan: docs/specs/F-67-own-cars-and-sky.md
-- added: 2026-12-23
-- passed: 2026-12-24
-
-`npm run dev`, set Time of day to Dusk and tick **Rain**, and drive five minutes in traffic. Then switch
-to Day without rain. Watch the sky slide over the car you follow, its brake lights on the wet road, and
-your mirrors. Add `?look=old` to the address and reload to compare. Vans and lorries are still the old
-ones.
-
-## P-12 · The split with traffic choosing: cars sorting into two lane groups
-- from: Q-22
-- plan: docs/specs/F-30-splits.md
-- added: 2026-12-10
-- passed: 2026-12-10
-
-`npm run dev`, open `?scenario=split` (or play free; the first split comes within about 7 minutes).
-From the first *Knooppunt* gantry on, about a third of the cars around you move over into the right
-two lanes and bear off with you or away from you; the rest stay left. A late one signals and waits
-before the solid line rather than diving across it. On the other carriageway, cars come over the
-flyover and join as two lanes on the far side, which end one after the other with a zip. Does the
-sorting start early enough to read as Dutch, and does nobody stand still at the gore?
-
-## P-8 · The split: choose a road at the knooppunt
-- from: Q-21
-- plan: docs/specs/F-30-splits.md
-- added: 2026-11-29
-- passed: 2026-12-10
-
-`npm run dev`, open `?scenario=split`. In about a minute and a half a fourth and fifth lane open on
-the right under the *Knooppunt* gantries. Stay in lane 1 to drive on and under the bridge, or move
-into the right two lanes and bear off onto the 2-lane road with its plain 100 signs; the other road
-disappears behind the trees. Then play free: a split every 15–25 km, the first within about 7
-minutes. Does it read as a Dutch wegsplitsing, is it easy to choose, does the 2-lane road feel like
-somewhere else, does the other road go out of sight without popping? AI cars stay on the
-continuing lanes until Q-22.
-
-## P-9 · The rolling zip: calm lanes and zipping at the red cross
-- from: Q-27
-- plan: docs/specs/F-22-rolling-zip.md
-- added: 2026-11-29
-- passed: 2026-12-10
-
-`npm run dev`, `?scenario=closure` (Red cross), stay in lane 1 into the queue with the lane map
-open (U). Lane 1 rolls at walking-to-cycling pace near the cross; the cars still in the right lane
-roll alongside and slot in one ahead of each lane-1 car, without stopping first. Watch lanes 1 and
-2: hardly anyone hops between them in the crawl, and nobody does alongside the cones. Then free
-play at Traffic 9 with a closure: you slow down through the merge but don't stop. (Known: the cross
-stands 540 m before the cones, so the zip is there, and a third of the zippers still start from a
-standstill.)
-
-## P-2 · Busy traffic at 60 fps, cars still look the same
-- from: Q-15
-- plan: docs/specs/F-54-draw-calls.md
-- added: 2026-11-26
-- passed: 2026-11-28
-
-`npm run dev`, menu → Traffic 25, drive a minute in the cockpit view with the fps counter on: it
-should hold 60, and nothing about the cars (colours, lights, indicators, the patser's smoked tail
-lamps, trailers swinging) looks different. Then at night.
-
-## P-10 · The junction you can drive
-- from: Q-29
-- plan: docs/specs/F-65-aansluiting.md
-- added: 2026-12-06
-
-`npm run dev`, then take the first exit (or open `?dev&scenario=junction`). Pull into the exit
-lane, climb the exit road and drive round the roundabout: the crossing road to the left leads past
-the trees to the distribution centre; the on-ramp is half a ring round and puts you back on the
-motorway; three-quarters round, over the bridge, is the second roundabout, and its on-ramp drops
-you onto the other carriageway — with the traffic going the other way, and the bridge now behind
-your shoulder. Does the ring read as a Dutch one from the seat, does the exit road feel like a road
-and not a ramp in a game, is the crossing road worth driving 200 m for, and does the flip feel like
-a turn-around and not a teleport? The cars still vanish at the give-way at the top: AI on the ring
-is the next slice.
