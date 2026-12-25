@@ -18,7 +18,8 @@ import { MSI, gantryIndexAt } from './msi.js';
 import { Journal } from './journal.js';
 import { SCENARIOS, applyScenario } from './scenarios.js';
 import { junctionsNear, junctionHasEstate, inSplitZone } from './junctions.js';
-import { JunctionRings, roundaboutOn } from './roundabout.js';
+import { JunctionRings, bodyBoxes, roundaboutOn } from './roundabout.js';
+import { NroadNet, LIVE } from './nroad.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
@@ -45,7 +46,9 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
     ramps: new Map(), // junction block -> the ramp the sim has for it (F-20)
     exits: new Map(), // junction block -> the exit the sim has for it (F-21)
     rings: new Map(), // junction block -> its roundabouts' traffic (F-31 5.4)
+    net: null, // the N-roads (F-31), when they are on
   };
+  if (CONFIG.nroads && roundaboutOn()) startNroads(sim);
   if (route) {
     traffic.edge = route.edge;
     // (a new sim around the same route, the dev teleport: branch traffic ahead is made afresh)
@@ -67,6 +70,7 @@ export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random,
   if (timeOfDay) CONFIG.timeOfDay = timeOfDay;
   setRouteLanes(null);
   CONFIG.junctionDrive = !!(sc && sc.junctionDrive); // (F-65: per sim, not sticky)
+  CONFIG.nroads = !!(sc && sc.nroads); // (F-31: the same)
 
   // F-30: the route (with splits only when asked: the scenario, the caller, or CONFIG)
   const road = makeRoute(seed, sc, splits);
@@ -98,13 +102,16 @@ export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random,
 /** F-24: rain state that lives in the sim: the drivers' wet habits and the spray. */
 export function applyWeatherSim(sim, rain) {
   sim.rain = !!rain;
-  sim.traffic.setWet(sim.rain);
+  (sim.net && sim.net.away ? sim.net.home.traffic : sim.traffic).setWet(sim.rain);
+  if (sim.net) sim.net.setConditions({ wet: sim.rain });
 }
 
 /** Time-of-day state that lives in the sim (no rendering). */
 export function applyTimeSim(sim, tod) {
   const night = tod === 'night';
-  for (const t of [sim.traffic, ...(sim.others || [])]) {
+  const net = sim.net;
+  if (net) net.setConditions({ night, densityScale: night ? CONFIG.nightTraffic : tod === 'dusk' ? 0.8 : 1 });
+  for (const t of [net && net.away ? net.home.traffic : sim.traffic, ...(sim.others || [])]) {
     t.night = night;
     t.densityScale = night ? CONFIG.nightTraffic : tod === 'dusk' ? 0.8 : 1;
     t.setLimit(t.edge && sim.route ? classLimit(t.edge, tod) : isDaylight(tod) ? CONFIG.speedLimitDay : CONFIG.speedLimitNight);
@@ -128,6 +135,7 @@ export function makeRoute(seed, sc = null, splits = null) {
 /** The limit that applies to you right now: matrix sign over your lane, or the normal one. */
 export function playerLimit(sim) {
   const p = sim.player;
+  if (sim.net && sim.net.away) return sim.net.limit(); // F-31: 80, or 60 on a small road
   // F-65: on the other carriageway there are no matrix signs of yours: the road's own limit
   if (p.dir < 0) return speedLimitKmh();
   const lim = sim.msi ? sim.msi.limitAt(p.s, p.lane) : null;
@@ -139,6 +147,7 @@ export function playerLimit(sim) {
 /** One frame of physics: player ≤ 1/120, traffic ≤ 1/30, then signs, closures, journal. */
 export function stepSim(sim, dt, ctl) {
   const p = sim.player;
+  if (sim.net && sim.net.away) return stepAway(sim, dt, ctl);
   // F-65: driving the other carriageway, its traffic is the one around you
   let near = p.dir < 0 && sim.oncoming ? sim.oncoming : sim.traffic;
   const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
@@ -163,7 +172,9 @@ export function stepSim(sim, dt, ctl) {
   updateClosures(sim, dt);
   updateJunctionRamps(sim);
   updateJunctionExits(sim);
+  if (sim.net) sim.net.step(dt, p, sim.rings);
   updateJunctionRings(sim, dt);
+  if (sim.net && sim.net.tryLeave(p, sim.rings)) leaveMotorway(sim);
   sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
   sim.time += dt;
 }
@@ -261,14 +272,22 @@ export function updateJunctionExits(sim) {
  */
 export function updateJunctionRings(sim, dt) {
   if (!roundaboutOn()) return;
-  const { player, traffic } = sim;
+  const net = sim.net;
+  const player = sim.player;
+  const traffic = net && net.away ? net.home.traffic : sim.traffic;
+  const at = motorwayS(sim);
   const keep = CONFIG.rangeAhead + 1500;
-  const sMin = player.s - CONFIG.rangeBehind - 400;
-  const sMax = player.s + CONFIG.rangeAhead + 600;
+  const sMin = at - CONFIG.rangeBehind - 400;
+  const sMax = at + CONFIG.rangeAhead + 600;
   for (const j of junctionsNear(sMin, sMax)) {
     if (j.sBridge < sMin || j.sBridge > sMax) continue;
     if (sim.rings.has(j.b)) continue;
-    const jt = new JunctionRings(j, traffic, { seed: ((sim.seed ?? CONFIG.seed) + j.b * 2654435761) >>> 0 });
+    const jt = new JunctionRings(j, traffic, {
+      road: sim.road,
+      seed: ((sim.seed ?? CONFIG.seed) + j.b * 2654435761) >>> 0,
+      links: net ? (sg) => net.rootLink(j, sg) : null,
+    });
+    if (net) net.bindRings(j, jt);
     // (the local road's arrivals start at a random moment, from the junction's own seed)
     for (const r of jt.rings) r.spawnT = jt.rng() * (60 / Math.max(0.01, CONFIG.roundabouts.localPerMin));
     sim.rings.set(j.b, jt);
@@ -276,8 +295,9 @@ export function updateJunctionRings(sim, dt) {
   const env = { player };
   for (const [b, jt] of sim.rings) {
     jt.step(dt, env);
-    if (Math.abs(jt.j.sBridge - player.s) > keep) {
+    if (Math.abs(jt.j.sBridge - at) > keep) {
       jt.dispose();
+      if (net) net.unbindRings(jt);
       sim.rings.delete(b);
     }
   }
@@ -374,6 +394,126 @@ export function drainEvents(sim) {
   sim.journal.playerEvents(events);
   sim.player.events.length = 0;
   return events;
+}
+
+// ------------------------------------------------------------------ F-31 N-roads
+/** Where you are along the motorway: your own s, or the junction you left it by. */
+export const motorwayS = (sim) => (sim.net && sim.net.away ? sim.net.home.sBridge : sim.player.s);
+
+function startNroads(sim) {
+  const p = sim.player;
+  const net = (sim.net = new NroadNet({
+    road: sim.road, seed: sim.seed ?? CONFIG.seed, onAdd: sim.traffic.onAdd, onRemove: sim.traffic.onRemove,
+  }));
+  net.wet = sim.rain;
+  net.night = !!sim.traffic.night;
+  net.densityScale = sim.traffic.densityScale ?? 1;
+  // what you can hit besides your own lane's traffic: oncoming cars and the rings'
+  p.bodies = () => {
+    const out = net.away ? net.bodiesNear(p) : [];
+    for (const jt of sim.rings.values()) {
+      for (const ring of jt.rings) {
+        if (Math.hypot(p.x - ring.c.x, p.z - ring.c.z) > 60 || Math.abs(p.y - ring.c.y) > 2.5) continue;
+        for (const car of ring.all()) bodyBoxes(car, (a) => ring.pose(car, a), out);
+      }
+    }
+    return out;
+  };
+  return net;
+}
+
+/** You just drove onto an N-road: its traffic is yours, the motorway's runs on behind you. */
+function leaveMotorway(sim) {
+  const { net, player: p } = sim;
+  net.home.traffic = sim.traffic;
+  sim.traffic = net.live.get(net.at).tr[p.dir];
+  routeEvents(sim);
+}
+
+function routeEvents(sim) {
+  for (const e of sim.net.events.splice(0)) sim.journal.routeEvent(e, sim.player);
+}
+
+/**
+ * A frame on an N-road (section 10): your car in its edge's frame, the N-roads'
+ * traffic, and the motorway you left for as long as you are near it.
+ */
+function stepAway(sim, dt, ctl) {
+  const { net, player: p } = sim;
+  const main = net.home.traffic;
+  const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
+  let back = false;
+  for (let i = 0; i < sub && !back; i++) {
+    p.update(dt / sub, ctl, net.near(p));
+    back = net.track(p);
+  }
+  if (back) sim.traffic = main;
+  else {
+    // the motorway sleeps once it is well out of sight, and is filled afresh when you return
+    const far = !net.at.root || p.s > (net.asleep ? LIVE.wake : LIVE.sleep);
+    if (far && !net.asleep) sleepMotorway(sim);
+    else if (!far && net.asleep) wakeMotorway(sim);
+  }
+  const at = back ? p.s : net.home.sBridge;
+  const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
+  for (let i = 0; i < tsub; i++) {
+    if (!net.asleep) {
+      main.step(dt / tsub, at, null);
+      for (const o of sim.others) o.step(dt / tsub, at, null);
+      if (sim.oncoming) sim.oncoming.step(dt / tsub, at, null);
+    }
+    net.step(dt / tsub, p, sim.rings);
+  }
+  if (!net.asleep) {
+    if (sim.msi) sim.msi.update(dt, at);
+    updateJunctionRings(sim, dt);
+  }
+  if (net.away) sim.traffic = net.live.get(net.at).tr[p.dir];
+  routeEvents(sim);
+  sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
+  sim.time += dt;
+}
+
+/**
+ * For tools and look-dev: put the car on an N-road. `path` picks the arm at each
+ * node from the junction's near roundabout on ('on', 'minor', 'cross'); `s` is the
+ * place on the last road (negative: metres before its end), `dir` −1 drives back.
+ */
+export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 1 } = {}) {
+  const { net, player: p } = sim;
+  const j = junctionsNear(motorwayS(sim), motorwayS(sim) + 20000).find((q) => q.sBridge > motorwayS(sim) - 50);
+  if (!net.away) net.home = { road: p.road, onRoute: p.onRoute, sBridge: j.sBridge, traffic: sim.traffic };
+  net.home.sBridge = j.sBridge;
+  let e = net.rootsOf(j)[sg];
+  for (const role of path) e = (e.b.arms.find((a) => a.role === role) || e.b.arms.find((a) => a.role !== 'from')).edge;
+  const at = s < 0 ? e.L + s : s;
+  const w = e.line.toWorld(at, dir * e.C.off, {});
+  Object.assign(p, { x: w.x, z: w.z, yaw: w.h + (dir < 0 ? Math.PI : 0), v: kmh / 3.6, vLat: 0, y: e.roadY(at), onRoute: null, net });
+  net.moveTo(p, e, at);
+  net.step(1 / 60, p, sim.rings);
+  sim.traffic = net.live.get(e).tr[p.dir];
+  return e;
+}
+
+function sleepMotorway(sim) {
+  const { net } = sim;
+  net.asleep = true;
+  for (const [b, jt] of sim.rings) {
+    jt.dispose();
+    net.unbindRings(jt);
+    sim.rings.delete(b);
+  }
+  for (const t of [net.home.traffic, ...sim.others, sim.oncoming]) {
+    if (!t) continue;
+    for (const v of t.vehicles) t.onRemove(v);
+    t.vehicles.length = 0;
+  }
+}
+
+function wakeMotorway(sim) {
+  const { net } = sim;
+  net.asleep = false;
+  for (const t of [net.home.traffic, sim.oncoming]) if (t) t.initialFill(net.home.sBridge, null);
 }
 
 // ------------------------------------------------------------------ F-30 splits

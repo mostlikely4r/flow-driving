@@ -128,6 +128,10 @@ export class Player {
     // F-30: called after each step's projection with the s before it (session.js
     // sets it when the route has splits: the nose is where you choose)
     this.onRoute = null;
+    // F-31: on an N-road, its net (src/nroad.js) says what is under the car; and
+    // the cars you can hit that are not in your own lane's traffic (oncoming, on a ring)
+    this.net = null;
+    this.bodies = null;
     // proxy seen by the traffic simulation
     this.proxy = { isPlayer: true, u: 0, len: this.len, v: this.v, v0: this.v, T: 1.2, s0: 2, a: 1.5, b: 2.0, lanesOcc: [1], signalLane: -1, lane: 1 };
   }
@@ -247,7 +251,7 @@ export class Player {
     this.headingErr = err;
     if (Math.abs(steer) < 0.02) this.noInputT += dt;
     else this.noInputT = 0;
-    if (CONFIG.steeringAssist >= 2 && this.noInputT > 0.15 && Math.abs(err) < 0.12 && v > 5) {
+    if (CONFIG.steeringAssist >= 2 && !(this.net && this.drive && this.drive.ring) && this.noInputT > 0.15 && Math.abs(err) < 0.12 && v > 5) {
       yawRate += -err * 1.5;
     }
     this.yaw += yawRate * dt;
@@ -346,7 +350,7 @@ export class Player {
     // ---- barriers, and the junction's own surfaces (F-65)
     const hw = this.width / 2;
     const salt = road.edgeAt ? road.edgeAt(this.s).salt : 0; // F-68: the land is this road's
-    this.drive = junctionDriveAt(this.s, this.lat, hw, this.y, salt);
+    this.drive = this.net ? this.net.surface(this) : junctionDriveAt(this.s, this.lat, hw, this.y, salt);
     let clamped = false;
     let wallLat = 0; // the wall is on the +lat (+1) or the −lat (−1) side
     let surface = 'asphalt';
@@ -363,7 +367,7 @@ export class Player {
         clamped = true;
         wallLat = 1;
       }
-      const dsb = this.s - d.junction.sBridge;
+      const dsb = d.junction ? this.s - d.junction.sBridge : 0;
       if (d.dLo != null && dsb < d.dLo) {
         this.s = d.junction.sBridge + d.dLo;
         clamped = true;
@@ -377,7 +381,9 @@ export class Player {
       else if (d.kind === 'water') surface = 'water';
       // out in the polder the verge and its ditch run on: their slope pushes
       // (an embankment's own side is left out: it is short, and steep only near the top)
-      if (surface !== 'asphalt' && Math.abs(d.y - landY(this.s, this.lat, salt)) < 0.05) {
+      if (d.nroad) {
+        if (d.ground) groundAt = (dl) => d.ground(dl * this.dir);
+      } else if (surface !== 'asphalt' && Math.abs(d.y - landY(this.s, this.lat, salt)) < 0.05) {
         groundAt = (dl) => landY(this.s, this.lat + dl * this.dir, salt);
       }
       // the foot of the far on-ramp: you are on the other carriageway now
@@ -456,6 +462,7 @@ export class Player {
 
     // ---- collisions with traffic in our direction
     this.collide(traffic);
+    if (this.bodies) this.collideBodies(this.bodies(this));
 
     // ---- lanes (F-30: inside a split zone the lanes −1, −2 on the right are lanes too)
     const lo = road.layoutAt && dir > 0 ? road.layoutAt(this.s).lo : 0;
@@ -468,6 +475,10 @@ export class Player {
     this.lane = laneAt(latL, nLanes(), lo);
     this.lanesOcc = lanesOccupied(latL, hw, 0.3, nLanes(), lo);
     if (this.lanesOcc.length === 0 && this.lane >= 0) this.lanesOcc = [this.lane];
+    if (this.net && this.drive) {
+      this.lane = this.drive.lane; // (F-31: one lane each way)
+      this.lanesOcc = this.drive.occ;
+    }
 
     // ---- indicators: auto cancel after completing a lane change
     if (this.ind !== 0) {
@@ -616,6 +627,59 @@ export class Player {
           this.leaderGap = g;
           this.leader = ld;
         }
+      }
+    }
+  }
+
+  /**
+   * F-31: cars at any angle, as boxes in the world (nroad.js): oncoming traffic
+   * and the cars on a roundabout. Pushed apart along the shallower side, with
+   * the speeds along that line shared by weight.
+   */
+  collideBodies(list) {
+    for (const o of list) {
+      const dx = this.x - o.x, dz = this.z - o.z;
+      if (Math.hypot(dx, dz) > (o.len + this.len) / 2 + 2) continue;
+      const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
+      const mx = Math.sin(this.yaw), mz = Math.cos(this.yaw);
+      const c = Math.abs(Math.cos(this.yaw - o.yaw)), s = Math.abs(Math.sin(this.yaw - o.yaw));
+      // along and across each of the two: apart on any of these is no contact,
+      // and the shallowest is the way out (from it to us)
+      let pen = Infinity, nx = 0, nz = 0;
+      for (const [ux, uz, ext] of [
+        [fx, fz, (o.len + c * this.len + s * this.width) / 2],
+        [-fz, fx, (o.width + c * this.width + s * this.len) / 2 - 0.05],
+        [mx, mz, (this.len + c * o.len + s * o.width) / 2],
+        [-mz, mx, (this.width + c * o.width + s * o.len) / 2 - 0.05],
+      ]) {
+        const d = dx * ux + dz * uz;
+        const q = ext - Math.abs(d);
+        if (q >= pen) continue;
+        pen = q;
+        nx = d < 0 ? -ux : ux;
+        nz = d < 0 ? -uz : uz;
+        if (pen <= 0) break;
+      }
+      if (pen <= 0) continue;
+      this.x += nx * pen;
+      this.z += nz * pen;
+      const px = Math.sin(this.yaw), pz = Math.cos(this.yaw);
+      const vx = px * this.v - pz * this.vLat, vz = pz * this.v + px * this.vLat;
+      const closing = -((vx - fx * o.car.v) * nx + (vz - fz * o.car.v) * nz);
+      if (closing <= 0) continue;
+      const m2 = massOf(o.car);
+      const share = m2 / (MASS + m2);
+      const j = 1.15 * closing * share;
+      const wx = vx + nx * j, wz = vz + nz * j;
+      const was = this.v;
+      this.v = wx * px + wz * pz;
+      if (!this.reversing && was >= 0) this.v = Math.max(0, this.v);
+      this.vLat = clamp(-wx * pz + wz * px, -8, 8);
+      o.car.v = Math.max(0, o.car.v - 1.15 * closing * (1 - share) * (fx * nx + fz * nz));
+      this.spin = clamp(this.spin + (px * nz - pz * nx) * 0.08 * closing, -2.2, 2.2);
+      if (this.clock - this.lastHit > 0.9) {
+        this.lastHit = this.clock;
+        this.emit('crash', { strength: clamp(closing / 4, 0.3, 3) });
       }
     }
   }

@@ -5,6 +5,8 @@ import { hash01, mulberry32, clamp } from './util.js';
 import { innerEdge, outerEdgeLine, pavementEdge, guardrailLat, laneLat, nLanes } from './layout.js';
 import { splitRanges, chunkSplit, buildSplitPieces } from './splitScenery.js';
 import * as TX from './textures.js';
+import { GeoBuilder, mat, groundQuad } from './geo.js';
+import { drawRing } from './ringScenery.js';
 import {
   futureMaterials,
   futureNight,
@@ -48,80 +50,6 @@ export const CHUNK = 200;
 export const LIT_SHARE = 0.3;
 export const LAMP_EVERY = 50;
 const ROW = 5;
-
-// ---------- geometry accumulation ----------
-class GeoBuilder {
-  constructor(colors = false) {
-    this.p = [];
-    this.n = [];
-    this.u = [];
-    this.c = colors ? [] : null;
-  }
-  tri(a, b, c, ua, ub, uc, col) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l;
-    ny /= l;
-    nz /= l;
-    this.p.push(...a, ...b, ...c);
-    this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    this.u.push(...ua, ...ub, ...uc);
-    if (this.c) {
-      const cc = col || [1, 1, 1];
-      this.c.push(...cc, ...cc, ...cc);
-    }
-  }
-  quad(a, b, c, d, ua, ub, uc, ud, col) {
-    this.tri(a, b, c, ua, ub, uc, col);
-    this.tri(a, c, d, ua, uc, ud, col);
-  }
-  addGeo(geo, matrix, color) {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    g.applyMatrix4(matrix);
-    const P = g.attributes.position.array, N = g.attributes.normal.array;
-    const U = g.attributes.uv ? g.attributes.uv.array : null;
-    for (let i = 0; i < P.length / 3; i++) {
-      this.p.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
-      this.n.push(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-      this.u.push(U ? U[i * 2] : 0, U ? U[i * 2 + 1] : 0);
-      if (this.c) this.c.push(...(color || [1, 1, 1]));
-    }
-    if (g !== geo) g.dispose();
-    geo.dispose();
-  }
-  get empty() {
-    return this.p.length === 0;
-  }
-  build() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.computeBoundingSphere();
-    return g;
-  }
-}
-
-const _m4 = new THREE.Matrix4();
-const _q = new THREE.Quaternion();
-const _v = new THREE.Vector3();
-const _sc = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
-function mat(x, y, z, yaw, sx = 1, sy = 1, sz = 1) {
-  _q.setFromAxisAngle(_up, yaw);
-  return _m4.compose(_v.set(x, y, z), _q, _sc.set(sx, sy, sz)).clone();
-}
-
-/** A quad that always faces up, whichever way the caller happened to wind it. */
-function groundQuad(b, A, B, C, D, uv = [[0, 0], [0, 0], [0, 0], [0, 0]]) {
-  const ux = B[0] - A[0], uz = B[2] - A[2];
-  const vx = C[0] - A[0], vz = C[2] - A[2];
-  if (uz * vx - ux * vz >= 0) b.quad(A, B, C, D, uv[0], uv[1], uv[2], uv[3]);
-  else b.quad(A, D, C, B, uv[0], uv[3], uv[2], uv[1]);
-}
 
 const DUTCH_PLACES = DUTCH_PLACES_J;
 const ROUTES = ROUTES_J;
@@ -270,6 +198,9 @@ export class Scenery {
     // F-65: the roundabout's red setts, its kerbs and the barrier at the crossing road's end
     M.sett = new THREE.MeshStandardMaterial({ color: 0x8d4a3c, roughness: 0.92 });
     M.kerb = new THREE.MeshStandardMaterial({ color: 0xb8b5ab, roughness: 0.8 });
+    // F-31: the N-road's green strip between its lines, and the grass blocks along it
+    M.nGreen = new THREE.MeshStandardMaterial({ color: 0x3d7a4e, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    M.grassBlock = new THREE.MeshStandardMaterial({ color: 0x83866f, roughness: 0.95 });
     M.barrierRed = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.55 });
     M.connAsphalt = new THREE.MeshStandardMaterial({ color: 0x3e3f42, roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     M.poolWhite = M.pool.clone();
@@ -425,6 +356,13 @@ export class Scenery {
     }
     this.rotors = this.rotors.filter((r) => r.chunk !== ch.key);
     for (const [i, e] of this.msiSigns) if (e.ch === ch) this.msiSigns.delete(i);
+  }
+
+  /** F-31: you are far down an N-road; the motorway is out of sight and goes. */
+  sleep() {
+    for (const ch of this.chunks.values()) this.dispose(ch);
+    this.chunks.clear();
+    this.stale.clear();
   }
 
   update(sPlayer, budget = 2) {
@@ -819,6 +757,7 @@ export class Scenery {
     const shut = SP ? (s, lat) => s < sFrom || SP.blocked(s, lat) : null;
     for (const q of plantsFor(s0, s1, { road, blocked: shut, salt, n })) {
       const p = road.sample(q.s);
+      if (this.keepClear && Math.abs(q.lat) > 270 && this.keepClear({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat }, 13)) continue;
       trees.push({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat, y: q.y - SINK, kind: q.kind, scale: q.scale, rot: q.rot, shade: q.shade });
     }
     this.buildDitches(s0, s1, { bucket, local, E, salt, shut });
@@ -875,7 +814,7 @@ export class Scenery {
     this.trees.set(key, trees);
 
     // F-68: a far landmark is built whole by the chunk that holds its place
-    for (const m of landmarksNear(s0, s1, { road, salt, n })) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
+    for (const m of landmarksNear(s0, s1, { road, salt, n })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
@@ -885,6 +824,7 @@ export class Scenery {
       for (let s = Math.ceil(Math.max(s0, sFrom) / 420) * 420; s < s1; s += 420) {
         const lt = latBase + (hash01(Math.round(s), 34) - 0.5) * 60;
         if (SP && SP.blocked(s, lt)) continue;
+        if (this.keepClear && this.keepClear(road.toWorld(s, lt, {}), 90)) continue; // (F-31: an N-road runs there)
         if (landmarksNear(s - 400, s + 400, { road, salt, n }).some((m) => Math.hypot(m.s - s, m.lat - lt) < m.r + 120)) continue; // (F-68)
         const local3 = local(s, lt, -1.7);
         this.turbine(local3, bucket, group, key);
@@ -920,7 +860,7 @@ export class Scenery {
     // F-65: the two roundabouts on the embankment and the crossing road's ends
     if (Math.abs(j.sBridge - c0) < 400 || Math.abs(j.sBridge - c1) < 400) {
       this.junctionRoundabouts(j, { bucket, ox, oz, road });
-      this.junctionArmEnds(j, { bucket, ox, oz, road });
+      if (!CONFIG.nroads) this.junctionArmEnds(j, { bucket, ox, oz, road }); // (F-31: there the N-road goes on)
     }
   }
 
@@ -932,67 +872,28 @@ export class Scenery {
   junctionRoundabouts(j, { bucket, ox, oz, road }) {
     const p = road.sample(j.sBridge, {});
     const y0 = crossRoadY(Math.abs(RAMP_TOP_LAT()));
-    const asph = bucket('asphalt');
-    const mk = bucket('marking');
     const grass = bucket('grass');
-    const kerb = bucket('kerb');
-    const sett = bucket('sett');
-    const steel = bucket('steel');
-    const posts = bucket('post');
-    const lamp = bucket('lampHead');
     const N = 48;
     const TAU = Math.PI * 2;
     for (const ring of ringsOf(j)) {
-      const latC = ring.lat;
-      const P = (ds, dl, y) => [
-        p.x - ox + p.tx * ds + p.nx * (latC + dl), y,
-        p.z - oz + p.tz * ds + p.nz * (latC + dl),
-      ];
-      const at = (r, a, y) => P(Math.cos(a) * r, Math.sin(a) * r, y);
+      const sg = ring.sg;
+      const x = p.x - ox + p.nx * ring.lat, z = p.z - oz + p.nz * ring.lat;
+      const at = (r, a, y) => [x + Math.sin(a) * r, y, z + Math.cos(a) * r];
       // the circular top of the embankment, and its side down to the polder
       for (let i = 0; i < N; i++) {
         const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
-        groundQuad(grass, P(0, 0, y0 - 0.02), at(RING.rPlateau, a0, y0 - 0.02), at(RING.rPlateau, a1, y0 - 0.02), P(0, 0, y0 - 0.02));
         const A = at(RING.rPlateau, a0, y0 - 0.02), B = at(RING.rPlateau, a1, y0 - 0.02);
+        groundQuad(grass, [x, y0 - 0.02, z], A, B, [x, y0 - 0.02, z]);
         grass.quad([A[0], -0.3, A[2]], [B[0], -0.3, B[2]], B, A, [0, 0], [1, 0], [1, 1], [0, 1]);
       }
-      const annulus = (r0, r1, y, b, uv = 16) => {
-        for (let i = 0; i < N; i++) {
-          const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
-          const A0 = at(r0, a0, y), A1 = at(r1, a0, y), B1 = at(r1, a1, y), B0 = at(r0, a1, y);
-          const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-          groundQuad(b, A0, A1, B1, B0, [
-            [(c0 * r0) / uv, (s0 * r0) / uv], [(c0 * r1) / uv, (s0 * r1) / uv],
-            [(c1 * r1) / uv, (s1 * r1) / uv], [(c1 * r0) / uv, (s1 * r0) / uv],
-          ]);
-        }
-      };
-      annulus(RING.rIsland, RING.rOuter, y0, bucket('asphaltX'));
-      annulus(RING.rIsland, RING.rIsland + 0.15, y0 + 0.012, mk);
-      annulus(RING.rOuter - 0.15, RING.rOuter, y0 + 0.012, mk);
-      annulus(RING.rApron, RING.rIsland, y0 + 0.03, sett);
-      for (let i = 0; i < N; i++) { // the island itself, raised behind its kerb
-        const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
-        groundQuad(grass, P(0, 0, y0 + 0.12), at(RING.rApron, a0, y0 + 0.12), at(RING.rApron, a1, y0 + 0.12), P(0, 0, y0 + 0.12));
-        const A = at(RING.rApron, a0, y0 + 0.12), B = at(RING.rApron, a1, y0 + 0.12);
-        kerb.quad([A[0], y0 + 0.03, A[2]], [B[0], y0 + 0.03, B[2]], B, A, [0, 0], [1, 0], [1, 1], [0, 1]);
-      }
-      // give-way teeth across the entering lane of each of the four arms
-      for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-        const ca = Math.cos(a), sa = Math.sin(a);
-        const arm = (r, t) => P(ca * r - sa * t, sa * r + ca * t, y0 + 0.014);
-        for (let k = -2; k <= 2; k++) {
-          const t0 = k * 0.9 - 0.22, t1 = k * 0.9 + 0.22;
-          groundQuad(mk, arm(RING.rOuter + 0.35, t0), arm(RING.rOuter + 1.25, t0), arm(RING.rOuter + 1.25, t1), arm(RING.rOuter + 0.35, t1));
-        }
-      }
-      // two masts on the plateau, over the ring
-      for (const a of [0.8, 3.9]) {
-        const b = at(RING.rOuter + 3.2, a, y0);
-        posts.addGeo(new THREE.CylinderGeometry(0.09, 0.12, 7.4, 6), mat(b[0], y0 + 3.7, b[2], 0));
-        steel.addGeo(new THREE.BoxGeometry(0.12, 0.12, 2.0), mat(b[0] + Math.cos(a) * -1.0, y0 + 7.35, b[2] + Math.sin(a) * -1.0, a + Math.PI / 2));
-        lamp.addGeo(new THREE.BoxGeometry(0.55, 0.16, 0.3), mat(b[0] + Math.cos(a) * -1.9, y0 + 7.2, b[2] + Math.sin(a) * -1.9, a + Math.PI / 2));
-      }
+      const back = sg > 0 ? p.h + Math.PI : p.h; // the exit road comes from here
+      const out = sg > 0 ? p.h - Math.PI / 2 : p.h + Math.PI / 2;
+      drawRing(bucket, { x, y: y0, z }, [
+        { h: back, half: 3, off: 0, inn: true },
+        { h: back + Math.PI, half: 3, off: 0, inn: false },
+        { h: out, half: 3.5, off: 1.75, inn: true, island: true },
+        { h: out + Math.PI, half: 3.5, off: 1.75, inn: true, island: true },
+      ], { masts: 2 });
     }
   }
 

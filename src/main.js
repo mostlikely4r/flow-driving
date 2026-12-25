@@ -15,6 +15,7 @@ import { Environment } from './environment.js';
 import { GlowSystem, BeamSystem } from './fx.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
+import { NroadScenery } from './nroadScenery.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
 import { createVehicleVisual, setLayerRecursive } from './vehicles.js';
 import { setMaxAnisotropy, matrixTexture } from './textures.js';
@@ -35,7 +36,7 @@ import { CastViewer } from './castViewer.js';
 import { Journal, clock as clockText, sendJournal, journalHash } from './journal.js';
 import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
-import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, classLimit } from './session.js';
+import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, classLimit } from './session.js';
 
 // ---------------------------------------------------------------- renderer
 const container = document.getElementById('app');
@@ -62,6 +63,7 @@ if (SCENARIO) {
   CONFIG.lanes = SCENARIO.lanes;
   if (SCENARIO.splits) CONFIG.splits = true; // (F-30: so the journal says so)
   if (SCENARIO.junctionDrive) CONFIG.junctionDrive = true; // (F-65)
+  if (SCENARIO.nroads) CONFIG.nroads = true; // (F-31)
   if (SCENARIO.timeOfDay) CONFIG.timeOfDay = SCENARIO.timeOfDay;
 }
 
@@ -103,6 +105,8 @@ const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
 if (!REPLAY && !SCENARIO) CONFIG.splits = true;
 // F-65: and the junctions are places you can drive into and out of
 if (!REPLAY && !SCENARIO) CONFIG.junctionDrive = true;
+// F-31: ...and an N-road starts at each of their roundabouts
+if (!REPLAY && !SCENARIO) CONFIG.nroads = true;
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
 const scenery = new Scenery(scene, road, renderer);
@@ -173,7 +177,7 @@ function streetLampColor(w) {
 streetLampColor(CONFIG.world);
 function updateStreetLamps(night, dusk) {
   const on = night || dusk;
-  const s = player.s;
+  const s = motorwayS(sim);
   const base = Math.floor(s / LAMP_EVERY) * LAMP_EVERY;
   // the three lamps around you, our side of the median. Each fades in as you
   // approach and out behind you, so there's no jump when one becomes "real".
@@ -519,6 +523,15 @@ const journal = new Journal();
 // From here on the frame goes through session.js: the same sim the bot drives.
 sim = bindSim({ road, player, traffic, msi, rng: SIM_RNG, journal, scenario: SCENARIO, oncoming, seed: CONFIG.seed });
 let debriefOpen = false;
+// F-31: the N-roads, drawn beside the motorway's own chunks
+const nroads = CONFIG.nroads ? new NroadScenery(scene, scenery) : null;
+function updateScenery(budget) {
+  const net = sim && sim.net;
+  if (net) scenery.keepClear = NroadScenery.keepClear(net);
+  if (net && net.asleep) scenery.sleep();
+  else scenery.update(sim ? motorwayS(sim) : player.s, budget);
+  if (net && nroads) nroads.update(net, player, sim.rings, budget);
+}
 let calmPick = 0;
 const overlay = new Overlay(document.getElementById('overlay'));
 const laneMap = new LaneMap();
@@ -602,7 +615,7 @@ function applyWorld(w) {
   saveSetting('world', w);
   env.setWorld(w);
   // the nearby chunks are rebuilt now (the flits covers the hitch), the rest stream in
-  scenery.setWorld(w, player.s);
+  scenery.setWorld(w, motorwayS(sim));
   applyTime(mode);
   hud.setWorld(w);
   tintGround(w);
@@ -1213,15 +1226,17 @@ function frame(now) {
   glow.begin(camWorld);
   beams.begin(camWorld);
   // the promised world's convoys go into the same batches as the traffic (F-48)
-  const allTraffic = [sim.traffic, ...sim.others, oncoming];
-  view.update(allTraffic, player.s, camWorld, night, time, (v) => {
+  const main = sim.net && sim.net.away ? sim.net.home.traffic : sim.traffic;
+  const allTraffic = [main, ...sim.others, oncoming];
+  const sMain = motorwayS(sim); // (F-31: on an N-road, the junction you left by)
+  view.update(allTraffic, sMain, camWorld, night, time, (v) => {
     scenery.drawConvoys(v, night, camWorld, TrafficView.pose, TrafficView.glowPart, inMirrorRange);
     // F-31 5.4: the roundabouts' cars, in the same batches
-    drawRings(v, sim.rings, road, player.s, camWorld, night, time);
+    drawRings(v, sim.rings, sim.net, player, camWorld, night, time);
   });
   spray.update(allTraffic, road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
   wipers.update(paused ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
-  updateStreetLamps(mode === 'night', mode === 'dusk');
+  updateStreetLamps(mode === 'night' && !(sim.net && sim.net.asleep), mode === 'dusk' && !(sim.net && sim.net.asleep));
   updateMatrixSigns(time);
   closureView.update(time, glow, mode === 'night');
   if (lights && night) {
@@ -1252,17 +1267,24 @@ function frame(now) {
   }
   selfGlow.end();
 
-  env.update(playerVis.front.position, time, player.s);
+  env.update(playerVis.front.position, time, sMain);
   ground.position.x = Math.round(player.x / 400) * 400;
   ground.position.z = Math.round(player.z / 400) * 400;
-  scenery.update(player.s, 1);
+  updateScenery(1);
   scenery.trees.update(camWorld, camera.getWorldDirection(_v3)); // F-68: the near trees
 
   // audio
   if (audio.ctx) {
     const fwd = camera.getWorldDirection(_v3);
     const near = [];
-    for (const tr of [sim.traffic, ...sim.others, oncoming]) {
+    const heard = [...allTraffic];
+    if (sim.net) {
+      const list = [];
+      sim.net.eachCar((car) => list.push(car));
+      for (const jt of sim.rings.values()) for (const r of jt.rings) list.push(...r.all());
+      heard.push({ vehicles: list });
+    }
+    for (const tr of heard) {
       for (const veh of tr.vehicles) {
         if (!veh.vis || !veh.vis.root.visible) continue;
         const pos = veh.vis.front.position;
@@ -1279,7 +1301,7 @@ function frame(now) {
   }
 
   // HUD
-  hud.update(dt, player, playerLimit(sim), blink, { vehicles: traffic.vehicles.length + oncoming.vehicles.length });
+  hud.update(dt, player, playerLimit(sim), blink, { vehicles: sim.net && sim.net.away ? sim.net.count() : traffic.vehicles.length + oncoming.vehicles.length });
   dashT -= dt;
   if (dashT <= 0) {
     dashT = 0.08;
@@ -1440,7 +1462,7 @@ if (REPLAY) {
 // debug handle
 window.__game = {
   radio,
-  player, traffic, oncoming, road, scene, renderer, CONFIG, scenery, laneMap,
+  player, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
   mirrors, // (tools/lookshots.js reads their pictures)
   /** The main camera, so `npm run perf` can tell the main pass from the mirrors. */
   get camera() {
@@ -1467,9 +1489,17 @@ window.__game = {
   setWorld(w) {
     applyWorld(w);
   },
+  /** Debug / look-dev: onto an N-road (session.js placeOnNroad). */
+  nroad(opt) {
+    const e = placeOnNroad(sim, opt);
+    traffic = sim.traffic;
+    updateScenery(999);
+    return { id: e.id, num: e.num, L: e.L, cls: e.cls, node: e.b.type, arms: e.b.arms.map((a) => a.role), bends: e.bends };
+  },
   /** Debug / look-dev: jump to distance s along the road with fresh traffic. */
   teleport(s) {
     for (const tr of [traffic, oncoming]) for (const v of tr.vehicles) view.remove(v);
+    if (sim.net && sim.net.away) sim.net.goHome(player);
     player.s = s;
     player.placeInLane(player.lane, Math.max(60, player.v * 3.6));
     makeTraffic();
@@ -1477,11 +1507,13 @@ window.__game = {
     const prev = sim;
     sim = bindSim({ road, player, traffic, msi, rng: Math.random, journal, scenario: SCENARIO, oncoming });
     if (prev) {
+      if (prev.net) for (const jt of prev.rings.values()) jt.dispose();
+      if (prev.net) for (const l of prev.net.live.values()) l.drop();
       sim.time = prev.time;
       sim.closureDist = prev.closureDist;
       sim.lastGantry = prev.lastGantry;
     }
     Object.assign(window.__game, { traffic, oncoming, sim });
-    scenery.update(player.s, 999);
+    updateScenery(999);
   },
 };

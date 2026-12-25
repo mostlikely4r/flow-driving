@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-18 · The N-road: off the motorway, round the roundabouts
+- from: Q-23
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-12-25
+- blocks: yes
+- demo: nroad
+
+`npm run dev`, open `?scenario=nroad`. Take the exit and drive up to the roundabout. Give way to the car on the ring,
+go round to the right (anticlockwise) and leave by the first arm, on your right: that is the N-road (straight on is
+the on-ramp, the third arm the bridge). Follow the traffic through two or three roundabouts and take a different arm
+each time; one side road ends at a T-junction. Does the roundabout drive like a Dutch one, and do the others give way
+as you expect? Is one lane at 80 calm or tiresome? Do the side arms and the motorway drop out of sight without
+popping?
+
 ## Passed
 
 ## P-16 · The land beside the road: open polder and tree belts

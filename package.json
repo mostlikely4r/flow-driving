@@ -30,6 +30,7 @@
     "jams": "node tools/jams.js",
     "junction": "node tools/junction.js",
     "roundabout": "node tools/roundabout.js",
+    "nroads": "node tools/nroads.js",
     "splits": "node tools/splits.js",
     "splitsuite": "node tools/splitsuite.js",
     "splitprobe": "node tools/splitprobe.js",

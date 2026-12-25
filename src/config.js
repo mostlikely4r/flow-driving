@@ -30,10 +30,17 @@ export const DEFAULTS = {
     ringTruckKmh: 18,
     enterKmh: 30, // at the give-way line
     localKmh: 45, // leaving along the local road
-    localPerMin: 5, // arrivals from the local road, per roundabout (keeps the on-ramp near rampPerMin)
+    localPerMin: 6.5, // arrivals from the local road, per roundabout (keeps the on-ramp near rampPerMin)
     gapS: [3.0, 4.5], // critical gap, careful driver last
     followS: [2.0, 2.5], // follow-up behind a car that just entered
   },
+
+  // --- F-31 N-roads: off the motorway, round the roundabout and along an 80 road.
+  // On in free play in the browser and in the `nroad` scenario; off everywhere else.
+  nroads: false,
+  nroadDensity: 5, // vehicles per km, each way, on an N-road at 80
+  nroadMinorDensity: 1.5, // ...and on the 60 roads between them
+  nroadTruckShare: 1 / 6, // lorries among them
 
   // --- time of day & limits (Dutch: 100 from 6-19h, 130 at night) ---
   // 'grey' is the dry overcast day (F-64): daylight, so the same 100 as 'day'.

@@ -97,7 +97,7 @@ export class TrafficView {
       }
       vis.axle.x = hx - (dx / d) * L;
       vis.axle.z = hz - (dz / d) * L;
-      vis.trailer.position.set(hx, 0, hz);
+      vis.trailer.position.set(hx, y, hz); // (up on an embankment with its cab)
       vis.trailer.rotation.set(0, Math.atan2(dx, dz), 0);
     }
   }

@@ -81,6 +81,12 @@ Everything below is how the simulation works, what to tune, and the tools that c
   road, round either of its two roundabouts on the embankment, out along the crossing road, back
   onto the motorway, or over the bridge and down the far on-ramp onto the other carriageway, to
   drive on in the other direction. `npm run junction` drives that loop headless.
+- **N-roads** (`src/nroad.js`, `src/nroadScenery.js`, F-31): the crossing road at every junction goes on
+  as an 80 km/h road with one lane each way, a green strip between solid white lines, ditches, tree
+  rows and oncoming traffic. Every 2-5 km it meets a roundabout where you take any arm: the same road,
+  another N-road, or a 60 km/h side road that ends at a T-junction. The road is made as you drive, so it
+  never stops, and the traffic gives way, goes round and turns off as you do. Turn round and drive back
+  and you are on the motorway again. On in free play; `?scenario=nroad` starts before an exit.
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are
@@ -108,6 +114,7 @@ npm run worldtest
 npm run junction
 npm run landtest
 npm run roundabout
+npm run nroads
 ```
 
 `npm run playtest` is the long one (minutes of traffic per seed, written to `playtests/bot/`).
@@ -124,6 +131,10 @@ cars touch on a ring, a ring car stands still for 2 s, the give-way median wait 
 is over 0.5 s, a car leaves after less than 1 s of indicator, the on-ramp stops carrying about
 `rampPerMin`, the traffic's window drifts, or a ring or arm car is not drawn on the surface it
 drives on (options: `seeds=1,2,3 min=5`).
+`npm run nroads` (about 1.5 minutes) drives off the motorway and along the N-roads (F-31) on 3 seeds, five
+junctions each with a different arm every time, and once back onto the motorway. It fails on a jump of the car or
+the road, a collision, two cars inside each other, a car standing on a roundabout for 2 s, a car that appears within
+300 m, or a stretch that does not fill again within 60 s (options: `seeds=1,2,3 nodes=5`, `v=1` for details).
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
 `npm run landtest` checks the land beside the road (F-68) over 40 km and three seeds: the ground to 16 m past the
@@ -237,7 +248,7 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
 `node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, plus the open and enclosed land by day, at dusk and by night, and the far landmarks (F-68). A second argument picks some: `day,mark-night`.
 `npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
-`node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` and `--at=<metres>` (with `drive`) set the moment.
+`node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` `--at=<metres>` (with `drive`) and `--nroad=<metres>` (with `nroad`: start on the N-road) set the moment.
 With `--reel=<name>` the video goes to `runs/reel/` in the main checkout (not in git), where vibeview shows it on the play item that has `- demo: <name>`.
 `node tools/nightroad.js <dir>` shows an empty unlit road lit only by your own lamps, then traffic.
 `node tools/night.js <dir>` shoots the night mood on an unlit stretch and inside a sodium-lit one

@@ -151,6 +151,16 @@ export class Traffic {
     // (oncoming side): {node, c, sA, sB, sAb, ends, perMin, spawnT}
     this.joins = [];
     this.joinOrphans = false; // (join cars left on the road after their join is removed)
+    // F-31: one direction of an N-road (src/nroad.js). `single`: one lane, no lane
+    // changes. `managed`: its owner adds and removes the cars. `latShift` moves the
+    // lane from the motorway's to this road's own; `control(veh)` is a ceiling on
+    // the acceleration (bends, the give-way line); `phantoms` are things ahead
+    // that belong to another road (a car on the ring, the next road's last car).
+    this.single = false;
+    this.managed = false;
+    this.latShift = 0;
+    this.control = null;
+    this.phantoms = null;
   }
 
   /**
@@ -674,6 +684,7 @@ export class Traffic {
         for (const li of player.lanesOcc) if (li < 0 && !this.laneList(li).includes(player)) this.laneList(li).push(player);
       }
     }
+    if (this.phantoms) this.lanes[0].push(...this.phantoms);
     for (const c of this.closures) if (c.lane < N) this.lanes[c.lane].push(c.obs);
     for (const r of this.ramps) this.strip.push(r.obs);
     for (const x of this.exits) this.strip.push(x.obs);
@@ -1833,12 +1844,30 @@ export class Traffic {
     }
     veh.v = v;
     // (the wander phase it starts at, so its first step does not snap sideways)
-    veh.latLocal = laneLat(lane, this.N) + veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+    veh.latLocal = laneLat(lane, this.N) + this.latShift + veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
     this.vehicles.push(veh);
     // keep lane list consistent for subsequent inserts this frame
     const idx = firstAbove(list, veh.u);
     list.splice(idx, 0, veh);
     this.onAdd(veh);
+    return veh;
+  }
+
+  /**
+   * F-31: a car from another road or a roundabout goes on here, at road position
+   * s: the same car, with this road's limit. The caller has checked the room.
+   */
+  adopt(veh, s, lane = 0) {
+    Object.assign(veh, {
+      lane, targetLane: lane, state: 'none', signalLane: -1, indicator: 0, indOffT: 0, intent: -1, intentSince: null,
+      closureSig: false, lineUp: null, passing: null, zipping: false, lcT: 0, drift: 0, driftV: 0, driftSide: 0, driftHoldT: 0,
+      exit: null, exitDone: false, exitCross: null, exitArm: null, ramp: null, leg: null,
+    });
+    veh.u = this.dir * s;
+    veh.latLocal = laneLat(lane, this.N) + this.latShift + veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+    this.applyLimit(veh);
+    veh.v0 = veh.v0base;
+    this.vehicles.push(veh);
     return veh;
   }
 
@@ -1904,6 +1933,7 @@ export class Traffic {
   }
 
   maintain(sPlayer) {
+    if (this.managed) return;
     if (this.splitNodes && this.splitNodes.length) this.updateSplitRolls();
     if (this.bounds) return this.maintainBounded(sPlayer);
     const sMin = sPlayer - this.behind;
@@ -2361,13 +2391,14 @@ export class Traffic {
         else veh.beReached = true;
         if (veh.beReached && this.time < (veh.beHoldUntil ??= this.time + (be.hold ?? 3))) veh.acc = Math.min(veh.acc, (vT - veh.v) * 2);
       }
+      if (this.control) veh.acc = Math.min(veh.acc, this.control(veh, dt)); // (F-31)
       // startled by a horn: a short tap of the brakes
       if (veh.startleT > 0) {
         veh.startleT -= dt;
         veh.acc = Math.min(veh.acc, -1.3);
       }
     }
-    for (const veh of this.vehicles) this.laneLogic(veh, dt);
+    if (!this.single) for (const veh of this.vehicles) this.laneLogic(veh, dt);
     for (const veh of this.vehicles) {
       const a = veh.acc;
       veh.v = Math.max(0, veh.v + a * dt);
@@ -2430,7 +2461,7 @@ export class Traffic {
         const a0 = this.splitShift(veh.lane, s);
         lat += veh.state === 'move' ? a0 + (this.splitShift(veh.targetLane, s) - a0) * lcProfile(veh.lcT) : a0;
       }
-      lat += veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+      lat += veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh) + this.latShift;
       veh.latLocal = lat;
       veh.latRate = (lat - prev) / Math.max(dt, 1e-4);
     }

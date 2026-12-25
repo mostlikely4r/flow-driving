@@ -20,6 +20,9 @@ const CASES = [
   ['empty d2', { trafficDensity: 2, oncomingDensity: 2 }],
   // F-30: standing in a split zone (both roads ahead drawn, five lanes, gantries, the flyover)
   ['dense split zone', { trafficDensity: 25, oncomingDensity: 20 }, { split: true }],
+  // F-31: coming down from a junction's ring, and up to a roundabout, on an N-road
+  ['N-road at the junction', { trafficDensity: 25, oncomingDensity: 20 }, { nroad: { s: 60, dir: -1, kmh: 5 } }],
+  ['N-road roundabout', { trafficDensity: 25, oncomingDensity: 20 }, { nroad: { s: -90, kmh: 5 } }],
 ];
 const only = process.argv[2];
 
@@ -50,6 +53,14 @@ for (const [label, cfg, opt = {}] of CASES) {
       const g = window.__game;
       g.teleport(g.road.pendingNode(g.player.s).g - 700);
     });
+  }
+  if (opt.nroad) {
+    // (stopped there: cruise off, or it drives on during the measurement)
+    await page.evaluate((o) => {
+      const g = window.__game;
+      g.player.cc.on = false;
+      g.nroad(o);
+    }, opt.nroad);
   }
   await new Promise((r) => setTimeout(r, 6000)); // let streaming and traffic settle
   const res = await page.evaluate(async () => {
@@ -102,7 +113,7 @@ for (const [label, cfg, opt = {}] of CASES) {
       rendersPerFrame: +(acc.renderN / F).toFixed(1),
       lastCalls: R.info.render.calls,
       lastTris: R.info.render.triangles,
-      veh: g.traffic.vehicles.length + g.oncoming.vehicles.length,
+      veh: g.sim.net && g.sim.net.away ? g.sim.net.count() : g.traffic.vehicles.length + g.oncoming.vehicles.length,
       callsPerFrame: Math.round(acc.calls / F),
       callsMain: Math.round(acc.callsMain / F),
       callsMirror: Math.round(acc.callsMirror / F),
@@ -136,5 +147,11 @@ if (dense) {
     console.error(`Triangle budget missed: ${r.trisPerFrame} > ${TRI_BUDGET} at density 25.`);
     missed = true;
   }
+}
+// (F-31: the N-road cases answer to the same budgets)
+for (const [label, r] of results.filter(([l]) => l.startsWith('N-road'))) {
+  if (r.callsPerFrame <= BUDGET && r.trisPerFrame <= TRI_BUDGET) continue;
+  console.error(`Budget missed at "${label}": ${r.callsPerFrame} calls, ${r.trisPerFrame} triangles.`);
+  missed = true;
 }
 process.exit(missed ? 1 : 0);

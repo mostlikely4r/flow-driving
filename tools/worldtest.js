@@ -10,6 +10,10 @@
 //     the gantries, and change slope as slowly as the main track.
 //  4. The convoys ride their lane centre at 150 km/h, docked no closer than the gap.
 //
+//  5. The N-roads (F-31): 300 km of them, taking the arms in turn, join up without
+//     a gap or a kink, with a roundabout every 2-5 km, a T-junction at the end of
+//     every small road, and trees where an arm is cut off.
+//
 // Usage: node tools/worldtest.js
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
@@ -19,6 +23,9 @@ import { Road } from '../src/road.js';
 import { innerEdge, pavementEdge, guardrailLat } from '../src/layout.js';
 import { junctionsNear, junction, nearestGantry, roadSegments, BRIDGE_UNDER, DECK_Y } from '../src/junctions.js';
 import { VARIANTS } from '../src/variants.js';
+import { NroadNet, LIVE, covered } from '../src/nroad.js';
+import { RING } from '../src/junctionDrive.js';
+import { wrapAngle } from '../src/util.js';
 import { Route, SPLIT } from '../src/route.js';
 import { laneLat, outerEdgeLine, setRouteLanes } from '../src/layout.js';
 import { overpassS, inSplitZone, setSplitZones } from '../src/junctions.js';
@@ -410,12 +417,61 @@ let splitStats = { nodes: 0, branch: 0, classes: new Set(), spacing: [] };
   if (!splitStats.classes.has('A-wide') || !splitStats.classes.has('A-narrow')) fail('splits: only one road class in 500 km');
 }
 
+// ------------------------------------------------------------------ 5. N-roads (F-31)
+const nStats = { km: 0, nodes: 0, tees: 0, spacing: [], bends: 0, minR: Infinity };
+{
+  const net = new NroadNet({ road: new Road(33), seed: 33 });
+  const turn = ['on', 'cross', 'minor', 'on', 'minor', 'cross'];
+  let e = net.rootsOf(junction(0))[1];
+  let sinceRing = 0;
+  if (RING.rOuter !== 18 || RING.rOuter - RING.rIsland !== 5.5) fail(`N-road ring: outer ${RING.rOuter} m, lane ${RING.rOuter - RING.rIsland} m (18 and 5.5)`);
+  for (let k = 0; nStats.km < 300; k++) {
+    const at = (s) => e.line.sample(s, {});
+    // the edge itself: no gap, no kink, no curve tighter than its class allows
+    let q = at(0);
+    for (let s = 2; s <= e.L; s += 2) {
+      const r = at(s);
+      const step = Math.hypot(r.x - q.x, r.z - q.z), turnBy = Math.abs(wrapAngle(r.h - q.h));
+      if (Math.abs(step - 2) > 0.01) fail(`N-road edge ${e.id} s ${s}: a step of ${step.toFixed(3)} m`);
+      if (turnBy > 1e-5) nStats.minR = Math.min(nStats.minR, 2 / turnBy);
+      if (turnBy > 2 / 245) fail(`N-road edge ${e.id} s ${s}: a curve of R ${(2 / turnBy).toFixed(0)} m`);
+      q = r;
+    }
+    nStats.km += e.L / 1000;
+    nStats.bends += e.bends.length;
+    const n = e.b, end = at(e.L);
+    if (Math.hypot(end.x - n.x, end.z - n.z) > 0.01) fail(`N-road edge ${e.id} ends ${Math.hypot(end.x - n.x, end.z - n.z).toFixed(3)} m from its node`);
+    if (Math.abs(wrapAngle(end.h - n.h)) > 0.001) fail(`N-road edge ${e.id} meets its node ${wrapAngle(end.h - n.h).toFixed(4)} rad off`);
+    nStats.nodes++;
+    if (e.cls === 'N-minor') {
+      nStats.tees++;
+      if (n.type !== 'tjunction' || e.L > 3050) fail(`N-road: small road ${e.id} of ${e.L} m ends at a ${n.type}`);
+      if (n.arms.filter((a) => a.edge.cls === 'N-80').length !== 2) fail(`N-road: the T at the end of ${e.id} does not meet an N-80`);
+    } else {
+      nStats.spacing.push(e.L);
+      if (e.L < 1950 || e.L > 5050) fail(`N-road: ${e.L} m between nodes (2-5 km)`);
+    }
+    if (e.root == null && k > 0 && Math.abs(e.line.sample(0, {}).x - e.a.x) > 0.01) fail(`N-road edge ${e.id} does not start at its node`);
+    for (const a of n.arms) {
+      if (a.role === 'from') continue;
+      const s0 = a.edge.line.sample(0, {});
+      if (Math.hypot(s0.x - n.x, s0.z - n.z) > 0.01 || Math.abs(wrapAngle(s0.h - a.h)) > 0.001) fail(`N-road: arm ${a.role} of node after ${e.id} starts off its node`);
+      for (const s of [LIVE.arm - 60, LIVE.arm]) if (!covered(a.edge, s)) fail(`N-road: no trees where edge ${a.edge.id} is cut at ${s} m`);
+      for (const o of n.arms) if (o !== a && Math.abs(wrapAngle(o.h - a.h)) < 1.2) fail(`N-road: two arms ${wrapAngle(o.h - a.h).toFixed(2)} rad apart after ${e.id}`);
+    }
+    const want = turn[k % turn.length];
+    e = (n.arms.find((a) => a.role === want) || n.arms.filter((a) => a.role !== 'from')[k % (n.arms.length - 1)]).edge;
+    e.a.parent = null; // (the road behind can go: this walk only looks ahead)
+  }
+}
+
 // ------------------------------------------------------------------ report
 console.log(`sim modules walked: ${reached.length} (${reached.filter((f) => f.startsWith('src/')).length} in src/)`);
 console.log(`track: ${S1 - S0} m walked, high on ${highM} m; ${bridges.length} bridges checked for ${HEADROOM} m headroom`);
 console.log(`branches: ${nBranches} on ${plans.length} junction sides over 20 km`);
 console.log(`convoys: ${checkedCars} car-poses on the track (${docked} docked from a join), ${branchCars} on branches, ${tSamples.length} moments`);
 console.log(`splits: ${splitStats.nodes} nodes in ${SPLIT_KM} km (${splitStats.branch} taken off), spacing ${(Math.min(...splitStats.spacing.slice(1)) / 1000).toFixed(1)}–${(Math.max(...splitStats.spacing.slice(1)) / 1000).toFixed(1)} km`);
+console.log(`N-roads: ${nStats.km.toFixed(0)} km, ${nStats.nodes} nodes (${nStats.tees} T-junctions), spacing ${(Math.min(...nStats.spacing) / 1000).toFixed(1)}–${(Math.max(...nStats.spacing) / 1000).toFixed(1)} km, ${nStats.bends} sharp bends, tightest R ${nStats.minR.toFixed(0)} m`);
 if (failures.length) {
   console.log(`\n${failures.length} problem(s):`);
   for (const f of failures.slice(0, 25)) console.log(`  - ${f}`);

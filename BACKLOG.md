@@ -602,6 +602,13 @@ bridge or out along the local road; the on-ramp's timer is gone and the ring fee
 indicator, poses on the drawn surface). Not yet: the far on-ramp, the other carriageway's exits at
 the far ring, a real cut on the local road. The N-road itself is still Q-23.
 
+Step 1 built 2026-12-25 (Q-23): the crossing road goes on as an N-road. 80 km/h, one lane each way, a green
+strip between solid lines, ditches, tree rows and oncoming traffic; every 2-5 km a roundabout with a free
+choice of arm (the same road, another N-road, or a 60 side road to a T-junction), made as you drive
+(`src/nroad.js`, `src/nroadScenery.js`). The motorway sleeps when you are far away and is back, filled, when
+you return. The roundabouts from 5.4 ran clockwise; they run anticlockwise now, with entry and exit arcs
+instead of a 90° snap. On in free play and in `?scenario=nroad`; `npm run nroads` checks it. Next: Q-24.
+
 ## F-32 · Overhead lane map + time-space diagram
 - status: built
 - priority: P1

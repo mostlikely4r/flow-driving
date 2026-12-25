@@ -17,9 +17,8 @@
 import { CONFIG } from '../src/config.js';
 import { createSim, stepSim } from '../src/session.js';
 import { junction } from '../src/junctions.js';
-import { Ring, JunctionRings, roundaboutOn } from '../src/roundabout.js';
-import { surfaceAt, RING } from '../src/junctionDrive.js';
-import { crossRoadY } from '../src/junctions.js';
+import { Ring, JunctionRings, bodyBoxes, roundaboutOn } from '../src/roundabout.js';
+import { surfaceAt } from '../src/junctionDrive.js';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const seeds = (args.seeds || '1,2,3').split(',').map(Number);
@@ -34,12 +33,21 @@ const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
   return s[s.length >> 1];
 };
-const pad = (x, n = 6) => String(x).padStart(n);
+
+/** Do two boxes in the world overlap? (separating axes, 5 cm slack) */
+function touch(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const o of [a, b]) for (const [ux, uz] of [[Math.sin(o.yaw), Math.cos(o.yaw)], [-Math.cos(o.yaw), Math.sin(o.yaw)]]) {
+    const ext = (q) => (Math.abs(Math.sin(q.yaw) * ux + Math.cos(q.yaw) * uz) * q.len + Math.abs(-Math.cos(q.yaw) * ux + Math.sin(q.yaw) * uz) * q.width) / 2;
+    if (Math.abs(dx * ux + dz * uz) > ext(a) + ext(b) - 0.05) return false;
+  }
+  return true;
+}
 
 // ---- counters, patched onto the sim's own marks (no change to src/)
 const origEnter = Ring.prototype.enter;
-Ring.prototype.enter = function (kind, car, t, rng) {
-  const r = origEnter.call(this, kind, car, t, rng);
+Ring.prototype.enter = function (key, car, t, e) {
+  const r = origEnter.call(this, key, car, t, e);
   const c = current();
   if (c) {
     c.entries++;
@@ -51,21 +59,15 @@ Ring.prototype.enter = function (kind, car, t, rng) {
   }
   return r;
 };
-const origLeave = Ring.prototype.leave;
-Ring.prototype.leave = function (car, mgr, env) {
+const origLeave = JunctionRings.prototype.leave;
+JunctionRings.prototype.leave = function (ring, car, arm, end) {
   const c = current();
-  if (c && car.exit) {
-    c.exits[car.exit] = (c.exits[car.exit] || 0) + 1;
+  if (c && !end) {
+    c.exits[arm.key] = (c.exits[arm.key] || 0) + 1;
     if (car.indS != null) c.ind.push(car.indS);
+    if (arm.key === 'ramp') c.ramp++;
   }
-  return origLeave.call(this, car, mgr, env);
-};
-const origRampOut = JunctionRings.prototype.rampOut;
-JunctionRings.prototype.rampOut = function (ring, car, env) {
-  const r = origRampOut.call(this, ring, car, env);
-  const c = current();
-  if (c) c.ramp += r ? 1 : 0;
-  return r;
+  return origLeave.call(this, ring, car, arm, end);
 };
 let run = null;
 function current() {
@@ -105,22 +107,26 @@ function runSeed(seed) {
             if (n > 2.01 && n < 2.03) c.standstills++;
           } else stopped.delete(car);
         }
-        const cars = [...ring.cars].sort((a, b) => a.a - b.a);
-        for (let k = 0; k < cars.length; k++) {
-          const a = cars[k];
-          const b = cars[(k + 1) % cars.length];
-          if (a === b) continue;
-          const gap = wrap(b.a - a.a) * ring.r - (a.len + b.len) / 2;
+        // bumper gaps between cars that are both on the ring itself, and boxes that touch anywhere
+        const on = ring.cars.filter((q) => q.travel - q.len / 2 > 0 && q.travel + q.len / 2 < q.dExit).sort((a, b) => wrap(ring.phi(a)) - wrap(ring.phi(b)));
+        for (let k = 0; k < on.length && on.length > 1; k++) {
+          const a = on[k], b = on[(k + 1) % on.length];
+          const gap = wrap(ring.phi(b) - ring.phi(a)) * ring.r - (a.len + b.len) / 2;
           if (gap < c.minGap) {
             c.minGap = gap;
             c.at = { t: t.toFixed(1), sg: ring.sg };
           }
-          if (gap < 0) c.overlaps++;
+        }
+        if (i % 6 === 0) {
+          const boxes = [];
+          for (const car of ring.all()) bodyBoxes(car, (q) => ring.pose(car, q), boxes);
+          for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) if (boxes[a].car !== boxes[b].car && touch(boxes[a], boxes[b])) c.overlaps++;
         }
         // the give-way line: when did each car arrive, and was the ring clear?
         for (const car of ring.inCars) {
-          if (car.d < 1) {
-            if (!c.line.has(car)) c.line.set(car, { t0: t, clear: ring.clear(car.arm.kind, car, t) });
+          const d = car.arm.eLine - car.len / 2 - car.e;
+          if (d < 1) {
+            if (!c.line.has(car)) c.line.set(car, { t0: jt.time, clear: ring.clear(car.arm, car, Math.max(0, d), jt.time) });
           } else if (c.line.has(car)) c.line.delete(car);
         }
       }
@@ -174,7 +180,9 @@ function poseCheck(seed) {
     for (const jt of sim.rings.values()) {
       for (const ring of jt.rings) {
         for (const car of ring.all()) {
-          const q = ring.pose(car);
+          const w = ring.pose(car);
+          const f = sim.road.project(w.x, w.z, jt.j.sBridge, {});
+          const q = { s: f.s, lat: f.lat, y: w.y };
           const surf = surfaceAt(jt.j, q.s, q.lat, 0.9, q.y);
           checked++;
           if (!surf || surf.kind !== 'asphalt') {
@@ -184,11 +192,14 @@ function poseCheck(seed) {
             off++;
             worst = worst || { y: q.y.toFixed(2), surfY: surf.y.toFixed(2), leg: car.leg };
           }
-          // the nose: tangential on the ring, along the arm on a straight
-          const radial = car.leg === 'ring' ? q.dirS * (q.s - ring.c.s) + q.dirLat * (q.lat - ring.c.lat) : q.dirS;
-          if (Math.abs(radial) > 0.02) {
+          // the nose: where it is going (and round the ring anticlockwise)
+          const n = ring.pose(car, 0.5);
+          const side = Math.sin(w.yaw) * (n.z - w.z) - Math.cos(w.yaw) * (n.x - w.x);
+          const cx = w.x - ring.c.x, cz = w.z - ring.c.z;
+          const turn = Math.sin(w.yaw) * cz - Math.cos(w.yaw) * cx; // > 0: anticlockwise, seen from above
+          if (Math.abs(side) > 0.06 || (car.leg === 'ring' && car.travel > 0 && car.travel < car.dExit && turn < 0)) {
             off++;
-            worst = worst || { nose: radial.toFixed(3), leg: car.leg };
+            worst = worst || { side: side.toFixed(3), turn: turn.toFixed(1), leg: car.leg };
           }
         }
       }

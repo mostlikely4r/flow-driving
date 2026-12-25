@@ -4,6 +4,7 @@
 //   --reel=<name>  for a play item with `- demo: <name>`: writes runs/reel/<name>.mp4 and its note to the main
 //               checkout, where vibeview finds it (20 to 40 s is a good length)
 //   --tod=day|grey|dusk|night, --rain, --density=<n>, --at=<metres>  the light, the weather, the traffic, where it starts
+//   --nroad=<m> with the scenario nroad: start that far along the N-road, at 80 (nobody steers: stop before the ring)
 // overlay 'map' shows the lane map with the time-space diagram instead.
 // Builds the working tree in a temp folder first, so it never shows an old dist/. A page error fails
 // it, and the old video stays. Needs Edge or Chrome, and ffmpeg on PATH (puppeteer's screencast uses it).
@@ -20,13 +21,14 @@ const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', outArg] = args.filter((a) => !a.startsWith('--'));
 const quit = (msg) => { console.error(msg); process.exit(2); };
-const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at'].includes(k));
+const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad'].includes(k));
 if (unknown) quit(`unknown flag --${unknown}`);
 if (name !== 'drive' && !SCENARIOS[name]) quit(`no scenario "${name}": drive, ${Object.keys(SCENARIOS).join(', ')}`);
 if (!(+secs > 0)) quit('seconds must be a number');
 if (flags.reel && !/^[\w-]+$/.test(flags.reel)) quit('--reel=<name>: letters, digits, - and _');
 if (flags.tod && !['day', 'grey', 'dusk', 'night'].includes(flags.tod)) quit('--tod is day, grey, dusk or night');
 if (flags.at && name !== 'drive') quit('--at is for drive: a scenario has its own place');
+if (flags.nroad && (name !== 'nroad' || !(+flags.nroad > 0))) quit('--nroad=<metres> goes with the scenario nroad');
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 const out = flags.reel ? join(dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')), 'runs', 'reel', `${flags.reel}.mp4`) : outArg ?? `shots/${name.replace(/:/g, '-')}.mp4`;
@@ -67,6 +69,7 @@ try {
   await page.mouse.click(640, 360); // start (restarts the scenario)
   await sleep(300);
   if (flags.at) await page.evaluate((s) => window.__game.teleport(s), +flags.at);
+  if (flags.nroad) await page.evaluate((s) => { const g = window.__game; g.nroad({ s }); g.player.cc.set = 80; }, +flags.nroad);
   // nobody has a foot on the pedal: cruise at the limit, in the lane it starts in
   if (name === 'drive') await page.evaluate((kmh) => { const { player } = window.__game; player.placeInLane(player.lane, kmh); }, ['dusk', 'night'].includes(flags.tod) ? 120 : 100);
   const presses = { cockpit: 0, bonnet: 1, chase: 2 }[view] ?? 2;

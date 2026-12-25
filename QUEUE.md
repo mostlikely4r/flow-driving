@@ -2,25 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
-- state: in progress
-- who: strong
-- after: Q-22
-- backlog: F-31
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-11-27
-
-Step 1 only (1.1–1.8): N-road classes and nodes on F-30's graph, the roundabout sim, the dumbbell
-at every junction with the closed far on-ramp, exiting AI going round and away, the N-road look,
-cuts and re-base, `?scenario=nroad`. N-roads off must keep every baseline identical. Stop for the
-user to drive it.
-
-(5.4's roundabout as traffic is already built, on F-65's aansluiting: `src/roundabout.js` and
-`npm run roundabout` — reuse the ring, its entries and handovers for the N-road's roundabouts
-instead of writing a second one. See F-31 section 9.)
-
-Tier strong: a new node type with its own sim and handovers on top of the route frame; every tool baseline must hold.
-
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
 - state: queued
 - who: strong
@@ -179,6 +160,18 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
+- state: done
+- done: 2026-12-25
+- who: strong
+- after: Q-22
+- backlog: F-31
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-11-27
+
+Built: the crossing road at every junction goes on as an 80 km/h N-road with roundabouts, side roads and T-junctions,
+made as you drive, and back to the motorway ([plan](docs/specs/F-31-nroad.md), section 11). To try: P-18.
 
 ## Q-40 · Land, steps 6–7: night horizon and far landmarks · build
 - state: done

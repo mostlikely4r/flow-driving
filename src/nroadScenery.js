@@ -1,0 +1,613 @@
+// F-31 step 1: the N-road as you see it. Chunks of 200 m along each edge and one
+// group per node, streamed around you like the motorway's (scenery.js), with its
+// materials and its trees. The road, the ditches and the nodes are where
+// nroad.js says they are: what is drawn is what is driven.
+import * as THREE from 'three';
+import { GeoBuilder, mat, groundQuad } from './geo.js';
+import { innerEdge, pavementEdge } from './layout.js';
+import { ARM_END, RING } from './junctionDrive.js';
+import { NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt } from './nroad.js';
+import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
+import { speedSignTexture } from './textures.js';
+import { hash01, mulberry32, wrapAngle } from './util.js';
+
+export const NCHUNK = 200;
+const NODE_R = 32; // the node draws its arms out to here, their roads go on
+const VIEW = { ahead: 1700, behind: 700, arm: 620 };
+const Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+const SHADOW = new Set(['post', 'steel', 'building', 'kerb', 'turbine']);
+
+// ------------------------------------------------------------------ signs
+const cache = new Map();
+function canvasTex(w, h, draw, own = false) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.own = own;
+  return t;
+}
+const cachedTex = (key, w, h, draw) => {
+  if (!cache.has(key)) cache.set(key, canvasTex(w, h, draw));
+  return cache.get(key);
+};
+const FONT = 'Arial, Helvetica, sans-serif';
+
+/** A warning triangle with a symbol: 'ring', 'left' or 'right' (a bend). */
+const warnTex = (kind) => cachedTex(`warn|${kind}`, 256, 232, (g, w, h) => {
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(w / 2, 16);
+  g.lineTo(w - 14, h - 14);
+  g.lineTo(14, h - 14);
+  g.closePath();
+  g.fillStyle = '#fff';
+  g.fill();
+  g.strokeStyle = '#c4161c';
+  g.lineWidth = 26;
+  g.stroke();
+  g.strokeStyle = g.fillStyle = '#111';
+  g.lineWidth = 13;
+  if (kind === 'ring') {
+    for (let k = 0; k < 3; k++) { // three arrows chasing anticlockwise
+      const a = (k * TAU3) - 0.4;
+      g.beginPath();
+      g.arc(w / 2, 150, 32, a, a - 1.5, true);
+      g.stroke();
+      const e = a - 1.75, x = w / 2 + Math.cos(e) * 32, y = 150 + Math.sin(e) * 32;
+      const tx = Math.sin(e), ty = -Math.cos(e), nx = Math.cos(e), ny = Math.sin(e);
+      g.beginPath();
+      g.moveTo(x + tx * 14, y + ty * 14);
+      g.lineTo(x - tx * 8 + nx * 15, y - ty * 8 + ny * 15);
+      g.lineTo(x - tx * 8 - nx * 15, y - ty * 8 - ny * 15);
+      g.fill();
+    }
+  } else {
+    const m = kind === 'left' ? -1 : 1;
+    g.beginPath();
+    g.moveTo(w / 2 - m * 18, 196);
+    g.quadraticCurveTo(w / 2 - m * 18, 130, w / 2 + m * 22, 106);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(w / 2 + m * 46, 92);
+    g.lineTo(w / 2 + m * 12, 88);
+    g.lineTo(w / 2 + m * 28, 124);
+    g.fill();
+  }
+});
+const TAU3 = (Math.PI * 2) / 3;
+
+const giveWayTex = () => cachedTex('giveway', 256, 232, (g, w, h) => {
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(16, 16);
+  g.lineTo(w - 16, 16);
+  g.lineTo(w / 2, h - 18);
+  g.closePath();
+  g.fillStyle = '#fff';
+  g.fill();
+  g.strokeStyle = '#c4161c';
+  g.lineWidth = 28;
+  g.stroke();
+});
+
+/** The round blue plate under it: go round this way. */
+const ringPlateTex = () => cachedTex('ringplate', 192, 192, (g, w) => {
+  g.beginPath();
+  g.arc(w / 2, w / 2, 92, 0, 7);
+  g.fillStyle = '#fff';
+  g.fill();
+  g.beginPath();
+  g.arc(w / 2, w / 2, 84, 0, 7);
+  g.fillStyle = '#0a4ea2';
+  g.fill();
+  g.strokeStyle = g.fillStyle = '#fff';
+  g.lineWidth = 15;
+  for (let k = 0; k < 3; k++) {
+    const a = k * TAU3;
+    g.beginPath();
+    g.arc(w / 2, w / 2, 48, a, a - 1.4, true);
+    g.stroke();
+    const e = a - 1.7, x = w / 2 + Math.cos(e) * 48, y = w / 2 + Math.sin(e) * 48;
+    const tx = Math.sin(e), ty = -Math.cos(e), nx = Math.cos(e), ny = Math.sin(e);
+    g.beginPath();
+    g.moveTo(x + tx * 16, y + ty * 16);
+    g.lineTo(x - tx * 8 + nx * 19, y - ty * 8 + ny * 19);
+    g.lineTo(x - tx * 8 - nx * 19, y - ty * 8 - ny * 19);
+    g.fill();
+  }
+});
+
+const adviceTex = (kmh) => cachedTex(`advice|${kmh}`, 192, 192, (g, w) => {
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, w, w);
+  g.fillStyle = '#0a4ea2';
+  g.fillRect(8, 8, w - 16, w - 16);
+  g.fillStyle = '#fff';
+  g.font = `bold 104px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(kmh), w / 2, w / 2 + 6);
+});
+
+const chevronTex = (sg) => cachedTex(`chevron|${sg}`, 192, 192, (g, w) => {
+  g.fillStyle = '#c4161c';
+  g.fillRect(0, 0, w, w);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 40;
+  g.beginPath();
+  g.moveTo(w / 2 - sg * 32, 8);
+  g.lineTo(w / 2 + sg * 36, w / 2);
+  g.lineTo(w / 2 - sg * 32, w - 8);
+  g.stroke();
+});
+
+function plate(g, x, y, num, size) {
+  if (!num) return 0;
+  g.font = `bold ${size}px ${FONT}`;
+  const w = g.measureText(num).width + size * 0.5;
+  const motorway = num[0] === 'A';
+  g.fillStyle = motorway ? '#c4161c' : '#f5c400';
+  g.fillRect(x, y - size * 0.62, w, size * 1.24);
+  g.fillStyle = motorway ? '#fff' : '#111';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText(num, x + size * 0.25, y + size * 0.05);
+  return w;
+}
+
+/** The blue board before a roundabout or a T: its shape and where each arm goes. */
+function directionTex(entries, ring) {
+  return canvasTex(1024, 768, (g, W, H) => {
+    g.fillStyle = '#0a3d8f';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 12;
+    g.strokeRect(14, 14, W - 28, H - 28);
+    const cx = W / 2, cy = 420, R = 74;
+    g.lineWidth = 30;
+    g.lineCap = 'butt';
+    const line = (x0, y0, x1, y1) => {
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.stroke();
+    };
+    line(cx, H - 60, cx, cy + (ring ? R : 0));
+    if (ring) {
+      g.beginPath();
+      g.arc(cx, cy, R, 0, 7);
+      g.stroke();
+    }
+    for (const e of entries) {
+      // (headings grow to the left, the board's x to the right)
+      const ux = -Math.sin(e.rel), uy = -Math.cos(e.rel);
+      const a = ring ? R : 0, b = Math.abs(ux) > 0.6 ? 170 : 190;
+      line(cx + ux * a, cy + uy * a, cx + ux * b, cy + uy * b);
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.moveTo(cx + ux * (b + 44), cy + uy * (b + 44));
+      g.lineTo(cx + ux * b - uy * 40, cy + uy * b + ux * 40);
+      g.lineTo(cx + ux * b + uy * 40, cy + uy * b - ux * 40);
+      g.fill();
+      let size = 80;
+      g.font = `bold ${size}px ${FONT}`;
+      const side = ux < -0.6 ? -1 : ux > 0.6 ? 1 : 0;
+      const room = side ? 345 : 700;
+      while (g.measureText(e.place).width > room && size > 34) g.font = `bold ${--size}px ${FONT}`;
+      const x = side < 0 ? 40 : side > 0 ? W - 40 : cx, y = side ? cy - 96 : 132;
+      g.textAlign = side < 0 ? 'left' : side > 0 ? 'right' : 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#fff';
+      g.fillText(e.place, x, y);
+      if (e.num) {
+        g.font = `bold 64px ${FONT}`;
+        const w = g.measureText(e.num).width + 32;
+        const px = side < 0 ? 40 : side > 0 ? W - 40 - w : cx - w / 2;
+        plate(g, px, side ? cy + 86 : 58, e.num, 64);
+      }
+    }
+  }, true);
+}
+
+const hectoTex = (num, km) => canvasTex(128, 160, (g, w, h) => {
+  g.fillStyle = num ? '#fff' : '#0a6b3a';
+  g.fillRect(0, 0, w, h);
+  if (num) {
+    g.fillStyle = '#f5c400';
+    g.fillRect(6, 6, w - 12, 66);
+  }
+  g.fillStyle = '#111';
+  g.font = `bold 44px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (num) g.fillText(num, w / 2, 41);
+  g.fillText(km, w / 2, 116);
+}, true);
+
+// ------------------------------------------------------------------ the field
+/** How far an arm's land reaches on one side before the next arm's begins (`side` +1: right of s growing). */
+export function fieldLimit(edge, s, side) {
+  let lim = N_FIELD_OUT;
+  for (const end of [0, 1]) {
+    const node = end ? edge.b : edge.a;
+    const d = end ? edge.L - s : s;
+    if (d > 420 || node.type === 'aansluiting') continue;
+    const me = node.arms.find((a) => a.edge === edge && a.end === end);
+    if (!me) continue;
+    const right = end ? -side : side; // seen looking outward from the node
+    let gap = Math.PI * 2;
+    for (const o of node.arms) {
+      if (o === me) continue;
+      const g = (((right > 0 ? me.h - o.h : o.h - me.h) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      gap = Math.min(gap, g);
+    }
+    if (gap < 3) lim = Math.min(lim, Math.max(0, d) * Math.tan(gap / 2) + 1.5);
+  }
+  return lim;
+}
+
+const TONES = [[0.98, 1, 0.94], [0.88, 0.95, 0.8], [1.06, 1.04, 0.9], [0.8, 0.9, 0.74], [1.0, 0.94, 0.72]];
+
+export class NroadScenery {
+  constructor(scene, scenery) {
+    this.scene = scene;
+    this.sc = scenery;
+    this.parts = new Map(); // key -> { group, ownMats, signMats, key }
+    this.mode = null;
+  }
+
+  /** The junctions' N-roads keep the motorway's own turbines, landmarks and far trees off them. */
+  static keepClear(net) {
+    return (w, r) => {
+      for (const roots of net.roots.values()) {
+        for (const sg of [1, -1]) {
+          const e = roots[sg];
+          const dx = w.x - e.a.x, dz = w.z - e.a.z;
+          if (dx * dx + dz * dz > 1500 * 1500) continue;
+          for (let s = 120; s < Math.min(1300, e.L); s += 20) {
+            const p = e.line.sample(s, _t);
+            if (Math.abs(p.x - w.x) < r && Math.abs(p.z - w.z) < r) return true;
+          }
+        }
+      }
+      return false;
+    };
+  }
+
+  /** key -> how to build it, for everything that should stand around you. */
+  wanted(net, p, jts) {
+    const out = new Map();
+    const edge = (e, a, b) => {
+      const from = e.root ? ARM_END + 1 - e.root.lat : NODE_R;
+      const lo = Math.max(from, a), hi = Math.min(e.L - NODE_R, b);
+      for (let i = Math.floor(lo / NCHUNK); i * NCHUNK < hi; i++) {
+        const s0 = Math.max(from, i * NCHUNK), s1 = Math.min(e.L - NODE_R, (i + 1) * NCHUNK);
+        if (s1 - s0 > 0.5) out.set(`n${e.id}:${i}`, { e, i, s0, s1, d: net.at === e ? Math.abs((s0 + s1) / 2 - p.s) : 700 });
+      }
+    };
+    const arms = (n) => {
+      out.set(`N${n.parent.id}`, { n, d: 300 });
+      for (const a of n.arms) edge(a.edge, a.end ? a.edge.L - VIEW.arm : 0, a.end ? a.edge.L : VIEW.arm);
+    };
+    const E = net.at;
+    if (E) {
+      const [back, fwd] = p.dir > 0 ? [VIEW.behind, VIEW.ahead] : [VIEW.ahead, VIEW.behind];
+      edge(E, p.s - back, p.s + fwd);
+      if (p.s + fwd > E.L) arms(E.b);
+      if (p.s - back < 0 && !E.root) arms(E.a);
+    }
+    for (const jt of jts.values()) for (const e of Object.values(net.rootsOf(jt.j))) edge(e, 0, VIEW.arm + 200);
+    return out;
+  }
+
+  update(net, p, jts, budget = 1) {
+    const want = this.wanted(net, p, jts);
+    for (const [k, part] of this.parts) if (!want.has(k)) this.drop(k, part);
+    const todo = [...want].filter(([k]) => !this.parts.has(k)).sort((a, b) => a[1].d - b[1].d);
+    for (const [k, w] of todo.slice(0, budget)) this.parts.set(k, w.n ? this.buildNode(k, w.n) : this.buildChunk(k, w));
+    if (this.mode !== this.sc.mode) {
+      this.mode = this.sc.mode;
+      for (const part of this.parts.values()) this.light(part);
+    }
+  }
+
+  light(part) {
+    for (const m of part.signMats) m.emissiveIntensity = this.sc.night ? m.userData.nightE : 0;
+  }
+
+  drop(key, part) {
+    this.parts.delete(key);
+    this.sc.trees.remove(key);
+    this.scene.remove(part.group);
+    part.group.traverse((o) => o.geometry && o.geometry.dispose());
+    for (const m of part.ownMats) {
+      if (m.map && m.map.own) m.map.dispose();
+      m.dispose();
+    }
+  }
+
+  begin(key, ox, oz) {
+    const group = new THREE.Group();
+    group.position.set(ox, 0, oz);
+    const B = {};
+    return { key, group, ownMats: [], signMats: [], B, ox, oz, trees: [], bucket: (n, colors = false) => (B[n] ||= new GeoBuilder(colors)) };
+  }
+
+  finish(part) {
+    for (const [name, b] of Object.entries(part.B)) {
+      if (b.empty) continue;
+      const mesh = new THREE.Mesh(b.build(), this.sc.M[name]);
+      mesh.receiveShadow = !['pool', 'lampHead', 'reflector', 'ditch', 'windowLit'].includes(name);
+      mesh.castShadow = SHADOW.has(name);
+      if (name === 'pool') mesh.renderOrder = 4;
+      part.group.add(mesh);
+    }
+    this.sc.trees.set(part.key, part.trees);
+    this.light(part);
+    this.scene.add(part.group);
+    delete part.B;
+    return part;
+  }
+
+  /**
+   * A sign beside a road for drivers going `dir` along the edge: `lat` metres to
+   * their right. `yMid` is the board's middle above the ground.
+   */
+  sign(part, e, s, dir, lat, tex, w, h, yMid, { posts = 1, post = true } = {}) {
+    const q = e.line.sample(s, {});
+    const hd = q.h + (dir < 0 ? Math.PI : 0);
+    const x = q.x - part.ox + q.nx * dir * lat, z = q.z - part.oz + q.nz * dir * lat;
+    const g = e.groundY(s, lat), rx = -Math.cos(hd), rz = Math.sin(hd);
+    if (post) for (let k = 0; k < posts; k++) {
+      const off = posts === 1 ? 0 : (k ? 1 : -1) * (w / 2 - 0.35);
+      const top = yMid + h / 2 - 0.05;
+      part.bucket('post').addGeo(new THREE.CylinderGeometry(0.045, 0.045, top + 0.3, 6), mat(x + rx * off, g + (top - 0.3) / 2, z + rz * off, 0));
+    }
+    const m = this.sc.signMesh(part.group, part, tex, w, h, x - Math.sin(hd) * 0.07, g + yMid, z - Math.cos(hd) * 0.07, hd + Math.PI, 0.3);
+    m.material.alphaTest = 0.5; // (triangles and round plates)
+    return m;
+  }
+
+  // ---------------------------------------------------------------- 200 m of road
+  buildChunk(key, { e, i, s0, s1 }) {
+    const o = e.line.sample(s0, {});
+    const part = this.begin(key, o.x, o.z);
+    const { bucket, ox, oz } = part;
+    const C = e.C, big = e.cls === 'N-80';
+    const rng = mulberry32((e.seed ^ Math.imul(i + 3, 0x5bd1e995)) >>> 0);
+    const rows = [];
+    for (let s = s0; ; s = Math.min(s1, s + 5)) {
+      const q = e.line.sample(s, {});
+      rows.push({ s, q, y: e.roadY(s), k: e.ditchK(s), lim: { 1: fieldLimit(e, s, 1), [-1]: fieldLimit(e, s, -1) } });
+      if (s >= s1) break;
+    }
+    const at = (R, l, y) => [R.q.x - ox + R.q.nx * l, y, R.q.z - oz + R.q.nz * l];
+    const E = pavementEdge(), L0 = innerEdge() + 0.5;
+    const asph = bucket('asphalt'), mk = bucket('marking'), land = bucket('land', true), block = bucket('grassBlock');
+    const strip = (b, A, B, l0, l1, dy) => groundQuad(b, at(A, l0, A.y + dy), at(A, l1, A.y + dy), at(B, l1, B.y + dy), at(B, l0, B.y + dy), Z4);
+    const green = big ? bucket('nGreen') : null;
+    const uvG = (p) => [(p[0] + ox) / 7, -(p[2] + oz) / 7];
+    // (in from the motorway's own land, which falls away 320 m out)
+    const fieldFrom = e.root ? 316 - e.root.lat : -1;
+    const lay = -(e.id % 5) * 0.012; // (two edges' fields never lie in one plane)
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const A = rows[r], B = rows[r + 1];
+      const u = (l) => (L0 + l + C.half + E) / (2 * E);
+      groundQuad(asph, at(A, -C.half, A.y), at(A, C.half, A.y), at(B, C.half, B.y), at(B, -C.half, B.y),
+        [[u(-C.half), A.s / 16], [u(C.half), A.s / 16], [u(C.half), B.s / 16], [u(-C.half), B.s / 16]]);
+      if (big) {
+        for (const l of [-0.35, 0.35]) strip(mk, A, B, l - 0.05, l + 0.05, 0.012);
+        strip(green, A, B, -0.3, 0.3, 0.006);
+      }
+      for (const sg of [1, -1]) {
+        strip(block, A, B, sg * C.half, sg * C.strip, -0.008);
+        const ls = [C.strip, ...C.ditch];
+        const tone = TONES[Math.floor(hash01(e.id * 31 + Math.floor(A.s / 130), sg > 0 ? 71 : 72) * TONES.length)];
+        const put = (l0, l1, y, col) => {
+          const a = (R, l) => at(R, sg * Math.min(l, Math.max(C.strip, R.lim[sg])), y(R, l));
+          const q = [a(A, l0), a(A, l1), a(B, l1), a(B, l0)];
+          const n = sg > 0 ? [0, 1, 2, 3] : [1, 0, 3, 2];
+          const v = n.map((k) => q[k]);
+          // (right of the road seen along s: a, b, c, d wound so it faces up)
+          const up = (v[1][2] - v[0][2]) * (v[2][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) >= 0;
+          const w = up ? v : [v[1], v[0], v[3], v[2]];
+          land.quad(w[0], w[1], w[2], w[3], ...w.map(uvG), col);
+        };
+        const gy = (R, l) => e.groundY(R.s, l);
+        for (let j = 0; j + 1 < ls.length; j++) put(ls[j], ls[j + 1], gy, [0.95, 1, 0.88]);
+        if (A.s >= fieldFrom) {
+          put(C.ditch[3], N_FIELD_OUT, () => N_FIELD_Y + lay, tone);
+          put(N_FIELD_OUT, N_FIELD_OUT + 18, (R, l) => (l > N_FIELD_OUT ? -1.75 : N_FIELD_Y + lay), tone);
+        }
+        if (A.k > 0.75 && B.k > 0.75 && Math.min(A.lim[sg], B.lim[sg]) > C.ditch[3]) {
+          const w0 = sg * (C.ditch[1] - 0.35), w1 = sg * (C.ditch[2] + 0.35);
+          groundQuad(bucket('ditch'), at(A, w0, N_WATER_Y), at(A, w1, N_WATER_Y), at(B, w1, N_WATER_Y), at(B, w0, N_WATER_Y), Z4);
+        }
+      }
+    }
+    // dashes: the edge lines of an N-80, the middle of a small road
+    const dash = (l, w, len, period) => {
+      for (let s = Math.ceil(s0 / period) * period; s < s1; s += period) {
+        const a = { s, q: e.line.sample(s, {}), y: e.roadY(s) }, t = Math.min(s1, s + len);
+        strip(mk, a, { s: t, q: e.line.sample(t, {}), y: e.roadY(t) }, l - w / 2, l + w / 2, 0.012);
+      }
+    };
+    if (big) for (const sg of [1, -1]) dash(sg * 3.44, 0.12, 3, 6);
+    else dash(0, 0.1, 3, 12);
+
+    // reflector posts every 50 m, hectometre posts with the road's number
+    const white = bucket('turbine'), refl = bucket('reflector');
+    for (let s = Math.ceil(s0 / 50) * 50; s < s1; s += 50) {
+      const q = e.line.sample(s, {});
+      for (const sg of [1, -1]) {
+        const l = sg * (C.strip + 0.55), g = e.groundY(s, l);
+        const x = q.x - ox + q.nx * l, z = q.z - oz + q.nz * l;
+        white.addGeo(new THREE.BoxGeometry(0.11, 1.0, 0.06), mat(x, g + 0.45, z, q.h));
+        refl.addGeo(new THREE.BoxGeometry(0.07, 0.14, 0.08), mat(x, g + 0.78, z, q.h));
+      }
+    }
+    if (big) {
+      const s = i * NCHUNK + 100;
+      if (s > s0 && s < s1) {
+        const km = ((((e.seed >>> 3) % 300) * 100 + s) / 1000).toFixed(1).replace('.', ',');
+        for (const dir of [1, -1]) this.sign(part, e, s + dir * 6, dir, C.strip + 1, hectoTex(e.num, km), 0.36, 0.45, 0.95);
+      }
+    }
+    // a sharp bend: the warning, its advisory speed and the red-and-white chevrons
+    const has = (s) => s >= s0 && s < s1;
+    for (const b of e.bends) {
+      for (const dir of [1, -1]) {
+        const s = dir > 0 ? b.s0 - 130 : b.s1 + 130;
+        if (!has(s)) continue;
+        const left = b.sign * dir > 0;
+        this.sign(part, e, s, dir, C.strip + 1.4, warnTex(left ? 'left' : 'right'), 0.95, 0.86, 2.4);
+        this.sign(part, e, s, dir, C.strip + 1.4, adviceTex(b.kmh), 0.6, 0.6, 1.6, { post: false });
+      }
+      for (let s = b.s0 + 60, k = 0; s < b.s1 - 40; s += 45, k++) {
+        if (!has(s)) continue;
+        // on the outside: a curve to the left (sign > 0) has it on the right
+        const dir = b.sign > 0 ? 1 : -1; // (the drivers who have the outside on their right)
+        const x = C.strip + 1.1;
+        this.sign(part, e, s, dir, x, chevronTex(-1), 0.7, 0.7, 1.0);
+        this.sign(part, e, s, -dir, -x, chevronTex(1), 0.7, 0.7, 1.0, { post: false });
+      }
+    }
+    // the limit, once you are on this road
+    for (const [s, dir, node] of [[70, 1, e.a], [e.L - 70, -1, e.b]]) {
+      if (has(s) && node.type !== 'aansluiting') this.sign(part, e, s, dir, C.strip + 1.3, speedSignTexture(C.limit, ''), 0.75, 1.12, 2.2);
+    }
+    // before a node: the triangle at 150 m, the blue board at 300 m
+    for (const end of [0, 1]) {
+      const node = end ? e.b : e.a, dir = end ? 1 : -1;
+      const ring = node.type !== 'tjunction';
+      const me = node.arms.find((a) => a.edge === e && a.end === end);
+      if (!ring && me.role !== 'from') continue; // (the main road runs on past a T)
+      const w = has(end ? e.L - 150 : 150), b = has(end ? e.L - 300 : 300);
+      if (w && !(e.root && !end)) this.sign(part, e, end ? e.L - 150 : 150, dir, C.strip + 1.4, ring ? warnTex('ring') : giveWayTex(), 0.95, 0.86, 2.3);
+      if (e.root && !end && has(270)) this.sign(part, e, 270, dir, C.strip + 1.4, warnTex('ring'), 0.95, 0.86, 2.3);
+      const at300 = e.root && !end ? 330 : 300;
+      if (e.root && !end ? has(at300) : b) {
+        this.sign(part, e, end ? e.L - 300 : at300, dir, C.ditch[0] - 1.1, directionTex(this.entries(node, me, e), ring), 3.2, 2.4, 2.5, { posts: 2 });
+      }
+    }
+    this.plant(part, e, i, s0, s1, rng);
+    return this.finish(part);
+  }
+
+  entries(node, me, e) {
+    if (node.type === 'aansluiting') {
+      const j = e.root.j, sg = e.root.sg;
+      // from the N-road the on-ramp of this side is on the right, the bridge is straight on
+      return [
+        { rel: -Math.PI / 2, num: j.route, place: j.place[sg > 0 ? 0 : 1] },
+        { rel: 0, num: null, place: 'Over de A-weg'.replace('A-weg', j.route) },
+      ];
+    }
+    return node.arms.filter((a) => a !== me).map((a) => ({ rel: wrapAngle(a.h - me.h - Math.PI), ...node.armSign(a) }));
+  }
+
+  /** Rows of trees (always where a road is cut off out of sight), hedges, far clumps and farms. */
+  plant(part, e, i, s0, s1, rng) {
+    const { trees } = part;
+    const C = e.C;
+    const add = (s, lat, kind, scale, shade = 1) => {
+      if (s < 0 || s > e.L || Math.abs(lat) > Math.min(fieldLimit(e, s, Math.sign(lat)), N_FIELD_OUT) - 3) return;
+      const q = e.line.sample(s, {});
+      trees.push({ x: q.x + q.nx * lat, z: q.z + q.nz * lat, y: e.groundY(s, lat) - 0.03, kind, scale, shade, rot: rng() * 6.28 });
+    };
+    const out = C.ditch[3];
+    for (const sg of [1, -1]) {
+      const r = hash01(e.id * 53 + i, sg > 0 ? 81 : 82);
+      const kind = hash01(e.id, 83) < 0.45 ? 'poplar' : hash01(e.id, 84) < 0.5 ? 'oak' : 'ash';
+      const row = r < 0.32;
+      for (let s = Math.ceil(s0 / 8) * 8; s < s1; s += 8) {
+        if (covered(e, s)) {
+          add(s + rng() * 1.5, sg * (out + 2.2), 'poplar', 0.95 + rng() * 0.3);
+          add(s + 3 + rng() * 2, sg * (out + 5.5 + rng() * 2), rng() < 0.5 ? 'ash' : 'bush', 0.8 + rng() * 0.4, 0.92);
+          add(s + 5, sg * (out + 1.4 + rng()), 'bush', 0.9 + rng() * 0.4);
+        } else if (row && (s / 8) % 2 === 0) add(s, sg * (out + 2.4), kind, 0.8 + rng() * 0.25);
+        else if (r > 0.8 && rng() < 0.5) add(s + rng() * 5, sg * (out + 0.6), 'reed', 0.7 + rng() * 0.5);
+      }
+      const mid = (s0 + s1) / 2;
+      if (mid < 200 || mid > e.L - 200) continue;
+      if (hash01(e.id * 59 + i, sg > 0 ? 85 : 86) < 0.16) {
+        const lat = sg * (52 + rng() * 45);
+        this.sc.farm(mid, lat, rng, null, part.bucket, (s, l, k, sc) => add(s, l, k, sc), e.line, part.ox, part.oz);
+      } else if (rng() < 0.6) {
+        const lat = sg * (80 + rng() * 95), n = 4 + Math.floor(rng() * 9);
+        for (let k = 0; k < n; k++) add(s0 + 20 + k * 9 + rng() * 5, lat + (rng() - 0.5) * 9, rng() < 0.6 ? 'oak' : 'ash', 0.75 + rng() * 0.45, 0.93);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- a node
+  buildNode(key, n) {
+    const part = this.begin(key, n.x, n.z);
+    const { bucket } = part;
+    const c = { x: 0, y: NY, z: 0 };
+    const grass = bucket('grass'), mk = bucket('marking');
+    // the ground under it, falling to the field between the arms
+    const N = 48;
+    const at = (r, a, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+      const uv = (p) => [(p[0] + n.x) / 7, -(p[2] + n.z) / 7];
+      const q = [at(0, 0, NY - 0.12), at(34, a0, NY - 0.12), at(34, a1, NY - 0.12), at(0, 0, NY - 0.12)];
+      groundQuad(grass, ...q, q.map(uv));
+      const r = [at(34, a0, NY - 0.12), at(46, a0, N_FIELD_Y - 0.06), at(46, a1, N_FIELD_Y - 0.06), at(34, a1, NY - 0.12)];
+      groundQuad(grass, ...r, r.map(uv));
+    }
+    const ring = n.type === 'roundabout';
+    if (ring) {
+      drawRing(bucket, c, n.arms.map((a) => ({ h: a.h, half: a.edge.C.half, off: a.edge.C.off, inn: true, island: true, to: NODE_R })));
+    }
+    for (const a of n.arms) {
+      const P = armPoint(c, a.h), C = a.edge.C, big = a.edge.cls === 'N-80';
+      const minorT = !ring && a.role === 'from';
+      if (!ring) armAsphalt(bucket, P, (d) => mouthAt(n, a, d), minorT ? 3 : 0, NODE_R, minorT ? NY - 0.004 : NY);
+      const from = ring ? 32 : minorT ? 8.6 : 0;
+      const q = (d0, d1, t0, t1, b = mk, y = NY + 0.012) => groundQuad(b, P(d0, t0, y), P(d0, t1, y), P(d1, t1, y), P(d1, t0, y), Z4);
+      if (big && !ring) {
+        // (open to turning cars across the mouth of the small road)
+        for (const t of [-0.35, 0.35]) q(9, NODE_R, t - 0.05, t + 0.05);
+        q(9, NODE_R, -0.3, 0.3, bucket('nGreen'), NY + 0.006);
+        for (let d = 0.5; d < 9; d += 2) q(d, d + 1, -0.05, 0.05);
+      } else if (minorT) for (let d = from + 2; d < NODE_R - 3; d += 6) q(d, d + 3, -0.05, 0.05);
+      if (minorT) teeth(bucket, P, 7, 0.25, mouthAt(n, a, 7.2) - 0.8 - (T_CORNER > 0 ? 1.2 : 0), NY + 0.014);
+      for (const sg of [1, -1]) {
+        // the edge lines, along the flare
+        if (big) for (let d = ring ? 26 : 12; d < NODE_R - 1; d += 6) q(d, d + 3, sg * 3.44 - 0.06, sg * 3.44 + 0.06);
+      }
+      // give way: the sign on the right of the line, and on the island
+      if (ring || minorT) {
+        const hd = a.h + Math.PI;
+        const spots = ring ? [[RING.rOuter + 2.2, C.half + 2.4], [RING.rOuter + 3, 0]] : [[9, C.half + 5]];
+        for (const [d, t] of spots) {
+          const p = P(d, t, NY);
+          bucket('post').addGeo(new THREE.CylinderGeometry(0.045, 0.045, 2.7, 6), mat(p[0], NY + 1.3, p[2], 0));
+          const put = (tex, w, h, y) => {
+            this.sc.signMesh(part.group, part, tex, w, h, p[0] - Math.sin(hd) * 0.07, NY + y, p[2] - Math.cos(hd) * 0.07, hd + Math.PI, 0.3).material.alphaTest = 0.5;
+          };
+          put(giveWayTex(), 0.85, 0.77, 2.3);
+          if (ring) put(ringPlateTex(), 0.6, 0.6, 1.55);
+        }
+      }
+    }
+    if (ring) {
+      // the middle of the island: a low hedge and a few trees, so you look round it, not across
+      const rng = mulberry32(n.seed ^ 0x51ed);
+      const k = rng() < 0.5 ? 'ash' : 'oak';
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * 6.283, r = 4.5 + rng() * 2.5;
+        part.trees.push({ x: n.x + Math.sin(a) * r, z: n.z + Math.cos(a) * r, y: NY + 0.1, kind: 'bush', scale: 0.5 + rng() * 0.25, shade: 1, rot: rng() * 6.28 });
+      }
+      for (let i = 0; i < 2; i++) part.trees.push({ x: n.x + rng() * 3 - 1.5, z: n.z + i * 4 - 2, y: NY + 0.1, kind: k, scale: 0.6 + rng() * 0.2, shade: 1, rot: rng() * 6.28 });
+    }
+    return this.finish(part);
+  }
+}
+const _t = {};

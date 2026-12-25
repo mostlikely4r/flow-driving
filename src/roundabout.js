@@ -1,67 +1,57 @@
-// F-31 section 5.4: the roundabout, as traffic.
+// F-31: the roundabout, as traffic.
 //
-// One aansluiting has two of them (a haltercombinatie, F-65): one on each side
-// of the bridge. Each ring is one lane on an arc, so a car owns `travel`
-// metres from the point where it entered; its angle is entry + travel / r.
-// Cars follow by IDM on the arc, never give way once they are on it, and leave
-// by the arm they rolled for, right indicator on from the arm before it.
+// One `Ring` for both kinds: the two roundabouts of an aansluiting (F-65, slice
+// 5.4) and the ones along an N-road (src/nroad.js). Everything is in world
+// coordinates. A heading h points along (sin h, cos h) in (x, z) and grows to
+// the LEFT, so a car that goes round anticlockwise, as Dutch traffic does, moves
+// toward growing headings seen from the centre.
 //
-// Arms, as angles in the motorway's (s, lat) plane, travel increasing:
+// An arm is a road that meets the ring square: `h` is its heading outward, `off`
+// how far its lanes run from its middle. A car comes in along its lane, turns
+// right onto the ring's centre line over an entry arc of 12 m radius, goes
+// round, and turns right again over an exit arc onto the other lane of the arm
+// it leaves by. It owns `travel`, the metres since the point where its entry arc
+// met the ring (negative on the arc itself), so its pose never jumps.
+//
+// The arms of an aansluiting, in the order a car from the exit road meets them:
 //
 //   near ring (your carriageway)      far ring (the other carriageway)
-//     exit road   (in)      pi           far exit road  (in)       0
-//     on-ramp     (out)      0           bridge link    (in/out)  pi/2
-//     local road  (in/out)  pi/2         far on-ramp    (out)     pi
-//     bridge link (out)     -pi/2        far local road (in/out) -pi/2
+//     exit road   (in)                  far exit road  (in, not fed yet)
+//     local road  (in/out)              far local road (in/out)
+//     on-ramp     (out)                 far on-ramp    (not driven yet)
+//     bridge      (in/out)              bridge         (in/out)
 //
-// So a car from the exit road meets the bridge first, then the on-ramp, then
-// the local road: the third arm is the way out to the polder, as on a real
-// Dutch roundabout. Traffic reaches the ring from the carriageway's exits and
-// from the local road (which is cut behind a tree row, out of sight); it leaves
-// onto the on-ramp (into the same carriageway's ramp lane), over the bridge to
-// the other ring, or out along the local road.
+// Traffic comes from the carriageway's exit and from the local road, and leaves
+// onto the on-ramp, over the bridge to the other ring or out along the local
+// road. The local road is 200 m of road to a cut behind trees, or, with
+// `CONFIG.nroads`, the first N-road: then the arm has a `link` (nroad.js) and the
+// cars on it are that road's own traffic.
 //
-// In this slice the far ring's on-ramp is not driven: the other carriageway's
-// ramp lane is not simulated yet (F-31 step 2, the way back onto a motorway),
-// so a car on the far ring rolls the local road or the bridge.
-//
-// No Three.js: the browser poses these cars through `src/roundaboutView.js`,
-// and a headless tool reads the same marks.
+// No Three.js: `src/roundaboutView.js` draws these cars.
 import { CONFIG } from './config.js';
 import { ringOf, RING, ARM_END } from './junctionDrive.js';
-import { crossRoadY } from './junctions.js';
+import { crossRoadY, exitPath } from './junctions.js';
 import { mulberry32, clamp } from './util.js';
 
 const KMH = 1 / 3.6;
 const TAU = Math.PI * 2;
-const wrap = (a) => ((a % TAU) + TAU) % TAU;
+export const wrap = (a) => ((a % TAU) + TAU) % TAU;
 
 export const ARM = { EXIT: 'exit', RAMP: 'ramp', LOCAL: 'local', BRIDGE: 'bridge' };
 
-/** Where each arm meets the ring, as an angle in the (s, lat) plane. */
-const ANGLE = {
-  [ARM.EXIT]: (sg) => (sg > 0 ? Math.PI : 0),
-  [ARM.RAMP]: (sg) => (sg > 0 ? 0 : Math.PI),
-  [ARM.LOCAL]: (sg) => (sg > 0 ? Math.PI / 2 : -Math.PI / 2),
-  [ARM.BRIDGE]: (sg) => (sg > 0 ? -Math.PI / 2 : Math.PI / 2),
-};
+/** The ring lane's centre line, and the radius of the arcs onto and off it. */
+export const RING_R = (RING.rOuter + RING.rIsland) / 2;
+export const ARC_R = 12;
 
 const cfg = () => CONFIG.roundabouts;
 
 /** Is the roundabout traffic on? (it rides on the drivable junction, F-65) */
 export const roundaboutOn = () => !!CONFIG.junctionDrive && CONFIG.roundabouts.enabled !== false;
 
-/** A driver's critical gap into the ring (s) and its follow-up behind a car that just went. */
-const gapFor = (v) => {
-  const [lo, hi] = cfg().gapS;
-  const t = clamp(((v && v.T) ?? 1.2) / 1.3, 0, 1);
-  return lo + (hi - lo) * t;
-};
-const followFor = (v) => {
-  const [lo, hi] = cfg().followS;
-  const t = clamp(((v && v.T) ?? 1.2) / 1.3, 0, 1);
-  return lo + (hi - lo) * t;
-};
+const byT = ([lo, hi], v) => lo + (hi - lo) * clamp(((v && v.T) ?? 1.2) / 1.3, 0, 1);
+/** A driver's critical gap (s), and its follow-up behind a car that just went. */
+export const gapFor = (v) => byT(cfg().gapS, v);
+export const followFor = (v) => byT(cfg().followS, v);
 
 /** IDM, with a leader `gap` metres ahead driving at `vLead`, or free road with gap = Infinity. */
 function idmAcc(v, v0, gap, vLead, a, b, T, s0) {
@@ -74,49 +64,130 @@ function idmAcc(v, v0, gap, vLead, a, b, T, s0) {
 }
 
 /**
- * One ring: the cars on it, the cars on its approach arms and the cars leaving
- * along the local road. Three-free; the manager steps it and hands cars in and
- * out.
+ * The most a driver may accelerate now to be at `vT` in `d` metres, braking at
+ * about `b`. Far above it when there is still room, −b on the braking curve.
+ */
+export function brakeTo(v, vT, d, b = 1.4) {
+  const vOk = Math.sqrt(vT * vT + 2 * b * Math.max(0, d));
+  const e = v - vOk;
+  if (e < -1) return Infinity;
+  return clamp(-b * clamp(e + 1, 0, 1) - Math.max(0, e) * 1.5, -6, 3);
+}
+
+/** The arc between a lane `off` from an arm's middle and the ring: where it starts, meets and how long it is. */
+export function arcFor(off, r = RING_R, R = ARC_R) {
+  const th = Math.asin((off + R) / (r + R)); // angle past the arm where it meets the ring
+  return { off, th, D: Math.sqrt((r + R) ** 2 - (off + R) ** 2), A: R * (Math.PI / 2 - th) };
+}
+
+/** The body of a car in boxes (a lorry's cab and trailer apart), from a pose function of metres ahead of its middle. */
+export function bodyBoxes(car, poseAt, out = []) {
+  // (in a tight bend a long body lies along the line between its axles, not along the road)
+  const box = (mid, len) => {
+    if (len < 5) return { ...poseAt(mid), len, width: car.width || 1.8, car };
+    const f = poseAt(mid + len * 0.42), r = poseAt(mid - len * 0.42);
+    return { x: (f.x + r.x) / 2, z: (f.z + r.z) / 2, yaw: Math.atan2(f.x - r.x, f.z - r.z), y: f.y, len, width: car.width || 1.8, car };
+  };
+  const fl = car.frontLen || car.len;
+  if (fl > car.len - 1) out.push(box(0, car.len));
+  else out.push(box(car.len / 2 - fl / 2, fl), box(-fl / 2, car.len - fl));
+  return out;
+}
+
+/**
+ * One ring: the cars on it (from the give-way line they left to the end of
+ * their exit arc) and, for arms without a road of their own, the cars on those
+ * arms. The owner steps it, and takes the cars that leave.
  */
 export class Ring {
-  constructor(j, sg) {
-    this.j = j;
-    this.sg = sg;
-    this.c = ringOf(j, sg); // centre, in the motorway's (s, lat)
-    this.r = (RING.rOuter + RING.rIsland) / 2; // the ring lane's centre line
+  /**
+   * arms: [{ key, h, off, inn, out, w, link?, len?, y?(d), inPose?(e) }]
+   *  w: weight as a destination; link: the road's own traffic (nroad.js);
+   *  len: how much of a link-less arm there is; y(d): height d metres from the
+   *  centre; inPose(e): the way in before the arc, when it is not straight.
+   * onLeave(car, arm): a car at the end of its exit arc. True when it was taken.
+   */
+  constructor({ x, z, y = 0, arms, rng, onLeave = null }) {
+    this.c = { x, z, y };
+    this.r = RING_R;
     this.circ = TAU * this.r;
+    this.rng = rng;
+    this.onLeave = onLeave || (() => false);
     this.arms = {};
-    const out = sg > 0 ? 1 : -1;
-    for (const kind of Object.values(ARM)) {
-      const angle = wrap(ANGLE[kind](sg));
-      const arm = { kind, angle, ring: this, len: 0, at: null };
-      if (kind === ARM.LOCAL) {
-        // out along the crossing road, to its cut (the barrier stands at ARM_END)
-        arm.len = Math.max(20, ARM_END - 6 - (Math.abs(this.c.lat) + this.r));
-        arm.at = (d) => ({ s: this.j.sBridge, lat: this.c.lat + out * (this.r + d) });
-      } else if (kind === ARM.BRIDGE) {
-        // over the bridge, from this ring's rim to the other ring's rim
-        arm.len = Math.max(10, 2 * (Math.abs(this.c.lat) - this.r));
-        arm.at = (d) => ({ s: this.j.sBridge, lat: this.c.lat - out * (this.r + d) });
-      } else {
-        arm.at = () => ({
-          s: this.c.s + this.r * Math.cos(angle),
-          lat: this.c.lat + this.r * Math.sin(angle),
-        });
-      }
-      this.arms[kind] = arm;
+    this.list = arms;
+    for (const a of arms) {
+      a.h = wrap(a.h);
+      a.arc = arcFor(a.off);
+      a.phiIn = wrap(a.h + a.arc.th); // where its cars join the ring...
+      a.phiOut = wrap(a.h - a.arc.th); // ...and where they leave it
+      a.eLine = this.lineAt(a);
+      a.lastEntry = -1e9;
+      this.arms[a.key] = a;
     }
-    this.cars = []; // on the ring
-    this.inCars = []; // on an approach arm, driving in
-    this.outCars = []; // on the local arm, driving out
-    this.spawnT = 0;
-    this.lastEntry = {}; // arm kind -> time the last car entered
+    this.cars = []; // past the give-way line, on the ring, or on an exit arc
+    this.inCars = []; // on a link-less arm, driving in
+    this.outCars = []; // on a link-less arm, driving out
     this.player = null; // the player's car, while it is on this ring
   }
 
-  /** The arms a car may leave by on this ring (the far on-ramp is not driven yet). */
-  exitArms() {
-    return this.sg > 0 ? [ARM.RAMP, ARM.BRIDGE, ARM.LOCAL] : [ARM.BRIDGE, ARM.LOCAL];
+  /** e (metres along the way in, 0 where the arc starts) of the give-way line. */
+  lineAt(arm) {
+    let a = -10, b = arm.arc.A;
+    for (let i = 0; i < 30; i++) {
+      const m = (a + b) / 2;
+      const p = this.inPose(arm, m);
+      if (Math.hypot(p.x - this.c.x, p.z - this.c.z) > RING.rOuter + 0.5) a = m;
+      else b = m;
+    }
+    return a;
+  }
+
+  /** The way in, e metres past the start of the entry arc. */
+  inPose(arm, e) {
+    const { D, off } = arm.arc;
+    const h = arm.h;
+    const ux = Math.sin(h), uz = Math.cos(h), lx = uz, lz = -ux; // outward, and its left
+    if (e <= 0) {
+      if (arm.inPose) return arm.inPose(e);
+      return { x: this.c.x + ux * (D - e) + lx * off, z: this.c.z + uz * (D - e) + lz * off, yaw: h + Math.PI, y: this.yAt(arm, D - e) };
+    }
+    const q = h + Math.PI - e / ARC_R;
+    const k = off + ARC_R;
+    return { x: this.c.x + ux * D + lx * k + ARC_R * Math.cos(q), z: this.c.z + uz * D + lz * k - ARC_R * Math.sin(q), yaw: q, y: this.c.y };
+  }
+
+  /** The way out, e metres past the point where the exit arc leaves the ring. */
+  outPose(arm, e) {
+    const { D, off, A } = arm.arc;
+    const h = arm.h;
+    const ux = Math.sin(h), uz = Math.cos(h), lx = uz, lz = -ux;
+    if (e >= A) {
+      const d = D + e - A;
+      return { x: this.c.x + ux * d - lx * off, z: this.c.z + uz * d - lz * off, yaw: h, y: this.yAt(arm, d) };
+    }
+    const q = h + (A - e) / ARC_R;
+    const k = off + ARC_R;
+    return { x: this.c.x + ux * D - lx * k + ARC_R * Math.cos(q), z: this.c.z + uz * D - lz * k - ARC_R * Math.sin(q), yaw: q, y: this.c.y };
+  }
+
+  yAt(arm, d) {
+    return arm.y ? arm.y(d) : this.c.y;
+  }
+
+  /** Where a car is, `ahead` metres in front of its middle. */
+  pose(car, ahead = 0) {
+    if (car.leg === 'in') return this.inPose(car.arm, car.e + ahead);
+    if (car.leg === 'out') return this.outPose(car.arm, car.arm.arc.A + car.d + ahead);
+    const t = car.travel + ahead;
+    if (t < 0) return this.inPose(car.entry, car.entry.arc.A + t);
+    if (t > car.dExit) return this.outPose(car.exit, t - car.dExit);
+    const phi = car.entry.phiIn + t / this.r;
+    return { x: this.c.x + this.r * Math.sin(phi), z: this.c.z + this.r * Math.cos(phi), yaw: phi + Math.PI / 2, y: this.c.y };
+  }
+
+  /** The heading, seen from the centre, that a car's place in the order of the ring stands for. */
+  phi(car) {
+    return car.isPlayer ? car.phi : car.entry.phiIn + car.travel / this.r;
   }
 
   /** Every car this ring is responsible for drawing. */
@@ -124,312 +195,382 @@ export class Ring {
     return [...this.cars, ...this.inCars, ...this.outCars];
   }
 
-  /** Where a car is: on the ring, on an arm (its `d` metres from the give-way line), or out. */
-  pose(car) {
-    if (car.leg === 'ring') {
-      const a = car.a;
-      return {
-        s: this.c.s + this.r * Math.cos(a),
-        lat: this.c.lat + this.r * Math.sin(a),
-        dirS: -Math.sin(a),
-        dirLat: Math.cos(a),
-        y: this.c.y,
-        a,
-      };
-    }
-    const p = car.arm.at(car.d);
-    const outward = this.sg > 0 ? 1 : -1;
-    const dirLat = car.leg === 'out' ? outward : -outward;
-    // the crossing road's own surface (flat over the embankment, down into the
-    // polder) and the right-hand half of it, so the two directions pass each other
-    return {
-      s: p.s + dirLat * 1.75,
-      lat: p.lat,
-      dirS: 0,
-      dirLat,
-      y: crossRoadY(Math.abs(p.lat)),
-    };
+  exits(from) {
+    return this.list.filter((a) => a.out && a.key !== from);
   }
 
   /** Roll a destination arm (once per car, never the one it came from). */
-  rollExit(from, rng) {
-    const w = { [ARM.RAMP]: 0.4, [ARM.BRIDGE]: 0.3, [ARM.LOCAL]: 0.3 };
-    const cand = this.exitArms().filter((k) => k !== from);
-    if (!cand.length) return null;
-    const tot = cand.reduce((s, k) => s + w[k], 0);
-    let r = rng() * tot;
-    for (const k of cand) {
-      r -= w[k];
-      if (r <= 0) return k;
+  rollExit(from) {
+    const cand = this.exits(from);
+    const tot = cand.reduce((s, a) => s + a.w, 0);
+    let r = this.rng() * tot;
+    for (const a of cand) {
+      r -= a.w;
+      if (r <= 0) return a.key;
     }
-    return cand[cand.length - 1];
+    return cand[cand.length - 1].key;
   }
 
-  /** Is there room to enter at this arm now? (No side effects.) */
-  clear(kind, car, t) {
-    const entryA = this.arms[kind].angle;
-    let minTta = Infinity;
-    const ring = this.player ? [...this.cars, this.player] : this.cars;
-    for (const o of ring) {
-      // metres since that car passed this entry, going round (0..circumference)
-      const past = wrap(o.a - entryA) * this.r;
-      // a car on the line, or only a moment past it, is in the way
-      if (past - (car.len + o.len) / 2 < Math.max(8, 1.1 * o.v)) return false;
-      // otherwise it is upstream: it comes round here after the rest of the ring
-      const tta = (this.circ - past) / Math.max(4, o.v);
-      if (tta < minTta) minTta = tta;
-    }
-    // a car that just entered may be followed at the follow-up gap
-    const follow = t - (this.lastEntry[kind] ?? -1e9) < followFor(car);
-    const need = follow ? followFor(car) : gapFor(car);
-    return minTta > need;
+  /** Metres round the ring from where `from`'s cars join it to where `to`'s leave it. */
+  arcTo(from, to) {
+    const d = wrap(to.phiOut - from.phiIn) * this.r;
+    // (two arms close together: the exit just behind the entry is a lap away)
+    return d;
   }
 
-  /** Put a car on the ring at its entry arm, with the destination it came with. */
-  enter(kind, car, t, rng) {
-    const arm = this.arms[kind];
-    car.leg = 'ring';
-    car.ring = this;
-    car.entryArm = kind;
-    car.a0 = arm.angle;
-    car.a = arm.angle;
-    car.travel = 0;
-    car.v = clamp(car.v, 4, 13);
-    car.acc = 0;
-    car.brake = false;
-    car.indicator = 0;
-    car.len = car.len || 4.5;
-    const base = (car.type === 'truck' ? cfg().ringTruckKmh : cfg().ringKmh) * KMH;
-    car.ringV0 = base * (0.9 + 0.2 * (((car.seed ?? 1) % 1000) / 1000));
-    car.gap = gapFor(car);
-    car.followUp = followFor(car);
-    this.setExit(car, car.exitArm || this.rollExit(kind, rng));
-    this.lastEntry[kind] = t;
-    this.cars.push(car);
-  }
-
-  /** The arms this car will meet, in order from its entry, and the arm it takes. */
-  setExit(car, kind) {
-    if (!car.ahead || car.aheadEntry !== car.entryArm) {
-      const ahead = [];
-      for (const k of this.exitArms()) {
-        if (k === car.entryArm) continue;
-        let d = wrap(this.arms[k].angle - car.a0) * this.r;
-        if (d < 1) d = this.circ;
-        ahead.push({ k, d });
+  /** Does the arm the car came by lead straight into the first arm round? Then it signals before entering. */
+  firstArm(from, key) {
+    let best = null, bd = Infinity;
+    for (const a of this.exits(from.key)) {
+      const d = this.arcTo(from, a);
+      if (d < bd) {
+        bd = d;
+        best = a;
       }
-      ahead.sort((a, b) => a.d - b.d);
-      car.ahead = ahead;
-      car.aheadEntry = car.entryArm;
-      car.exitIdx = ahead.findIndex((x) => x.k === kind);
-      if (car.exitIdx < 0) car.exitIdx = 0;
     }
-    const ahead = car.ahead;
-    const laps = Math.floor(car.exitIdx / ahead.length);
-    const i = car.exitIdx % ahead.length;
-    car.exit = ahead[i].k;
-    car.dExit = ahead[i].d + laps * this.circ;
-    car.dInd = (i > 0 ? ahead[i - 1].d : 0) + laps * this.circ;
-    return car.exit;
+    return !!best && best.key === key;
   }
 
   /**
-   * The next arm after the one this car just could not take: measure the arc
-   * from the arm it is leaving, not from its entry (a full lap of the wrong arm
-   * would look like the shortest way).
+   * May this car, `dLine` metres before the give-way line, go? Everyone on the
+   * ring is either far enough round to be followed, or needs longer to reach the
+   * merge than the time to the line plus the driver's critical gap.
    */
-  nextExit(car) {
-    const cur = this.arms[car.exit].angle;
-    let best = null, bestD = Infinity;
-    for (const k of this.exitArms()) {
-      if (k === car.entryArm || k === car.exit) continue;
-      let d = wrap(this.arms[k].angle - cur) * this.r;
-      if (d < 1) d = this.circ;
-      if (d < bestD) { bestD = d; best = k; }
+  clear(arm, car, dLine, t) {
+    const toMerge = arm.arc.A - (arm.eLine - (car.len || 4.5) / 2) + Math.max(0, dLine);
+    const tLine = dLine / Math.max(2.5, car.v);
+    if (car.v < 3 && t - arm.lastEntry < followFor(car)) return false;
+    // (a lorry waits for the room it takes)
+    const need = gapFor(car) + tLine + Math.max(0, car.len - 6) * 0.12;
+    for (const o of this.player ? [...this.cars, this.player] : this.cars) {
+      if (!o.isPlayer && o.travel > o.dExit) continue; // already leaving
+      const dm = wrap(arm.phiIn - this.phi(o)) * this.r;
+      const room = dm - toMerge; // + : behind us, − : ahead of us, when we both go
+      if (room < -((o.len + car.len) / 2 + 1.5)) continue; // it goes first; we follow it
+      // its right indicator is on and this is the arm it takes: it will not get here
+      if (o.isPlayer) {
+        if (o.indicator === 1 && this.playerLeavesBefore(arm)) continue;
+      } else if (o.indicator === 1 && o.dExit - o.travel < dm) continue;
+      if ((dm - o.len / 2) / Math.max(5.5, o.v) <= need) return false;
     }
-    if (!best) return car.exit;
-    const old = car.dExit;
-    car.exit = best;
-    car.dExit = old + bestD;
-    car.dInd = old; // right indicator on from the arm it could not take
-    return best;
+    return true;
   }
 
-  // ---------------------------------------------------------------- step
-  step(dt, t, mgr, env) {
-    this.stepRing(dt, t, mgr, env);
-    this.stepApproach(dt, t, mgr, env);
-    this.stepOut(dt, mgr);
+  /** The player signals right: do they reach an arm to leave by before `arm`'s entry? */
+  playerLeavesBefore(arm) {
+    const dm = wrap(arm.phiIn - this.player.phi);
+    return this.list.some((a) => a.out && wrap(a.phiOut - this.player.phi) < dm);
   }
 
-  stepRing(dt, t, mgr, env) {
-    // the cars on the ring, plus the player's own car if it is on it, in ring order
-    const cars = this.player ? [...this.cars, this.player] : [...this.cars];
-    cars.sort((a, b) => a.a - b.a);
-    for (let i = 0; i < cars.length; i++) {
-      const car = cars[i];
-      if (car.isPlayer) continue;
-      const lead = cars[(i + 1) % cars.length];
-      let gap = Infinity;
-      if (lead !== car) {
-        gap = wrap(lead.a - car.a) * this.r - (car.len + lead.len) / 2;
-        if (gap < -2) gap += this.circ; // (just wrapped past us)
-      }
-      const v0 = Math.min(car.ringV0 ?? 8, 30 * KMH);
-      car.v0 = v0;
-      const a = idmAcc(car.v, v0, gap, lead === car ? car.v : lead.v, 1.2, 2.2, 1.2, 2.5);
-      car.acc = clamp(a, -5.5, 2.2);
-      car.v = Math.max(0, car.v + car.acc * dt);
-      car.brake = car.acc < -0.8 || car.v < 0.4;
-      const arc = car.v * dt;
-      car.travel += arc;
-      car.a = wrap(car.a + arc / this.r);
-      car.indicator = car.travel >= car.dInd && car.travel < car.dExit ? 1 : 0;
-    }
-    // leaving
-    for (let i = this.cars.length - 1; i >= 0; i--) {
-      const car = this.cars[i];
-      if (car.travel < car.dExit) continue;
-      this.cars.splice(i, 1);
-      this.leave(car, mgr, env);
-    }
+  /** How a driver comes up to the give-way line: the ceiling on its acceleration. */
+  approach(arm, car, e, t) {
+    const d = arm.eLine - car.len / 2 - e;
+    const vIn = (car.type === 'truck' ? 0.75 : 1) * cfg().enterKmh * KMH;
+    let a = brakeTo(car.v, vIn, d - 1);
+    // signal right before the ring when it is the first arm
+    if (d < 60 && car.exitArm && this.firstArm(arm, car.exitArm)) car.indicator = 1;
+    if (d < 30 && !this.clear(arm, car, d, t)) a = Math.min(a, brakeTo(car.v, 0, d - 0.3, 2.2), d < 0.5 ? -car.v * 4 : Infinity);
+    return a;
   }
 
-  leave(car, mgr, env) {
-    car.indicator = 0;
-    const kind = car.exit;
-    if (kind === ARM.RAMP && mgr.rampOut(this, car, env)) return;
-    if (kind === ARM.BRIDGE && mgr.bridgeOut(this, car, env)) return;
-    if (kind === ARM.LOCAL && mgr.localOut(this, car, env)) return;
-    // the arm could not take it: the next one round (a car never waits on the ring)
-    this.nextExit(car);
+  /** Past the point of no return, with a clear ring: this car is going. */
+  goes(arm, car, e, t) {
+    const d = arm.eLine - car.len / 2 - e;
+    return d <= clamp((car.v * car.v) / 6, 0.8, 10) && this.clear(arm, car, d, t);
+  }
+
+  /** Put a car on the ring from arm `key`, e metres along its way in. */
+  enter(key, car, t, e = null) {
+    const arm = this.arms[key];
+    car.leg = 'ring';
+    car.entry = arm;
+    car.travel = (e ?? arm.eLine - car.len / 2) - arm.arc.A;
+    car.acc = 0;
+    car.brake = false;
+    const base = (car.type === 'truck' ? cfg().ringTruckKmh : cfg().ringKmh) * KMH;
+    car.ringV0 = base * (0.9 + 0.2 * (((car.seed ?? 1) % 1000) / 1000));
+    this.setExit(car, car.exitArm || this.rollExit(key));
+    arm.lastEntry = t;
     this.cars.push(car);
   }
 
-  stepApproach(dt, t, mgr, env) {
-    // the local road brings traffic in from its cut, held while you are near it
-    const arm = this.arms[ARM.LOCAL];
-    const cut = arm.at(arm.len);
-    const p = env.player;
-    const nearCut = p && Math.abs(p.s - cut.s) < CONFIG.rampSpawnHoldM && Math.abs(p.lat - cut.lat) < CONFIG.rampSpawnHoldM;
-    if (!nearCut && this.inCars.length < 24) {
-      this.spawnT -= dt;
-      if (this.spawnT <= 0) {
-        this.spawnT = -Math.log(1 - mgr.rng()) * (60 / Math.max(0.01, cfg().localPerMin));
-        const [type, variant] = env.traffic.randomTypeVariant();
-        const veh = env.traffic.makeVehicle(type, variant);
-        veh.leg = 'arm';
-        veh.arm = arm;
-        veh.d = arm.len;
-        veh.v = 45 * KMH;
-        veh.len = veh.len || 4.5;
-        veh.vArm = (50 + mgr.rng() * 15) * KMH;
-        veh.exitArm = this.rollExit(ARM.LOCAL, mgr.rng);
-        mgr.onAdd(veh);
-        this.inCars.push(veh);
-      }
-    }
-    // drive in, give way at the line
-    const byArm = new Map();
-    for (const car of this.inCars) {
-      if (!byArm.has(car.arm)) byArm.set(car.arm, []);
-      byArm.get(car.arm).push(car);
-    }
-    for (const list of byArm.values()) {
-      list.sort((a, b) => b.d - a.d); // furthest first
-      for (let i = 0; i < list.length; i++) {
-        const car = list[i];
-        const lead = list[i + 1] || null;
-        const clear = this.clear(car.arm.kind, car, t);
-        const vEntry = cfg().enterKmh * KMH;
-        // come down to the entry speed by the line...
-        let v0 = Math.min(car.vArm ?? vEntry, Math.sqrt(vEntry * vEntry + 2 * 1.2 * Math.max(0, car.d)));
-        // ...and, with no gap, stop exactly at it (never 10 m short: that is not a give-way)
-        if (!clear) v0 = Math.min(v0, Math.sqrt(2 * 2.0 * Math.max(0, car.d - 0.4)));
-        let acc;
-        if (lead) {
-          const gap = car.d - lead.d - (car.len + lead.len) / 2;
-          acc = idmAcc(car.v, v0, gap, lead.v, 1.2, 2.0, 1.2, 3);
+  /** The arm this car takes, and how far round it is; `past` metres to look beyond (a missed arm). */
+  setExit(car, key, past = 0) {
+    const order = this.exits(car.entry.key).map((a) => {
+      let d = this.arcTo(car.entry, a);
+      while (d < past) d += this.circ;
+      return { a, d };
+    }).sort((p, q) => p.d - q.d);
+    let i = key == null ? 0 : order.findIndex((o) => o.a.key === key);
+    if (i < 0) i = 0;
+    car.exit = order[i].a;
+    car.dExit = order[i].d;
+    // right indicator on from the arm before it
+    car.dInd = i > 0 ? order[i - 1].d + 3 : past > 0 ? past : -1e9;
+  }
+
+  // ---------------------------------------------------------------- step
+  step(dt, t) {
+    this.stepRing(dt);
+    this.stepIn(dt, t);
+    this.stepOut(dt);
+  }
+
+  stepRing(dt) {
+    const all = this.player ? [...this.cars, this.player] : this.cars;
+    for (const car of this.cars) {
+      const phi = this.phi(car);
+      const left = car.dExit - car.travel; // metres to the exit arc
+      let gap = Infinity, vLead = 0;
+      for (const o of all) {
+        if (o === car) continue;
+        const oOut = o.isPlayer ? -1 : o.travel - o.dExit; // > 0: on its exit arc
+        const same = !o.isPlayer && o.exit === car.exit;
+        if (oOut > 4 && !same) continue; // it has left the ring
+        let da;
+        if (same && (left < 0 || oOut > 0)) {
+          da = left - (o.dExit - o.travel); // both bound for one lane: measured along it
+          if (da <= 0) continue;
         } else {
-          acc = idmAcc(car.v, v0, Infinity, 0, 1.2, 2.0, 1.2, 3);
+          if (left < -4) continue; // we have left it ourselves
+          // (coming in at an arm beyond the one we leave by: we never meet)
+          if (!o.isPlayer && o.travel < 0 && left < wrap(o.entry.phiIn - phi) * this.r) continue;
+          da = wrap(this.phi(o) - phi) * this.r;
+          if (da > this.circ - 3) continue; // (nose to nose at a merge: the other one follows)
         }
-        car.acc = clamp(acc, -6, 2.5);
-        car.v = Math.max(0, car.v + car.acc * dt);
-        car.d -= car.v * dt;
-        if (car.d < 0.4) {
-          car.d = 0.4;
-          car.v = 0;
+        let g = da - (car.len + o.len) / 2;
+        // the tail of one still coming in is on its arm, not on the ring behind it:
+        // it is in the way from where its arc closes in on the ring, 5.5 m before they meet
+        if (!same && !o.isPlayer && o.travel - o.len / 2 < -5.5) {
+          const dm = wrap(o.entry.phiIn - phi) * this.r;
+          if (dm < this.circ * 0.6) g = Math.max(g, dm - 5.5 - car.len / 2);
         }
-        car.brake = car.acc < -0.9 || car.v < 0.3;
-        car.indicator = 0;
+        // its tail is past where we turn off: it never slows us
+        if (!same && da - o.len / 2 > left + 3.5) continue;
+        if (g < gap) {
+          gap = g;
+          vLead = o.v;
+        }
       }
+      // the road it is turning into: the last car on it
+      if (left < 25 && car.exit.link) {
+        const tail = car.exit.link.tail();
+        if (tail) {
+          const g = left + car.exit.arc.A + tail.d - (car.len + tail.len) / 2;
+          // no room there: the next arm, while there is still time
+          if (left > 2 && left < 8 && g < 14 && tail.v < 1) this.setExit(car, null, car.dExit + 6);
+          else if (g < gap) {
+            gap = g;
+            vLead = tail.v;
+          }
+        }
+      }
+      const vRing = Math.min(car.ringV0 ?? 8, 30 * KMH);
+      const v0 = left < -2 ? 13 : vRing;
+      car.v0 = v0;
+      car.acc = clamp(idmAcc(car.v, v0, gap, vLead, car.type === 'truck' ? 0.9 : 1.4, 2.2, 1.1, 2.2), -6, 2.2);
+      car.v = Math.max(0, car.v + car.acc * dt);
+      car.brake = car.acc < -0.8 || car.v < 0.4;
     }
-    // the one at the line enters when the ring has room
-    for (let i = this.inCars.length - 1; i >= 0; i--) {
-      const car = this.inCars[i];
-      if (car.d > 0.9) continue;
-      if (!this.clear(car.arm.kind, car, t)) continue;
-      this.inCars.splice(i, 1);
-      this.enter(car.arm.kind, car, t, mgr.rng);
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const car = this.cars[i];
+      car.travel += car.v * dt;
+      car.indicator = car.travel >= car.dInd ? 1 : 0;
+      if (car.travel < car.dExit + car.exit.arc.A) {
+        // an arm that cannot take it any more is passed (a car never waits on the ring)
+        if (car.exit.full && car.travel < car.dExit - 2 && car.travel > car.dExit - 8 && car.exit.full(car)) this.setExit(car, null, car.dExit + 6);
+        continue;
+      }
+      this.cars.splice(i, 1);
+      car.indicator = 0;
+      if (this.onLeave(car, car.exit)) continue;
+      if (car.exit.len) {
+        car.leg = 'out';
+        car.arm = car.exit;
+        car.d = car.travel - car.dExit - car.exit.arc.A;
+        this.outCars.push(car);
+      }
     }
   }
 
-  stepOut(dt, mgr) {
+  /** Put a car on a link-less arm, driving in, e metres past the start of its arc (negative: before it). */
+  arrive(key, car, e) {
+    car.leg = 'in';
+    car.arm = this.arms[key];
+    car.e = e;
+    car.exitArm = this.rollExit(key);
+    this.inCars.push(car);
+  }
+
+  /** The link-less arms: drive in, give way at the line, go. */
+  stepIn(dt, t) {
+    this.inCars.sort((a, b) => b.e - a.e); // nearest the ring first
+    const lead = new Map();
+    const go = [];
+    const me = this.queued;
+    for (const car of this.inCars) {
+      const arm = car.arm;
+      let L = lead.get(arm) || this.justEntered(arm);
+      // (you, between it and the car ahead)
+      if (me && me.arm === arm && me.e > car.e && (!L || me.e < L.e)) L = me;
+      const gap = L ? L.e - car.e - (car.len + L.len) / 2 : Infinity;
+      let acc = idmAcc(car.v, car.vArm ?? 12, gap, L ? L.v : 0, 1.4, 2.0, 1.1, 2.5);
+      acc = Math.min(acc, this.approach(arm, car, car.e, t));
+      car.acc = clamp(acc, -6, 2.5);
+      car.v = Math.max(0, car.v + car.acc * dt);
+      car.e += car.v * dt;
+      car.brake = car.acc < -0.9 || car.v < 0.3;
+      if (!lead.has(arm) && !(me && L === me) && this.goes(arm, car, car.e, t)) go.push(car);
+      lead.set(arm, car);
+    }
+    for (const car of go) {
+      this.inCars.splice(this.inCars.indexOf(car), 1);
+      this.enter(car.arm.key, car, t, car.e);
+    }
+  }
+
+  /** The last car that left this arm's give-way line and is still on the entry arc, in the arm's own measure. */
+  justEntered(arm) {
+    let best = null;
+    for (const c of this.cars) {
+      if (c.entry !== arm) continue;
+      const e = c.travel + arm.arc.A;
+      if (e < arm.arc.A + 8 && (!best || e < best.e)) best = { e, v: c.v, len: c.len, acc: c.acc };
+    }
+    return best;
+  }
+
+  stepOut(dt) {
     const vOut = cfg().localKmh * KMH;
     for (let i = this.outCars.length - 1; i >= 0; i--) {
       const car = this.outCars[i];
-      car.v = Math.min(car.v + 1.1 * dt, vOut);
+      let lead = null;
+      for (const o of this.outCars) if (o !== car && o.arm === car.arm && o.d > car.d && (!lead || o.d < lead.d)) lead = o;
+      const gap = lead ? lead.d - car.d - (car.len + lead.len) / 2 : Infinity;
+      car.acc = clamp(idmAcc(car.v, vOut, gap, lead ? lead.v : 0, 1.2, 2, 1.2, 2.5), -6, 1.6);
+      car.v = Math.max(0, car.v + car.acc * dt);
       car.d += car.v * dt;
-      car.acc = 0;
-      car.brake = false;
-      car.indicator = 0;
+      car.brake = car.acc < -0.9;
       if (car.d >= car.arm.len) {
         this.outCars.splice(i, 1);
-        mgr.onDrop(car);
+        this.onLeave(car, car.arm, true);
       }
     }
   }
 
-  /** The player's car, while it is on this ring, so ring traffic gives way to it. */
+  /** The player's car, while it is on this ring, so ring traffic gives way to it and follows it. */
   setPlayer(p) {
-    if (p && p.drive && p.drive.ring === this.sg && p.drive.junction === this.j) {
-      const car = (this.player ||= {
-        id: -1,
-        isPlayer: true,
-        type: 'car',
-        variant: 'hatch',
-        len: (p.proxy && p.proxy.len) || 4.5,
-        brake: false,
-        indicator: 0,
-        v: 0,
-        a: 0,
-      });
-      car.v = p.v;
-      car.a = wrap(Math.atan2(p.lat - this.c.lat, p.s - this.c.s));
-      return car;
+    const dx = p ? p.x - this.c.x : 1e9, dz = p ? p.z - this.c.z : 1e9;
+    if (!p || Math.hypot(dx, dz) > RING.rOuter + (this.player || p.v < 1.5 ? 0.4 : this.comingIn(p, dx, dz) ? 2.2 : 0.4) || Math.abs((p.y ?? 0) - this.c.y) > 2.5) {
+      this.player = null;
+      return null;
     }
-    this.player = null;
-    return null;
+    const car = (this.player ||= { id: -1, isPlayer: true, type: 'car', len: p.len || 4.8 });
+    car.v = Math.max(0, p.v);
+    car.phi = wrap(Math.atan2(dx, dz));
+    car.indicator = p.ind;
+    return car;
+  }
+
+  /** You in the queue on an arm without a road of its own: { arm, e, v, len }, or null. */
+  playerQueued(p) {
+    this.queued = null;
+    if (!p || this.player || Math.abs((p.y ?? 0) - this.c.y) > 3) return;
+    const dx = p.x - this.c.x, dz = p.z - this.c.z;
+    if (Math.hypot(dx, dz) > 130) return;
+    for (const arm of this.list) {
+      if (!arm.inn || arm.link) continue;
+      const d = dx * Math.sin(arm.h) + dz * Math.cos(arm.h);
+      if (d < 8) continue;
+      let best = null, bd = 2.6;
+      for (let e = d > arm.arc.D ? arm.arc.D - d : 0; e < arm.arc.A; e += 1) {
+        const q = this.inPose(arm, e);
+        const r = Math.hypot(q.x - p.x, q.z - p.z);
+        if (r < bd && Math.cos(q.yaw - p.yaw) > 0.4) {
+          bd = r;
+          best = e;
+        }
+        if (e < 0) break; // (on the straight the first guess is it)
+      }
+      if (best != null) {
+        this.queued = { arm, e: best, v: Math.max(0, p.v), len: p.len || 4.8, isPlayer: true };
+        return;
+      }
+    }
+  }
+
+  /** Your nose is over the line and you are driving in: you count from there. */
+  comingIn(p, dx, dz) {
+    return Math.sin(p.yaw) * dx + Math.cos(p.yaw) * dz < 0;
+  }
+
+  /** Drop everything (it went out of the simulated range). */
+  clearAll(onDrop) {
+    for (const car of this.all()) onDrop(car);
+    this.cars.length = this.inCars.length = this.outCars.length = 0;
   }
 }
+
+/** Metres before the exit road's arc where its cars leave the motorway's traffic for the ring's. */
+const TAKE_M = 45;
 
 /**
  * The roundabouts of one aansluiting: their two rings, the handovers to and
  * from the motorway (the exit road in, the on-ramp out), the bridge between
- * them, and the local road that feeds them.
+ * them, and the local road that feeds them. `links(sg)` gives the N-road that
+ * starts at a ring's local arm, if there is one.
  */
 export class JunctionRings {
-  constructor(j, traffic, { seed = 1, onAdd = null, onDrop = null } = {}) {
+  constructor(j, traffic, { road, seed = 1, onAdd = null, onDrop = null, links = null } = {}) {
     this.j = j;
     this.traffic = traffic;
-    this.near = new Ring(j, 1);
-    this.far = new Ring(j, -1);
-    this.rings = [this.near, this.far];
     this.rng = mulberry32(seed);
     this.time = 0;
     this.onAdd = onAdd || ((v) => traffic.onAdd(v));
     this.onDrop = onDrop || ((v) => traffic.onRemove(v));
-    this.replay = false;
+    this.links = links;
+    this.near = this.makeRing(road, 1);
+    this.far = this.makeRing(road, -1);
+    this.near.other = this.far;
+    this.far.other = this.near;
+    this.rings = [this.near, this.far];
+  }
+
+  makeRing(road, sg) {
+    const j = this.j;
+    const c = ringOf(j, sg);
+    const p = road.sample(j.sBridge, {});
+    const lat = Math.abs(c.lat);
+    const H = p.h;
+    const back = sg > 0 ? H + Math.PI : H; // the exit road comes from here...
+    const out = sg > 0 ? H - Math.PI / 2 : H + Math.PI / 2; // ...and the local road goes this way
+    const link = this.links ? this.links(sg) : null;
+    const arc0 = arcFor(0);
+    const exitIn = (e) => {
+      // (the last metres of the exit road are not quite straight: its own path)
+      const s = j.sBridge - arc0.D + e;
+      const q = exitPath(j, s), q2 = exitPath(j, s + 1);
+      const w = road.toWorld(s, q.lat);
+      return { x: w.x, z: w.z, yaw: w.h - Math.atan(q2.lat - q.lat), y: q.y };
+    };
+    const ring = new Ring({
+      x: p.x + p.nx * c.lat,
+      z: p.z + p.nz * c.lat,
+      y: c.y,
+      rng: this.rng,
+      arms: [
+        { key: ARM.EXIT, h: back, off: 0, inn: true, out: false, w: 0, inPose: sg > 0 ? exitIn : null },
+        { key: ARM.RAMP, h: back + Math.PI, off: 0, inn: false, out: sg > 0, w: 0.4, full: (car) => !this.rampRoom(car) },
+        link
+          ? { key: ARM.LOCAL, h: out, off: link.off, inn: true, out: true, w: 0.3, link, y: (d) => crossRoadY(lat + d) }
+          : { key: ARM.LOCAL, h: out, off: 1.75, inn: true, out: true, w: 0.3, len: ARM_END - 6 - lat - arcFor(1.75).D, y: (d) => crossRoadY(lat + d) },
+        { key: ARM.BRIDGE, h: out + Math.PI, off: 1.75, inn: true, out: true, w: 0.3, y: (d) => crossRoadY(lat - d) },
+      ],
+      onLeave: (car, arm, end) => this.leave(ring, car, arm, end),
+    });
+    ring.sg = sg;
+    ring.spawnT = 0;
+    return ring;
   }
 
   /** The ramp and the exit of this junction, as the traffic holds them (free play or a scenario). */
@@ -443,80 +584,115 @@ export class JunctionRings {
 
   step(dt, env = {}) {
     this.time += dt;
-    const e = { traffic: this.traffic, player: env.player || null, ...env };
-    this.near.setPlayer(e.player);
-    this.far.setPlayer(e.player);
-    for (const ring of this.rings) ring.step(dt, this.time, this, e);
+    const p = env.player || null;
+    for (const ring of this.rings) {
+      ring.setPlayer(p);
+      ring.playerQueued(p);
+      this.feed(ring, dt, p);
+      ring.step(dt, this.time);
+    }
     this.takeExitCars();
   }
 
-  /** Cars leaving a carriageway's exit road come onto its roundabout with their own speed. */
+  /** The local road brings traffic in from its cut, held while you are near it. */
+  feed(ring, dt, p) {
+    const arm = ring.arms[ARM.LOCAL];
+    if (arm.link || ring.inCars.length >= 24) return;
+    const cut = ring.inPose(arm, -arm.len);
+    if (p && Math.hypot(p.x - cut.x, p.z - cut.z) < CONFIG.rampSpawnHoldM) return;
+    ring.spawnT -= dt;
+    if (ring.spawnT > 0) return;
+    ring.spawnT = -Math.log(1 - this.rng()) * (60 / Math.max(0.01, cfg().localPerMin));
+    const [type, variant] = this.traffic.randomTypeVariant();
+    const veh = this.traffic.makeVehicle(type, variant);
+    const last = ring.inCars.filter((c) => c.arm === arm).reduce((m, c) => Math.min(m, c.e - c.len / 2), Infinity);
+    if (last < -arm.len + veh.len / 2 + 15) {
+      ring.spawnT = 1; // (no room at the cut yet)
+      return;
+    }
+    veh.v = cfg().localKmh * KMH;
+    veh.vArm = (50 + this.rng() * 15) * KMH;
+    this.onAdd(veh);
+    ring.arrive(ARM.LOCAL, veh, -arm.len);
+  }
+
+  /** Cars on the exit road become the roundabout's before its give-way line, with their own speed. */
   takeExitCars() {
     const x = this.exit();
     if (!x) return;
     const tr = this.traffic;
-    let lead = null;
-    for (const v of tr.vehicles) {
+    const ring = this.near;
+    const arm = ring.arms[ARM.EXIT];
+    const s0 = this.j.sBridge - arm.arc.D; // where e = 0
+    for (let i = tr.vehicles.length - 1; i >= 0; i--) {
+      const v = tr.vehicles[i];
       if (v.lane !== -1 || v.exit !== x || v.isObstacle) continue;
       const s = tr.dir * v.u;
-      if (s > x.sTop + 4 || s < x.sTop - 40) continue;
-      if (!lead || s > lead.s) lead = { v, s };
+      if (s < s0 - TAKE_M) continue;
+      tr.vehicles.splice(i, 1); // (no onRemove: the car keeps its visual)
+      v.vArm = 45 * KMH;
+      v.exit = null;
+      v.ramp = null;
+      ring.arrive(ARM.EXIT, v, s - s0);
     }
-    if (!lead) return;
-    const ring = this.near;
-    if (!ring.clear(ARM.EXIT, lead.v, this.time)) return;
-    const i = tr.vehicles.indexOf(lead.v);
-    if (i < 0) return;
-    const car = lead.v;
-    tr.vehicles.splice(i, 1); // (no onRemove: the car keeps its visual as it joins the ring)
-    car.ramp = null;
-    car.exitArm = ring.rollExit(ARM.EXIT, this.rng);
-    ring.enter(ARM.EXIT, car, this.time);
+    // what the cars still on the exit road see ahead: the back of the queue, or a free way on
+    let tail = null;
+    for (const c of ring.inCars) if (c.arm === arm && (!tail || c.e < tail.e)) tail = c;
+    if (ring.queued && ring.queued.arm === arm && (!tail || ring.queued.e < tail.e)) tail = ring.queued;
+    const nose = tail ? s0 + tail.e - tail.len / 2 : this.j.sBridge + 8;
+    // (never past the bridge: the on-ramp's cars drive in the same outside lane, and start there)
+    x.obs.u = tr.dir * Math.min(nose + x.obs.len / 2, this.j.sBridge + 8);
+    x.obs.v = tail ? tail.v : 8;
   }
 
-  /** Onto the on-ramp's own lane: from there the tight merge works as it always has. */
-  rampOut(ring, car, env) {
-    const r = this.ramp();
-    if (!r) return false;
-    const p = env.player;
-    if (p && Math.abs(p.s - r.sTop) < CONFIG.rampSpawnHoldM) return false;
-    const veh = this.traffic.insertAt(r.sTop, -1, car.type, car.variant, { v: Math.min(13, Math.max(6, car.v)) });
-    if (!veh) return false;
-    veh.ramp = r;
-    this.onDrop(car);
-    return true;
+  /** Where the on-ramp's lane takes a car over from its exit arc. */
+  rampS() {
+    return this.j.sBridge + this.near.arms[ARM.RAMP].arc.D;
   }
 
-  /** Over the bridge: the other ring's approach, from its own rim. */
-  bridgeOut(ring, car) {
-    const other = ring === this.near ? this.far : this.near;
-    car.leg = 'arm';
-    car.arm = other.arms[ARM.BRIDGE];
-    car.d = other.arms[ARM.BRIDGE].len;
-    car.v = Math.max(6, Math.min(car.v, 10));
-    car.indicator = 0;
-    other.inCars.push(car);
-    return true;
+  /** Can the on-ramp take this car? */
+  rampRoom(car) {
+    if (!this.ramp()) return false;
+    const s = this.rampS();
+    const tr = this.traffic;
+    return !tr.vehicles.some((v) => v.lane === -1 && Math.abs(tr.dir * v.u - s) < (v.len + car.len) / 2 + 5);
   }
 
-  /** Out along the local road, to its cut. */
-  localOut(ring, car) {
-    car.leg = 'out';
-    car.arm = ring.arms[ARM.LOCAL];
-    car.d = 0.4;
-    car.v = Math.max(6, car.v);
-    car.indicator = 0;
-    ring.outCars.push(car);
-    return true;
+  /** A car at the end of its exit arc (or, with `end`, at the end of the local road). */
+  leave(ring, car, arm, end) {
+    if (end) {
+      this.onDrop(car);
+      return true;
+    }
+    if (arm.link) return arm.link.take(car);
+    if (arm.key === ARM.RAMP) {
+      // the ramp's own lane: from there the merge works as it always has
+      const r = this.ramp();
+      if (!r) this.onDrop(car);
+      else {
+        this.traffic.adopt(car, this.rampS(), -1);
+        car.exit = null;
+        car.ramp = r;
+      }
+      return true;
+    }
+    if (arm.key === ARM.BRIDGE) {
+      const there = ring.other.arms[ARM.BRIDGE];
+      const between = 2 * Math.abs(ringOf(this.j, 1).lat) - arm.arc.D - there.arc.D;
+      car.vArm = 45 * KMH;
+      ring.other.arrive(ARM.BRIDGE, car, -between);
+      return true;
+    }
+    return false;
   }
 
   /** Drop everything this junction holds (it went out of the simulated range). */
   dispose() {
-    for (const ring of this.rings) {
-      for (const car of [...ring.cars, ...ring.inCars, ...ring.outCars]) this.onDrop(car);
-      ring.cars.length = 0;
-      ring.inCars.length = 0;
-      ring.outCars.length = 0;
+    for (const ring of this.rings) ring.clearAll(this.onDrop);
+    const x = this.exit();
+    if (x) {
+      x.obs.u = this.traffic.dir * (this.j.exitTop + 10);
+      x.obs.v = 0;
     }
   }
 }

@@ -285,7 +285,7 @@ stays round for more than one lap (a car that somehow passes its exit takes the 
 
 ## 6. Steps
 
-### Step 1: off the motorway and along the N-road (*proposal* throughout)
+### Step 1: off the motorway and along the N-road — *built* 2026-12-25 (1.1–1.8; see section 11)
 
 1. **Extend F-30's section 9 first.** Before code, the builder writes into this plan (a new
    section 9) how the ring, the arms, the handovers and the T-junction fit F-30's lane and route
@@ -366,10 +366,10 @@ of sight without popping?
 
 **Try it:** `npm run dev`, open `?scenario=nroad`. Follow the AI cars onto the exit and up the exit
 road to the roundabout: give way to the car on the ring, go round, indicate right and leave by the
-arm opposite. Drive the N-road behind whoever is ahead (no overtaking), and through the next two
-or three roundabouts, taking a different arm each time; one side arm leads to a T-junction with
-another N-road. Look back on the way out: the far on-ramp is closed with a barrier, and the
-motorway drops behind the poplars. After step 2: cyclists and tractors on the parallel road, and a
+first arm, on your right: that is the N-road (straight on is the on-ramp, the third arm the bridge).
+Drive it behind whoever is ahead (no overtaking), and through the next two or three roundabouts,
+taking a different arm each time; one side arm leads to a T-junction with another N-road. Turn round
+at a roundabout if you like: the way back ends at the motorway you left. After step 2: cyclists and tractors on the parallel road, and a
 roundabout signed for a motorway that takes you back up an on-ramp.
 
 ## Needs first
@@ -503,3 +503,83 @@ veh/min, window vehicles within 10% after the first minute, 1,689 ring/arm car-m
 junction's asphalt at the right height with a tangential nose. `npm run junction` 35 s for 3 seeds
 (PASS). With the roundabouts off, `simtest`, `personas`, `moments`, `bottest` and `worldtest` print
 their usual numbers.
+
+## 10. The N-road's representation (step 1.1, written before the code, 2026-12-25)
+
+### 10.1 A correction to section 9
+
+The ring built on 2026-12-06 ran **clockwise** (as in Britain) and drove on the left half of the
+crossing road; this step turns it round. Travel increases anticlockwise seen from above, so from the
+exit road the arms come in the order **local road (right), on-ramp (straight on), bridge (three
+quarters)**. Section 9.1's table keeps its places; only the order in which a car meets them changes. Cars
+also used to jump from the arm onto the ring with a 90° snap; they now follow an entry and an exit
+arc (10.3).
+
+### 10.2 Edges and nodes
+
+`src/nroad.js`, no Three.js. The N-road hangs off a junction as a tree, made as you drive:
+
+- An **edge** is one road between two nodes: a class (`N-80`, `N-minor`), a number, and a centre line
+  of its own (`NLine`, a `Road` with s = 0 in its parent node's centre and s = L in its child's). Both
+  ends are straight, so the arms meet a node square.
+- A **node** is an `aansluiting` (one of the two rings of a motorway junction), a `roundabout` or a
+  `tjunction`. It holds its arms: heading outward, the edge, and which end of the edge it is. The arms'
+  edges are made only when the node comes into range, from the edge's seed, so the road goes on
+  forever and the same seed gives the same roads.
+- Each of the motorway junction's two rings is the root of its own tree: its local arm is an `N-80`.
+
+The **frame**: while you are on an edge `player.road` is that edge's line, and `s`, `lat` and `dir`
+(±1 along the edge) mean what they mean on the motorway. On a ring you keep the frame of the edge you
+came by; beyond the exit arc of an arm you get that arm's edge. That is the choice (F-30's nose), and
+you can go round as often as you like. World positions never move.
+
+### 10.3 The ring, its arcs and the handovers
+
+One `Ring` for both kinds of roundabout (`src/roundabout.js`), in world coordinates. An arm has a
+heading, a lane offset and two arcs of 12 m radius: one from its lane onto the ring's centre line, one
+off it. A car owns `travel` along ring and arcs together, so its pose never jumps.
+
+- **Approach.** An N-road car stays in its edge's own `Traffic` (one lane per direction) until its
+  nose reaches the give-way line. A ceiling on its acceleration brings it down to the entry speed, or
+  to a stop at the line while the ring is not clear.
+- **Entry.** Clear means: every ring car upstream needs longer to reach the merge point than this
+  driver's critical gap. A car with its right indicator on for this arm does not count.
+- **On the ring.** IDM along the arc behind the next car; right indicator from the arm before its own.
+- **Exit.** The car follows the last car on the road it is turning into, then joins that edge's
+  `Traffic` as the same car: same look, same driver. No room: the next arm.
+- **T-junction.** The minor arm gives way to both directions (right turn: traffic from the left; left
+  turn: both), with the same critical gap. Traffic on the main road drives through; some turn right
+  into the minor arm. AI does not turn left off the main road in this step.
+
+### 10.4 What is simulated
+
+Your edge from 700 m behind you to 1,200 m ahead, plus every node in that range with 500 m of each of
+its other arms. An arm ends there, behind trees: cars going out are removed, cars coming in appear at
+the density's own rate. When you leave a node the edge you took is filled beyond its old cut, out of
+sight; the node and its other arms go once you are 700 m past it (the re-base, a `route` event of its
+own). The motorway sleeps the same way 1,200 m out and wakes, freshly filled, if you come back to
+within 1,000 m.
+
+## 11. Step 1 as built (2026-12-25)
+
+What differs from the sections above:
+
+- **Where it lives.** Classes, nodes and edges are in `src/nroad.js`, not `route.js`: an N-road is a
+  line of its own with two directions, not a stretch of the motorway's route.
+- **Both on-ramps are open** (F-65), so there is no barrier on the far one. Turning round works too:
+  drive back and the motorway wakes up, filled, before you reach it.
+- **N-roads are on in free play**, and off in every other scenario and in the tools' baselines.
+- The crossing road opens out where it meets a ring; its parapets and the on-ramp's rails begin 28 m
+  from the ring's centre.
+- `localPerMin` went from 5 to 6.5: the ring that turns the right way sends fewer cars up the on-ramp.
+
+New tools: `npm run nroads` (the step 1 probe, plus one trip back to the motorway), a 300 km N-road
+walk in `npm run worldtest`, and two N-road cases in `npm run perf`. For look-dev,
+`__game.nroad({ path: ['minor'], s: 500 })` puts the car on an N-road.
+
+Checks run 2026-12-25. With N-roads off, `simtest` (10 s), `personas` (1 s), `moments` (1 s), `bottest` (16 s),
+`splits` (15 s), `splitprobe` (90 s), `onrampsuite` (249 s), `exitsuite` (284 s) and `landtest` (8 s) print what
+they printed before the build; `onrampsuite` had one failing check before and has the same one now. `junction`
+(37 s) passes, `worldtest` (1 s) passes with the N-road walk. `nroads` passes on seeds 1-5 (0 collisions, longest
+stand on a ring 1.5 s). `roundabout` passes on seeds 2-5; seed 1 fails its window-drift check (16%), as it did
+before the build (10%). `perf` at density 25: 411 draw calls at the junction, 329 at a roundabout (budget 1,500).

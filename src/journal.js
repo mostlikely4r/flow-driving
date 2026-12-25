@@ -123,7 +123,7 @@ export class Journal {
       runner = null,
     } = opts;
     this.data = {
-      version: CONFIG.splits ? JOURNAL_VERSION_SPLITS : JOURNAL_VERSION,
+      version: CONFIG.splits || CONFIG.nroads ? JOURNAL_VERSION_SPLITS : JOURNAL_VERSION,
       header: {
         kind, // 'human' | 'bot'
         driver, // 'human' or a bot profile name
@@ -135,6 +135,7 @@ export class Journal {
         ...(CONFIG.rain ? { rain: true } : {}), // F-24: a wet drive is reproduced wet (absent dry, so dry hashes hold)
         lanes: nLanes(),
         ...(CONFIG.splits ? { splits: true } : {}),
+        ...(CONFIG.nroads ? { nroads: true } : {}), // (F-31: on an N-road s and lane are that road's; `route` events say which)
         laneWidth: CONFIG.laneWidth,
         playerLen,
         limitKmh: limitKmh ?? (isDaylight(timeOfDay) ? CONFIG.speedLimitDay : CONFIG.speedLimitNight),

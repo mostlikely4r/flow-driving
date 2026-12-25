@@ -27,11 +27,29 @@ export const RING = {
   rPlateau: 22, // the circular embankment top under the ring
 };
 
+/** The splitter island of an arm: from d0 to d1 metres out, half w0 to w1 wide. */
+export const SPLITTER = { d0: RING.rOuter + 1.3, d1: 32, w0: 1.15, w1: 0.35, y: 0.04 };
+
 /** Where the crossing road stops: the drawn world's edge (a barrier stands there). */
 export const ARM_END = 296;
 
 /** The half width of a ramp or exit ribbon's asphalt. */
 export const RIBBON_HW = 3.7;
+
+/**
+ * How far the asphalt of a road that meets a ring square reaches from its
+ * middle, d metres from the ring's centre: it opens out along the 12 m arcs its
+ * cars turn in and out over (roundabout.js). `off` is its lanes' offset.
+ */
+export function flare(half, off, d, R = 12, r = (RING.rOuter + RING.rIsland) / 2) {
+  const D = Math.sqrt((r + R) ** 2 - (off + R) ** 2); // where the arcs begin
+  if (d >= D) return half;
+  const x = Math.min(D - d, R);
+  return half + R - Math.sqrt(R * R - x * x) + 0.5 * Math.min(1, x / 6);
+}
+
+/** The crossing road's half width, d metres from a ring's centre. */
+export const crossHalf = (d) => flare(3.6, 1.75, d);
 
 const ribbonHalf = (y) => 1.75 + 1.25 * Math.min(1, Math.max(0, y / 6.05));
 
@@ -103,14 +121,18 @@ export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0, salt = 0) {
   }
 
   // 2. the crossing road, from the far arm to the near one (over the deck)
-  if (Math.abs(dsb) <= 3.6 && Math.abs(lat) <= ARM_END) {
+  const dRing = Math.abs(Math.abs(lat) - RAMP_TOP_LAT());
+  if (Math.abs(dsb) <= crossHalf(dRing) && Math.abs(lat) <= ARM_END) {
     const y = crossRoadY(Math.abs(lat));
     if (fits(y)) {
-      const deck = y > 2;
+      // (no parapet where the road opens out to a ring: a car coming off it would
+      // be snapped sideways; with the N-roads on, the far side has an open verge)
+      const deck = y > 2 && dRing > 28 && !(CONFIG.nroads && Math.abs(lat) > RAMP_TOP_LAT());
+      const S = SPLITTER, onSplit = dRing > S.d0 && dRing < S.d1 && Math.abs(dsb) < S.w0 + ((S.w1 - S.w0) * (dRing - S.d0)) / (S.d1 - S.d0);
       return {
-        y, kind: 'asphalt', cross: true, junction: j,
+        y: onSplit ? y + S.y : y, kind: onSplit ? 'apron' : 'asphalt', cross: true, junction: j,
         // the car's length runs along lat here: stop its nose at the barrier
-        latLo: -ARM_END + 4, latHi: ARM_END - 4,
+        latLo: CONFIG.nroads ? null : -ARM_END + 4, latHi: CONFIG.nroads ? null : ARM_END - 4,
         dLo: deck ? -3.15 + hw : null, dHi: deck ? 3.15 - hw : null,
       };
     }
@@ -125,7 +147,8 @@ export function surfaceAt(j, s, lat, hw = 0.92, yNow = 0, salt = 0) {
       const dl = lat - a.lat;
       if (Math.abs(dl) <= RIBBON_HW && fits(a.y)) {
         const h = ribbonHalf(a.y);
-        const raised = a.y > 1;
+        // (its rails begin past where it opens out to the ring, as the bridge's parapets do)
+        const raised = a.y > 1 && Math.hypot(dsb, lat - sg * RAMP_TOP_LAT()) > 28;
         return {
           y: a.y, kind: 'asphalt', junction: j, sg, arm: which,
           ribbon: which === 'exit' ? (sg > 0 ? 'exit' : 'exitFar') : (sg > 0 ? 'ramp' : 'rampFar'),

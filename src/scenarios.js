@@ -302,6 +302,26 @@ export const SCENARIOS = {
     vehicles: [],
   },
 
+  nroad: {
+    title: 'Off the motorway, onto the N-road',
+    about:
+      'Two and a half kilometres before the exit in lane 0 at 100. Follow the cars up the exit road to the '
+      + 'roundabout, give way to the car on the ring, and take the first arm right, away from the motorway: an '
+      + '80 km/h N-road with oncoming traffic, no overtaking, and a roundabout every few kilometres. Take a '
+      + 'different arm each time; a small side road ends at a T-junction with another N-road.',
+    lanes: 3,
+    timeOfDay: 'day',
+    seed: 33,
+    density: 10,
+    fill: true, // generated traffic, as free play has it
+    fillClear: true,
+    junctionDrive: true,
+    nroads: true, // (F-31)
+    junctions: [{ b: 0, exitShare: 0.2 }],
+    player: { s: junction(0).exitStart - 2500, lane: 0, kmh: 100, want: 104 },
+    vehicles: [],
+  },
+
   slot: {
     title: 'Lining up for the slot',
     about:
