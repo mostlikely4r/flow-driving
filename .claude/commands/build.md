@@ -22,11 +22,12 @@ commit rule; read it first.
   offer to merge it. If it waits, say what it waits on
   and ask before going ahead. Then claim it, unless this thread already has (`/next` does) or this is
   a continuation: `node ~/Desktop/vibeview/scripts/land.ts claim <id>`. If another thread has it, say
-  so and stop. If there is no entry, don't add one. A backlog item at `specced` becomes `building`.
+  so and stop. If the entry says `who: strong` and you are not Opus, say so and ask before you claim it,
+  unless the user named it to you; `who: cheap` is for any model. If there is no entry, don't add one. A backlog item at `specced` becomes `building`.
 
 ## While building
 
-- The plan is the brief. Where it is unclear or wrong once you're in the code, ask instead of
+- The plan is the brief, with the mockup it names, if any: copy its layout, sizes and states. Where it is unclear or wrong once you're in the code, ask instead of
   guessing, unless the answer is small and obvious.
 - Mark each step *built* in the plan as you finish it, so a cut-off thread can carry on.
 - If the plan says to stop for the user to try something, that is the end of this build: finish

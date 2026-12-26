@@ -6,7 +6,13 @@ argument-hint: "[queue id (Q-12) or tier (me, pair, cheap, strong); default: the
 Read `QUEUE.md` (format and agent rules: `~/Desktop/vibeview/FORMAT.md`) and the Workflow section
 of `AGENTS.md`. If there is no `QUEUE.md`, say so and stop. Then take what is yours:
 
-    node ~/Desktop/vibeview/scripts/land.ts claim
+    node ~/Desktop/vibeview/scripts/land.ts claim --or-cheap
+
+`--or-cheap` is only for a run without an argument: leave it out when the user named a tier or an id.
+It lets a `strong` model whose own lane has nothing that can run take a `cheap` entry, if Claude has
+room today. On a `cheap` model it does nothing. The script decides that and says so: on the
+`claimed:` line after a crossing (say it to the user in one line), or as `not crossed to cheap:` and
+why.
 
 It picks the entry and claims it in one go, landed on the main branch, so no other thread can take
 the same one.
@@ -25,7 +31,7 @@ the pick reads the model from Pi Pocket's config (`$PI_POCKET_DIR/config.json`:
 
 Under Claude Code (no `PI_MODEL`, no `PI_POCKET_DIR`), the lane still comes from your own model:
 match your model id (from your system prompt, e.g. `claude-opus-…`) against the `modelTiers` keys
-(`opus` → `strong`) and run the claim with `--as=<that tier>`. Only when no key matches is
+(`opus` → `strong`) and run the claim with `--as=<that tier> --or-cheap`. Only when no key matches is
 your lane unknown.
 
 The `claimed:` line is your task. The rest are rules for when that isn't the whole answer:
@@ -33,9 +39,11 @@ The `claimed:` line is your task. The rest are rules for when that isn't the who
 - `$ARGUMENTS` names a queue id: take that one, whatever its lane — say which lane it is. If it
   waits (`check.ts --ready QUEUE.md`), say on what and ask before going ahead. Then
   `land.ts claim <id>`; if that one is already claimed, say so and stop.
-- `$ARGUMENTS` names a tier: take that lane for this run instead (`--as=<tier>`).
+- `$ARGUMENTS` names a tier: take that lane for this run instead (`--as=<tier>`,
+  without `--or-cheap`).
 - **Don't pick up an entry from another lane on your own** — that is how a cheap model starts a
-  strong build the user meant for Opus. If there is none in yours, name the top entry in each
+  strong build the user meant for Opus. The one crossing is the script's own, with `--or-cheap`. If
+  nothing was claimed, name the top entry in each
   other lane in one line and stop; the user says `/next strong` or `/next Q-16` to cross.
 - If the `Not claimed:` line says your model has no lane, say so in one line and ask which lane to use
   (or add the model to `modelTiers`, one line in `vibeview.config.json`).
