@@ -4,7 +4,7 @@
 
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
 - state: queued
-- who: strong
+- who: cheap
 - after: Q-23
 - backlog: F-31
 - plan: docs/specs/F-31-nroad.md
@@ -13,11 +13,11 @@
 The parallel road with cyclists and tractors, roundabouts that lead back onto a motorway, the bot
 on roundabouts, `npm run nroads` with the pocket run.
 
-Tier strong: new vehicle kinds in the instanced drawing and the bot's perception of rings.
+Tier cheap: big, but specified step by step.
 
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
-- who: strong
+- who: cheap
 - after: Q-27
 - backlog: F-22
 - plan: docs/specs/F-22-rolling-zip.md
@@ -27,11 +27,11 @@ Slice 2 (steps 2.1–2.5): a `works` closure kind with yellow lane-ends and Rits
 using both lanes to the end in a queue, the bot reading the boards, free play placing either kind,
 `?scenario=works`, the works lines in `jams`.
 
-Tier strong: a second closure kind through the sim, the MSI, the scenery and the bot.
+Tier cheap: big, but specified step by step.
 
 ## Q-41 · Far traffic, steps 1–4: rush hour and a jam that comes to you · build
 - state: queued
-- who: strong
+- who: cheap
 - backlog: F-61
 - plan: docs/specs/F-61-far-traffic.md
 - added: 2026-12-24
@@ -39,7 +39,7 @@ Tier strong: a second closure kind through the sim, the MSI, the scenery and the
 Slice 1, then stop for the user to try. Normal must keep every baseline identical. Not at the same time as
 Q-23 or Q-28: they touch the same files.
 
-Tier strong: a second traffic model joined to the first one at the window's edge.
+Tier cheap: the baselines show it if Normal changes.
 
 ## Q-42 · Far traffic, steps 5–6: text boards and the navigation · build
 - state: queued
