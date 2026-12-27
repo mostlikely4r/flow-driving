@@ -3,12 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-18 · The N-road: off the motorway, round the roundabouts
 - from: Q-23
 - plan: docs/specs/F-31-nroad.md
 - added: 2026-12-25
 - blocks: yes
 - demo: nroad
+- passed: 2026-12-27
 
 `npm run dev`, open `?scenario=nroad`. Take the exit and drive up to the roundabout. Give way to the car on the ring,
 go round to the right (anticlockwise) and leave by the first arm, on your right: that is the N-road (straight on is
@@ -16,8 +19,6 @@ the on-ramp, the third arm the bridge). Follow the traffic through two or three 
 each time; one side road ends at a T-junction. Does the roundabout drive like a Dutch one, and do the others give way
 as you expect? Is one lane at 80 calm or tiresome? Do the side arms and the motorway drop out of sight without
 popping?
-
-## Passed
 
 ## P-16 · The land beside the road: open polder and tree belts
 - from: Q-39
@@ -132,13 +133,3 @@ ahead appear again. Watch the cars around you in the mirror: most hang further b
 dry, one or two don't. Flip Rain off and on a few times: the traffic spreads out and closes up over
 several seconds, not in a jump. (Dev: `?rain=1&scenario=elephant` puts you behind lorries straight
 away.) Also look at the wipers and the drops, the overcast sky, and a wet drive at night.
-
-## P-3 · A drive with F8 marks, for the bot calibration
-- from: Q-5
-- plan: docs/F-37-proefrit.md
-- added: 2026-11-26
-- passed: 2026-12-24
-
-`npm run dev` and drive 20 minutes of ordinary free play, pressing F8 every time a car (or you) does
-something that feels wrong or exactly right. Of the 13 journals so far only the first has marks;
-slice 4 of Proefrit needs your "felt wrong" marks to tune the detectors and fit the `jij` bot.

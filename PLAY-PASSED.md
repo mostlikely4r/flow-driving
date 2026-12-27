@@ -4,6 +4,16 @@
 
 ## Passed
 
+## P-3 · A drive with F8 marks, for the bot calibration
+- from: Q-5
+- plan: docs/F-37-proefrit.md
+- added: 2026-11-26
+- passed: 2026-12-24
+
+`npm run dev` and drive 20 minutes of ordinary free play, pressing F8 every time a car (or you) does
+something that feels wrong or exactly right. Of the 13 journals so far only the first has marks;
+slice 4 of Proefrit needs your "felt wrong" marks to tune the detectors and fit the `jij` bot.
+
 ## P-1 · Proefrit frames: the six moments with their stills
 - from: Q-5
 - plan: docs/specs/F-37-slice-3.md
