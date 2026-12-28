@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-50 · Slow steering, and turning round on the N-road · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-72
 - added: 2026-12-28
