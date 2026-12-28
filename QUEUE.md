@@ -78,7 +78,7 @@ Slice 1, then stop for the user to try.
 Tier strong: mixing by measurement only, without being able to listen.
 
 ## Q-46 · Crash, the throwaway test · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-70
 - plan: docs/specs/F-70-crash.md
