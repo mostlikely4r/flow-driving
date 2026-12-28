@@ -1663,3 +1663,30 @@ From the drive of 2026-12-28. Another car's place across the road is worked out 
 nobody steers. Real drivers steer toward a line without matching it, and take the smooth curves that Dutch towns use to
 slow traffic and sort it by direction. Needed before roads like that (F-42) and useful for F-76. The visible part on today's
 roads comes first, in F-53 (Q-52).
+
+## F-83 · A hole in the grass beside the junction's roundabout
+- status: idea
+- priority: P2
+- value: 2
+- effort: S
+- risk: Low
+- pillar: Quality
+- milestone: M3
+
+Found while building F-72 (2026-12-28), older than it. Driving on the grass beside the near roundabout, the car drops 6.4 m for one frame
+and comes back: junction 0, `s` 2495.0, `lat` 80.0. Probably `surfaceAt` in `src/junctionDrive.js`: the side of a ramp's embankment is
+answered before the roundabout's plateau, so it can give field level inside the plateau (not proven). Wanted: the cause fixed, and
+`npm run junction` scanning the grass round both roundabouts for steps.
+
+## F-84 · Lorries that touch at a T-junction
+- status: idea
+- priority: P2
+- value: 2
+- effort: S
+- risk: Low
+- pillar: Quality
+- milestone: M3
+
+Found while building F-72 (2026-12-28); your car had already driven off. A lorry turning from the main road into a side road clips
+a lorry waiting in its mouth (`Tee` in `src/nroad.js`). To see it: `node tools/nroads.js seeds=2 keys=1 v=1`, at t 745. Either the turn cuts the
+corner or the waiting lorry stands too far forward. Once fixed, touching cars can fail the keys pass of `nroads` too; it only reports them now.
