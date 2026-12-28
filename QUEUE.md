@@ -78,7 +78,7 @@ Slice 1, then stop for the user to try.
 Tier strong: mixing by measurement only, without being able to listen.
 
 ## Q-45 · Wet road, step 5: lamps mirrored in the road · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-24
 - plan: docs/specs/F-69-sound-and-wet-road.md
