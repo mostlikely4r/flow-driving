@@ -12,6 +12,8 @@ const repo = process.cwd();
 const CASES = [
   ['base d10 cockpit', {}],
   ['dense d25 cockpit', { trafficDensity: 25, oncomingDensity: 20 }],
+  // F-24: the lamps in the wet road (it has the word cockpit, so `-- cockpit` compares it too)
+  ['dense wet dusk cockpit', { trafficDensity: 25, oncomingDensity: 20, timeOfDay: 'dusk', rain: true }],
   ['dense promised', { trafficDensity: 25, oncomingDensity: 20, world: 'promised' }],
   ['dense no shadows', { trafficDensity: 25, oncomingDensity: 20, shadows: false }],
   ['dense no bloom', { trafficDensity: 25, oncomingDensity: 20, bloom: false }],

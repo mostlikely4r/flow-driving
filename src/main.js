@@ -13,11 +13,13 @@ import { Scenery, LAMP_EVERY } from './scenery.js';
 import { innerEdge, nLanes } from './layout.js';
 import { Environment } from './environment.js';
 import { GlowSystem, BeamSystem } from './fx.js';
+import { StreakSystem } from './streaks.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
 import { createVehicleVisual, setLayerRecursive } from './vehicles.js';
+import { VARIANTS } from './variants.js';
 import { setMaxAnisotropy, matrixTexture } from './textures.js';
 import { paintAllCars, carMaterial, carGeometry, contactShadowMaterial, contactShadowGeometry, CAR_SIGS } from './carBody.js';
 import { paintAllWork, workMaterial, workGeometry } from './workBody.js';
@@ -117,6 +119,9 @@ setLayerRecursive(selfGlow.points, LAYER_SELF);
 scene.add(selfGlow.points);
 const beams = new BeamSystem();
 scene.add(beams.mesh);
+const streaks = new StreakSystem(); // F-24: the lamps in the wet road
+scene.add(streaks.mesh);
+let wetK = CONFIG.rain ? 1 : 0; // how wet the road looks: eases to the switch
 const spray = new SprayView(); // F-24: lorry spray in the rain
 scene.add(spray.mesh);
 
@@ -436,6 +441,8 @@ camera.layers.enable(LAYER_TRAFFIC);
 // ... and the shadow map has to see it too, or no car casts a shadow
 env.sun.shadow.camera.layers.enable(LAYER_TRAFFIC);
 const composer = new EffectComposer(renderer);
+// F-24: the streaks show on asphalt only, by stencil (streaks.js)
+composer.renderTarget1.stencilBuffer = composer.renderTarget2.stencilBuffer = true;
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0, 0.88);
 // Round bloom: three's blur uses sigma = kernel radius, cut off at one sigma,
@@ -597,7 +604,6 @@ function applyWeather(v) {
   applyWeatherSim(sim, CONFIG.rain);
   oncoming.setWet(CONFIG.rain);
   env.setRain(CONFIG.rain);
-  scenery.setWet(CONFIG.rain);
   spray.mesh.visible = CONFIG.rain;
   applyTime(mode);
 }
@@ -838,6 +844,35 @@ function updateMatrixSigns(time) {
       }
     }
   }
+}
+/** F-24: what the wet road's streaks need besides the lamps: the lit signs, the cars in between, the lanes. */
+function feedStreaks(trafficList, s) {
+  for (const [i, e] of scenery.msiSigns) {
+    for (let l = 0; l < e.at.length; l++) {
+      const p = e.at[l], f = p && msi.face(i, l);
+      if (!f || !f.face) continue;
+      const dx = p.x - camWorld.x, dz = p.z - camWorld.z;
+      if (dx * p.fx + dz * p.fz < 0) continue; // its back
+      const red = f.face === 'x';
+      streaks.add(p.x, 6.1, p.z, red ? 1 : 0.9, red ? 0.1 : 0.7, red ? 0.05 : 0.6, 1);
+    }
+  }
+  const body = (veh) => {
+    const vis = veh.vis;
+    if (!vis || !vis.root.visible) return;
+    const meta = VARIANTS[veh.variant];
+    const { position: p, rotation } = vis.front;
+    streaks.block(p.x, p.z, rotation.y, meta.frontLen, meta.width);
+    if (!vis.trailer) return;
+    // the trailer hangs from its hitch, back to the end of the whole
+    const L = vis.hitchZ - (meta.frontLen / 2 - meta.len), yaw = vis.trailer.rotation.y, h = vis.trailer.position;
+    streaks.block(h.x - (Math.sin(yaw) * L) / 2, h.z - (Math.cos(yaw) * L) / 2, yaw, L, meta.width);
+  };
+  for (const tr of trafficList) for (const veh of tr.vehicles) body(veh);
+  if (sim.net) sim.net.eachCar(body);
+  for (const jt of sim.rings.values()) for (const ring of jt.rings) for (const car of ring.all()) body(car);
+  const away = sim.net && sim.net.away;
+  streaks.setRoad(away ? null : road.sample(s), innerEdge(), CONFIG.laneWidth, nLanes());
 }
 /** The limit that applies to you right now: session.playerLimit, kept local for HUD use. */
 
@@ -1225,6 +1260,10 @@ function frame(now) {
 
   glow.begin(camWorld);
   beams.begin(camWorld);
+  wetK = clamp(wetK + (CONFIG.rain ? dt : -dt) * 1.5, 0, 1);
+  scenery.setWet(wetK);
+  streaks.begin(camWorld, camera.getWorldDirection(_v3), player.y, { wet: wetK, mode, dt, v: paused ? 0 : player.v });
+  glow.sink = selfGlow.sink = streaks.on ? streaks : null;
   // the promised world's convoys go into the same batches as the traffic (F-48)
   const main = sim.net && sim.net.away ? sim.net.home.traffic : sim.traffic;
   const allTraffic = [main, ...sim.others, oncoming];
@@ -1239,6 +1278,7 @@ function frame(now) {
   updateStreetLamps(mode === 'night' && !(sim.net && sim.net.asleep), mode === 'dusk' && !(sim.net && sim.net.asleep));
   updateMatrixSigns(time);
   closureView.update(time, glow, mode === 'night');
+  if (streaks.on) feedStreaks(allTraffic, sMain);
   if (lights && night) {
     // your own dipped beam on the road (ground-only, like the AI cars')
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
@@ -1260,12 +1300,15 @@ function frame(now) {
   pm.indL.emissiveIntensity = indL ? 6 : 0;
   pm.indR.emissiveIntensity = indR ? 6 : 0;
   if (VIEWS[viewIdx] === 'chase') {
-    TrafficView.glowPart(selfGlow, playerVis.front, playerVis.emFront, camWorld, { night: lights, brake: pBrake, indL, indR, head: true, high: player.highBeam || player.flashT > 0 });
+    TrafficView.glowPart(selfGlow, playerVis.front, playerVis.emFront, camWorld, { night: lights, brake: pBrake, indL, indR, head: true, high: player.highBeam || player.flashT > 0 }, 1, player.y);
   } else {
+    selfGlow.sink = null;
     // seen in side mirrors only: tail + indicator glows from mirror position
-    TrafficView.glowPart(selfGlow, playerVis.front, playerVis.emFront.filter((e) => e.kind !== 'head'), mirrors.left.cam.getWorldPosition(_v3), { night: lights, brake: pBrake, indL, indR, head: false }, 0.6);
+    TrafficView.glowPart(selfGlow, playerVis.front, playerVis.emFront.filter((e) => e.kind !== 'head'), mirrors.left.cam.getWorldPosition(_v3), { night: lights, brake: pBrake, indL, indR, head: false }, 0.6, player.y);
   }
   selfGlow.end();
+  glow.sink = selfGlow.sink = null; // (the cast stage feeds the same glows)
+  if (streaks.on) streaks.end();
 
   env.update(playerVis.front.position, time, sMain);
   ground.position.x = Math.round(player.x / 400) * 400;
@@ -1349,7 +1392,10 @@ function frame(now) {
     fog.far = fogFar + (50 - fogFar) * eye;
     fog.color.lerp(spray.mat.uniforms.uColor.value, eye * 0.8);
   }
+  streaks.setFog(fog.near, fog.far);
+  streaks.mesh.visible = streaks.on; // (made for this eye: not in the mirrors)
   composer.render(dt);
+  streaks.mesh.visible = false;
   fog.near = fogNear;
   fog.far = fogFar;
   fog.color.copy(fogCol);

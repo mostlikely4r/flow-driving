@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-19 · Lamps doubled in the wet road
+- from: Q-45
+- plan: docs/specs/F-69-sound-and-wet-road.md
+- added: 2026-12-28
+- demo: wet-road
+
+Dusk with **Rain**, and stop at the back of a queue. The tail lamps should stand double in the road. Then drive on at night: do the
+streaks stay calm at speed, and does every brake lamp still stand out from its own streak?
+
 ## Passed
 
 ## P-18 · The N-road: off the motorway, round the roundabouts

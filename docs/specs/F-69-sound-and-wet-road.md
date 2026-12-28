@@ -115,7 +115,7 @@ Candidates, all listed as CC0 on 2026-12-24 (Freesound through its CC0 filter, s
 
 ## Slice 2: lamps in the wet road
 
-### Step 5. The streaks
+### Step 5. The streaks *(built 2026-12-28)*
 
 - For each lamp that shows a glow, in rain: a long soft streak on the road below it, towards you, in the lamp's colour. Tail,
   brake, indicator, head and running lights, lorry markers, street lamps and lit matrix faces.
@@ -128,6 +128,25 @@ Candidates, all listed as CC0 on 2026-12-24 (Freesound through its CC0 filter, s
   mirrors do not get it.
 - The wet asphalt gets smoother in the wheel tracks, so the sky shows there too.
 - Not on grass, and not on a dry road.
+
+**As built** (`src/streaks.js`, `StreakSystem`):
+
+- One instanced quad per lamp on the road between your eye and the lamp. For its spot of road the shader works out how far the
+  wet surface must tilt to throw the lamp into your eye, so the length, the width and the place of a streak follow from the
+  lamp's height, your eye's height and the distance, for a tail lamp and a 12 m street lamp alike. A glancing angle mirrors more, which
+  makes it strong far away and weak near the bonnet.
+- `GlowSystem.sink` passes every glow on, now with the height of the road under it; `feedStreaks` in `main.js` adds the lit matrix faces.
+- **On asphalt only, by stencil:** the paved materials write 1, the paint writes 0 (`markPaved`). So never on grass, and the lines cut
+  clean through a streak, as in the drawing (`rain.jpg`). The composer's targets got a stencil buffer for it.
+- **A car in between blocks it** (not in the plan): without this, streaks of lamps you cannot see came out from under the car
+  ahead of you. Lamps over 2.6 m shine over the cars.
+- **Never white:** all streaks on one spot together fill up to 0.42 of full brightness, in their own colour.
+- The ripples are fixed to the road, sized to what a pixel still shows at that distance, and smooth out with speed.
+- The rain's look (road, streaks) and the light now blend in under a second; the drivers and the sky still switch at once.
+- `Scenery.setWet` takes 0..1; the wheel tracks go to roughness 0.36 in the wet. The connector's asphalt gets wet too: it stayed dry.
+- Your own lamps' glow now follows the road's height: on an N-road it hung below the lamps.
+- Full check 2026-12-28, side by side: 36 s (junction 31, bottest 15, simtest 12). Measured: one draw call more. Frame time at dusk in the rain at density 25, old and new build in turns in one
+  browser: median 14.6 → 15.3 ms (+4.8%); by day in the dry, where nothing is drawn, 15.2 → 15.7 ms, so a good part of it is noise.
 
 ## Edge cases
 
@@ -167,7 +186,7 @@ slowly. Then switch on **Rain** and drive under a bridge. Does anything sound li
 
 ## Needs first
 
-F-24 slice 1 and F-67 are in the repo. Slice 1 needs step 0. Slice 2 needs nothing. The land (Q-39) also touches `src/scenery.js` and
+Slice 2 is built; slice 1 is not. F-24 slice 1 and F-67 are in the repo. Slice 1 needs step 0. Slice 2 needs nothing. The land (Q-39) also touches `src/scenery.js` and
 `src/main.js`: do not build at the same time as the step 2 surface or slice 2.
 
 ## Not in this build

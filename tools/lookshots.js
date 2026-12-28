@@ -5,6 +5,7 @@
 // day and at dusk it is sky, so black there is a failure.
 // F-68: `land-day` and `land-dusk` stand still instead: in an open stretch, in an
 // enclosed one, in the change between them, 5 m beside a tree on the bank, and at a crossing road.
+// F-24: `rain-queue` stands at the back of a stopped queue at dusk (the lamps in the wet road).
 // `mark-*` looks at the first landmark of each kind, from the road and from close by.
 // The lights run three at a time, each in its own browser.
 // Usage: npm run build && node tools/lookshots.js [outdir] [only]
@@ -33,6 +34,7 @@ const LIGHTS = [
   ['rain-dusk', { timeOfDay: 'dusk', rain: true }],
   ['rain-day', { timeOfDay: 'day', rain: true }],
   ['rain-night', { timeOfDay: 'night', rain: true }],
+  ['rain-queue', { timeOfDay: 'dusk', rain: true }],
   ['land-day', { timeOfDay: 'day' }],
   ['land-dusk', { timeOfDay: 'dusk' }],
   ['land-night', { timeOfDay: 'night' }],
@@ -138,6 +140,23 @@ const mirrorTops = () => {
   return res;
 };
 
+/** Every lane bumper to bumper from just ahead of you, brakes on, and nobody moves again. */
+const standInQueue = () => {
+  const { traffic, player } = window.__game;
+  const lanes = {};
+  for (const v of traffic.vehicles) if (v.lane >= 0) (lanes[v.lane] ||= []).push(v);
+  for (const [lane, list] of Object.entries(lanes)) {
+    let u = player.u + (+lane === player.lane ? 9 : 4 + lane * 3);
+    for (const v of list.sort((a, b) => a.u - b.u)) {
+      Object.assign(v, { u: u + v.len / 2, v: 0, acc: 0, brake: true });
+      u += v.len + 3;
+    }
+  }
+  traffic.step = () => {};
+  player.v = 0;
+  player.cc.on = false;
+};
+
 let failed = 0;
 async function shoot([name, cfg]) {
   const browser = await puppeteer.launch({
@@ -165,6 +184,10 @@ async function shoot([name, cfg]) {
       return;
     }
     await sleep(4000);
+    if (name === 'rain-queue') {
+      await page.evaluate(standInQueue);
+      await sleep(1000);
+    }
     await page.screenshot({ path: `${out}/${name}-cockpit.png` });
     const tops = await page.evaluate(mirrorTops);
     if (tops && !cfg.rain && (name === 'day' || name === 'dusk')) for (const [k, v] of Object.entries(tops)) if (v < 0.03) errors.push(`the ${k} mirror's sky is black (${v})`);

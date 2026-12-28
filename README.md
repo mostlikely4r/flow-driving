@@ -97,7 +97,8 @@ Everything below is how the simulation works, what to tune, and the tools that c
 - **Rain** (a menu toggle, or `?rain=1` in dev): most drivers leave longer gaps, drive a few km/h
   slower and pull away more gently, a pensioner a lot and a patser hardly at all. Lorries throw
   spray that blinds the car behind them: it drops back to where it sees past, or overtakes, and
-  through your windscreen the view ahead goes too. Wipers, an overcast sky and a darker road.
+  through your windscreen the view ahead goes too. Wipers, an overcast sky and a darker road, with
+  every lamp drawn out in it as a long broken streak (`src/streaks.js`).
 
 ### Checks
 
@@ -246,7 +247,7 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `npm run jams [plain|queue|closure|wave|onramp] [--json]` (about 2 minutes) measures the near traffic against real motorway numbers (F-22): the plain road's flow and density, a queue letting go (discharge and start-wave speed), a 3 → 2 closure, the brake tap at two reaction times and whether an on-ramp jam clears, each with its target and PASS / FAIL.
 
 `node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
-`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, plus the open and enclosed land by day, at dusk and by night, and the far landmarks (F-68). A second argument picks some: `day,mark-night`.
+`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, a stopped queue in the rain at dusk (`rain-queue`, F-24), plus the open and enclosed land by day, at dusk and by night, and the far landmarks (F-68). A second argument picks some: `day,mark-night`.
 `npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
 `node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` `--at=<metres>` (with `drive`) and `--nroad=<metres>` (with `nroad`: start on the N-road) set the moment.
 With `--reel=<name>` the video goes to `runs/reel/` in the main checkout (not in git), where vibeview shows it on the play item that has `- demo: <name>`.

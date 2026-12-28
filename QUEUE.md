@@ -77,17 +77,6 @@ Slice 1, then stop for the user to try.
 
 Tier strong: mixing by measurement only, without being able to listen.
 
-## Q-45 · Wet road, step 5: lamps mirrored in the road · build
-- state: in progress
-- who: strong
-- backlog: F-24
-- plan: docs/specs/F-69-sound-and-wet-road.md
-- added: 2026-12-24
-
-Slice 2, independent of the sound. Not at the same time as Q-39.
-
-Tier strong: shader work that has to stay readable by eye.
-
 ## Q-46 · Crash, the throwaway test · build
 - state: queued
 - who: strong
@@ -160,6 +149,17 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-45 · Wet road, step 5: lamps mirrored in the road · build
+- state: done
+- done: 2026-12-28
+- who: strong
+- backlog: F-24
+- plan: docs/specs/F-69-sound-and-wet-road.md
+- added: 2026-12-24
+
+Built: in the rain every lamp and lit sign stands as a long broken streak in the asphalt, and the wheel tracks shine
+([plan](docs/specs/F-69-sound-and-wet-road.md), step 5). To try: P-19.
 
 ## Q-23 · N-road, step 1: off the motorway, round the roundabout, along the N-road · build
 - state: done

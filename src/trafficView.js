@@ -183,7 +183,7 @@ export class TrafficView {
       }
       if (f <= 0.01) continue;
       const k = inten * f * glare * scaleAll;
-      glow.add(wx, ey, wz, r * k, g * k, b * k, size * e.size * (0.6 + 0.4 * f) * (0.55 + 0.45 * Math.min(1, glare)));
+      glow.add(wx, ey, wz, r * k, g * k, b * k, size * e.size * (0.6 + 0.4 * f) * (0.55 + 0.45 * Math.min(1, glare)), yOff);
     }
   }
 

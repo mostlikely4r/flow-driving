@@ -494,6 +494,9 @@ blinded too, and `npm run rain` (closure 86% of dry). Slice 2: reflections, soun
 Slice 2 specced 2026-12-24 in [docs/specs/F-69-sound-and-wet-road.md](docs/specs/F-69-sound-and-wet-road.md): soft streaks under every
 lamp in the rain, no true mirror (step 5, Q-45); the rain's sound is in the same plan (Q-44).
 
+Slice 2 built 2026-12-28 (Q-45): `src/streaks.js`, a long broken streak in the wet asphalt under every lamp, street lamp and lit
+matrix face, cut off by lines, cars and grass, in one draw call; the wheel tracks shine. Left: the rain's sound (Q-44).
+
 Later: "bij nat wegdek" signs (a 90 with that sub-sign, seen on Dutch roads) belong on sharper
 bends, which the road doesn't have yet (curves, M3); some drivers would slow for them, some not.
 

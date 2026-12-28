@@ -81,13 +81,16 @@ export class GlowSystem {
     };
     this.count = 0;
     this.origin = new THREE.Vector3();
+    this.sink = null; // F-24: the wet road's streaks take every lamp too (streaks.js)
   }
   begin(origin) {
     this.count = 0;
     this.origin.copy(origin);
     this.points.position.copy(origin);
   }
-  add(x, y, z, r, g, b, size) {
+  /** `ground`: the height of the road under the lamp. */
+  add(x, y, z, r, g, b, size, ground = 0) {
+    if (this.sink) this.sink.add(x, y, z, r, g, b, size, ground);
     if (this.count >= this.cap) return;
     const i = this.count++;
     this.pos[i * 3] = x - this.origin.x;

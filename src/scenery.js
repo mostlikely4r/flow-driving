@@ -7,6 +7,7 @@ import { splitRanges, chunkSplit, buildSplitPieces } from './splitScenery.js';
 import * as TX from './textures.js';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { drawRing } from './ringScenery.js';
+import { markPaved } from './streaks.js';
 import {
   futureMaterials,
   futureNight,
@@ -76,10 +77,29 @@ const hexRGB = (h) => [1, 3, 5].map((i) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; // sRGB -> linear, like vertex colours expect
 });
 
+/** F-24: in the wet (`userData.uWet`, 0..1) the wheel tracks are smoother, so the sky shows in them. */
+function wetTracks(mat) {
+  const uWet = (mat.userData.uWet = { value: 0 });
+  // (the texture's own layout: u spans the pavement edge to edge, the tracks where asphaltTexture paints them)
+  const f = (x) => x.toFixed(4);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = uWet;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uWet;')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        {
+          float l = abs(vMapUv.x * 2.0 - 1.0) * ${f(pavementEdge(CONFIG.lanes))} - ${f(innerEdge())};
+          float o = abs((fract(l / ${f(CONFIG.laneWidth)}) - 0.5) * ${f(CONFIG.laneWidth)}) - 0.85;
+          float k = exp(-o * o / 0.12) * step(0.0, l) * step(l, ${f(CONFIG.lanes * CONFIG.laneWidth)});
+          roughnessFactor = mix(roughnessFactor, 0.36, uWet * k);
+        }`);
+  };
+}
+
 export class Scenery {
   constructor(scene, road, renderer) {
     this.scene = scene;
-    this.msiSigns = new Map(); // gantry index -> { ch, mats: [per lane] } (faces set by main from msi.js)
+    this.msiSigns = new Map(); // gantry index -> { ch, mats: [per lane], at: [per lane, world place] } (faces set by main from msi.js)
     this.road = road;
     this.cRoad = road; // the centre line of the chunk being built (F-30: a branch has its own)
     this.route = road && road.nodesNear ? road : null; // F-30
@@ -203,6 +223,14 @@ export class Scenery {
     M.grassBlock = new THREE.MeshStandardMaterial({ color: 0x83866f, roughness: 0.95 });
     M.barrierRed = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.55 });
     M.connAsphalt = new THREE.MeshStandardMaterial({ color: 0x3e3f42, roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    // F-24: what the wet turns dark and shiny, and where the lamps' streaks show
+    for (const a of [M.asphalt, M.asphaltX, M.connAsphalt]) {
+      markPaved(a);
+      a.userData.dry = a.color.clone();
+      a.userData.wet = a.color.clone().multiply(new THREE.Color(0x8a8c90));
+    }
+    markPaved(M.marking, false);
+    wetTracks(M.asphalt);
     M.poolWhite = M.pool.clone();
     M.poolWhite.color.set(0xcfe0ff);
     this.M = M;
@@ -247,17 +275,20 @@ export class Scenery {
   }
 
   /**
-   * F-24: a wet road: darker, slightly glossier asphalt and markings. A material
-   * tweak only; real reflections of lights are slice 2.
+   * F-24: a wet road, `k` from 0 (dry) to 1: darker, glossier asphalt and
+   * markings, smoothest in the wheel tracks. The lamps in it are streaks.js.
    */
-  setWet(on) {
+  setWet(k) {
+    if (k === this.wetK) return;
+    this.wetK = k;
     const M = this.M;
-    for (const a of [M.asphalt, M.asphaltX]) {
-      a.color.set(on ? 0x8a8c90 : 0xffffff);
-      a.roughness = on ? 0.6 : 0.93;
-      a.envMapIntensity = on ? 1.6 : 1;
+    for (const a of [M.asphalt, M.asphaltX, M.connAsphalt]) {
+      a.color.copy(a.userData.dry).lerp(a.userData.wet, k);
+      a.roughness = 0.93 + (0.6 - 0.93) * k;
+      a.envMapIntensity = 1 + 0.6 * k;
     }
-    M.marking.roughness = on ? 0.4 : 0.6;
+    M.asphalt.userData.uWet.value = k;
+    M.marking.roughness = 0.6 - 0.2 * k;
   }
 
   setNight(mode) {
@@ -1380,8 +1411,8 @@ export class Scenery {
   matrixGantry(s, group, ch, ox, oz, bucket, K, n = nLanes()) {
     const p = this.gantryFrame(s, ox, oz, bucket);
     const dark = bucket('dark');
-    const mats = [];
-    this.msiSigns.set(Math.round((s - 160) / 500), { ch, mats, s });
+    const mats = [], at = [];
+    this.msiSigns.set(Math.round((s - 160) / 500), { ch, mats, at, s });
     for (let i = 0; i < n; i++) {
       // the promised world's left lane has no face: the cars' own displays took over
       if (this.promisedTrack() && i === n - 1) continue;
@@ -1397,6 +1428,7 @@ export class Scenery {
       ch.signMats.splice(ch.signMats.indexOf(m.material), 1); // always lit (LED)
       m.material.userData.face = '';
       mats[i] = m.material;
+      at[i] = { x: p.x + p.nx * lat, z: p.z + p.nz * lat, fx: p.tx, fz: p.tz };
     }
   }
 
