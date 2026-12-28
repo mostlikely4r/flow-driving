@@ -16,6 +16,9 @@ import { ringOf, RING } from '../src/junctionDrive.js';
 import { RING_R, arcFor, bodyBoxes, wrap } from '../src/roundabout.js';
 import { NCLASS } from '../src/nroad.js';
 import { KMH, clamp, wrapAngle, mulberry32 } from '../src/util.js';
+import { steerCurvature } from '../src/player.js';
+import { steerKeys } from './lib/keys.js';
+import { touch } from './lib/boxes.js';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const seeds = String(args.seeds || '1,2,3').split(',').map(Number);
@@ -24,21 +27,14 @@ const verbose = args.v != null;
 const failures = [];
 const fail = (m) => failures.length < 40 && failures.push(m);
 
-/** Do two boxes in the world overlap? (separating axes, 5 cm slack) */
-function touch(a, b) {
-  const ax = [[Math.sin(a.yaw), Math.cos(a.yaw)], [Math.sin(b.yaw), Math.cos(b.yaw)]];
-  const dx = b.x - a.x, dz = b.z - a.z;
-  for (const [fx, fz] of ax) for (const [ux, uz] of [[fx, fz], [-fz, fx]]) {
-    const ext = (o) => {
-      const sx = Math.sin(o.yaw), cz = Math.cos(o.yaw);
-      return (Math.abs(sx * ux + cz * uz) * o.len + Math.abs(-cz * ux + sx * uz) * o.width) / 2;
-    };
-    if (Math.abs(dx * ux + dz * uz) > ext(a) + ext(b) - 0.05) return false;
-  }
-  return true;
+/** The gamepad's stick for a heading error: about the same curve at every speed. */
+function stick(err, v) {
+  const kappa = 0.28 * err * Math.max(1, 8 / Math.max(4, v)) * Math.min(1, 64 / Math.max(64, v * v));
+  const share = Math.min(1, Math.abs(kappa) / steerCurvature(1, v, true));
+  return -Math.sign(err) * Math.pow(share, 1 / 1.7); // (player.js bends the stick's travel by 1.7)
 }
 
-function drive(seed) {
+function drive(seed, keys) {
   const sim = createSim({ seed, timeOfDay: 'day', scenario: 'nroad' });
   const { player: p, road } = sim;
   const onc = new Traffic({ dir: -1, density: CONFIG.oncomingDensity, ahead: 2100, behind: 350, seed: seed + 2, limitKmh: 100, spawnBehind: false });
@@ -173,6 +169,8 @@ function drive(seed) {
       }
       hold.tee.player = keep;
     }
+    // (with keys: off the ring at the speed you took it, as the keyboard's circle asks)
+    if (keys && target.kmh <= 32) want = Math.min(want, 25 * KMH);
     if (stopAt < 60) want = Math.min(want, Math.sqrt(2 * 2.5 * stopAt));
     // the car ahead, in the lane or on the ring
     let gap = p.leader ? p.leaderGap : Infinity, vL = p.leader ? p.leader.v : 0;
@@ -197,7 +195,7 @@ function drive(seed) {
     }
     if (gap < 80) want = Math.min(want, Math.max(0, vL + (gap - 3 - p.v * 1.2) * 0.35));
     const dv = want - p.v;
-    const ctl = { steer: clamp(-Math.sign(err) * Math.pow(Math.min(1, Math.abs(err) * 3 * Math.max(1, 8 / Math.max(4, p.v))), 1 / 1.7), -1, 1), throttle: clamp(dv / 3, 0, 1), brake: clamp(-dv / 5, 0, 0.9), analog: true };
+    const ctl = { steer: keys ? steerKeys(p, target) : stick(err, p.v), throttle: clamp(dv / 3, 0, 1), brake: clamp(-dv / 5, 0, 0.9), analog: !keys };
     p.cc.on = false;
     stepSim(sim, dt, ctl);
     T.t += dt;
@@ -267,7 +265,8 @@ function drive(seed) {
   if (T.maxJump > 0.05) fail(`seed ${seed}: the car jumped ${(T.maxJump * 100).toFixed(1)} cm in a frame`);
   if (T.drop) fail(`seed ${seed}: the road's height jumped ${T.drop} times`);
   if (T.crashes) fail(`seed ${seed}: ${T.crashes} collisions`);
-  if (T.touches) fail(`seed ${seed}: cars inside each other in ${T.touches} looks`);
+  // (traffic against traffic is the stick pass's to judge; the keys pass is about your car)
+  if (T.touches && !keys) fail(`seed ${seed}: cars inside each other in ${T.touches} looks`);
   if (T.stand > 2) fail(`seed ${seed}: a car stood ${T.stand.toFixed(1)} s on a ring`);
   if (T.pops) fail(`seed ${seed}: ${T.pops} cars appeared within 300 m`);
   return T;
@@ -277,7 +276,7 @@ function drive(seed) {
  * And back: 1,350 m down the N-road (the motorway asleep), home to the junction,
  * right round its ring to the on-ramp and onto the motorway.
  */
-function back(seed) {
+function back(seed, keys) {
   const sim = createSim({ seed, timeOfDay: 'day', scenario: 'nroad' });
   const { player: p, net } = { player: sim.player, net: sim.net };
   const J = junction(0);
@@ -317,7 +316,7 @@ function back(seed) {
       if (o.travel < o.dExit + 5 && g < 20) want = Math.min(want, Math.max(0, o.v + (g - 3 - p.v * 1.2) * 0.35) * 3.6);
     }
     const err = wrapAngle(Math.atan2(tgt.x - p.x, tgt.z - p.z) - p.yaw), dv = want * KMH - p.v;
-    step({ steer: clamp(-Math.sign(err) * Math.pow(Math.min(1, Math.abs(err) * 3 * Math.max(1, 8 / Math.max(4, p.v))), 1 / 1.7), -1, 1), throttle: clamp(dv / 3, 0, 1), brake: clamp(-dv / 5, 0, 0.9), analog: true });
+    step({ steer: keys ? steerKeys(p, tgt) : stick(err, p.v), throttle: clamp(dv / 3, 0, 1), brake: clamp(-dv / 5, 0, 0.9), analog: !keys });
     for (const ev of drainEvents(sim)) if (ev.type === 'crash') crashes++;
     jump = Math.max(jump, Math.hypot(p.x - lx, p.z - lz) - p.v / 60);
     drop = Math.max(drop, Math.abs(p.y - ly));
@@ -345,9 +344,11 @@ function desc(c, net) {
 const t0 = Date.now();
 const classes = new Set();
 let tees = 0;
-for (const s of seeds) back(s);
-for (const s of seeds) {
-  const T = drive(s);
+const DRIVERS = args.keys === '1' ? [true] : args.keys === '0' ? [false] : [false, true];
+for (const keys of DRIVERS) for (const s of seeds) {
+  if (s === seeds[0]) console.log(keys ? '\nsteering with keys (F-72)' : 'steering with a stick');
+  back(s, keys);
+  const T = drive(s, keys);
   for (const c of T.cls) classes.add(c);
   tees += T.tees;
 }

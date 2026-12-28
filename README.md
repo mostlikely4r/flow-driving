@@ -70,7 +70,9 @@ Everything below is how the simulation works, what to tune, and the tools that c
   a signalling car in, including **you** when you indicate. Flash your lights (F) at a left-lane
   dawdler and they'll move over sooner.
 - **Your car** (`src/player.js`): power/drag physics, auto gearbox, cruise control in 1 km/h steps,
-  optional ACC, curve-following steering assist for keyboard play.
+  optional ACC, curve-following steering assist for keyboard play. Near walking pace full lock is a real
+  car's 5.5 m circle, and from 50 km/h up the steering is as it was (`CONFIG.slowSteer`, F-72). Contact
+  goes by the real angle of your car, and traffic sees all of it when it stands across the road.
 - **Road** (`src/road.js`, `src/scenery.js`): endless procedural A-road with gentle clothoid curves,
   3 lanes plus a hard shoulder, concrete median barrier, guardrails, ditches, polder fields,
   hectometre posts, matrix-sign gantries, blue guide signs, 100 (6-19 h) / 130 (19-6 h) signs,
@@ -116,6 +118,7 @@ npm run junction
 npm run landtest
 npm run roundabout
 npm run nroads
+npm run turnround
 ```
 
 `npm run playtest` is the long one (minutes of traffic per seed, written to `playtests/bot/`).
@@ -125,8 +128,8 @@ speeds, closure throughput, time in a lorry's spray). `wet.<key>=<n>` tries anot
 
 `npm run junction` (about a minute) drives the aansluiting the way a player does — out, round both
 roundabouts, over the bridge, down the far on-ramp and away — and fails on a hole or a step in the
-surface, a wrong height, a missed direction flip or a collision (options: `seeds=1,2,3`). It drives
-the rings alone, with their traffic switched off.
+surface, a wrong height, a missed direction flip or a collision (options: `seeds=1,2,3`). Every seed
+is driven twice, with a stick and with yes/no keys (`keys=0` or `keys=1` for one of them). It drives the rings alone, with their traffic switched off.
 `npm run roundabout` (about 2.5 minutes) lets those roundabouts run on 3 seeds and fails when two
 cars touch on a ring, a ring car stands still for 2 s, the give-way median wait with a clear ring
 is over 0.5 s, a car leaves after less than 1 s of indicator, the on-ramp stops carrying about
@@ -135,7 +138,11 @@ drives on (options: `seeds=1,2,3 min=5`).
 `npm run nroads` (about 1.5 minutes) drives off the motorway and along the N-roads (F-31) on 3 seeds, five
 junctions each with a different arm every time, and once back onto the motorway. It fails on a jump of the car or
 the road, a collision, two cars inside each other, a car standing on a roundabout for 2 s, a car that appears within
-300 m, or a stretch that does not fill again within 60 s (options: `seeds=1,2,3 nodes=5`, `v=1` for details).
+300 m, or a stretch that does not fill again within 60 s (options: `seeds=1,2,3 nodes=5`, `v=1` for details). It
+does so with a stick and with yes/no keys (`keys=0` or `keys=1` for one; two processes take half the time).
+`npm run turnround` (about 15 seconds) checks slow steering (F-72): the circle at each speed, the old steering
+unchanged from 50 km/h, contact exactly where two cars touch, a turn in the N-road with keys and cars from both
+sides, and both directions stopping for a car across the road (options: `seeds=1,2,3`, `v=1`).
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
 `npm run landtest` checks the land beside the road (F-68) over 40 km and three seeds: the ground to 16 m past the
@@ -249,7 +256,7 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
 `node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, a stopped queue in the rain at dusk (`rain-queue`, F-24), plus the open and enclosed land by day, at dusk and by night, and the far landmarks (F-68). A second argument picks some: `day,mark-night`.
 `npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
-`node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` `--at=<metres>` (with `drive`) and `--nroad=<metres>` (with `nroad`: start on the N-road) set the moment.
+`node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` `--at=<metres>` (with `drive`) and `--nroad=<metres>` (with `nroad`: start on the N-road) set the moment, and `--turn` with `--nroad` turns the car round there.
 With `--reel=<name>` the video goes to `runs/reel/` in the main checkout (not in git), where vibeview shows it on the play item that has `- demo: <name>`.
 `node tools/nightroad.js <dir>` shows an empty unlit road lit only by your own lamps, then traffic.
 `node tools/night.js <dir>` shoots the night mood on an unlit stretch and inside a sodium-lit one

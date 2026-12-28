@@ -3,8 +3,8 @@
 // automatic gearbox (for sound). Lateral: kinematic bicycle model with
 // speed-sensitive steering and optional curve-following assist.
 import { CONFIG } from './config.js';
-import { KMH, clamp, wrapAngle } from './util.js';
-import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, nLanes, pavementEdge, inDitch } from './layout.js';
+import { KMH, clamp, smooth01, wrapAngle } from './util.js';
+import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, outerEdgeLine, nLanes, pavementEdge, inDitch } from './layout.js';
 import { landH, landY } from './land.js';
 import { leaderIn, gapBetween, idm } from './traffic.js';
 import { junctionDriveAt } from './junctionDrive.js';
@@ -23,6 +23,7 @@ const WHEEL_R = 0.32;
 const G = 9.81;
 const REV_MAX = 6; // m/s backwards (about 22 km/h)
 const TRACK = 1.56; // m between the wheels across
+const ALIGNED = Math.cos(0.3); // nearer the road's direction than this, a touch is a swipe or a rear-end hit
 
 /** Roughly what a vehicle weighs, from its size (kg). */
 export function massOf(veh) {
@@ -34,6 +35,53 @@ export function massOf(veh) {
   return 1450;
 }
 
+
+/** F-72: how much of the slow steering counts at speed v: 1 at walking pace, exactly 0 from fromKmh up. */
+export function slowShare(v) {
+  const c = CONFIG.slowSteer;
+  return 1 - smooth01((Math.abs(v) / KMH - c.fullKmh) / (c.fromKmh - c.fullKmh));
+}
+
+/** The keyboard's wheel (steerIn, -1..1) as a share of full lock: when slow a tap is smaller and the end steeper. */
+export function keySteer(x, slow) {
+  const a = Math.abs(x);
+  const fast = x * a * 0.6 + x * 0.4;
+  return fast + slow * (x * (0.25 + 0.75 * a * a) - fast);
+}
+
+/** Curvature (1/m, right-positive) for a share of full lock: the tyres' limit at speed, the wheels' lock below it. */
+export function steerCurvature(steer, v, analog, grip = 1) {
+  const c = CONFIG.slowSteer;
+  const key = CONFIG.keyboardLatAccel;
+  const latMax = (analog ? 6.0 : key + slowShare(v) * (Math.max(key, c.keyLatAccel) - key)) * grip;
+  return (steer * latMax) / Math.max(Math.abs(v), Math.sqrt(latMax * c.radius)) ** 2;
+}
+
+/**
+ * Box A against box B, as separating axes: (dx, dz) from B's middle to A's, each
+ * box's unit direction, length and width. Null when they are apart, else how deep
+ * and which way (from B to A) is the shortest way out. 5 cm of slack across.
+ */
+function boxPush(dx, dz, ax, az, lenA, widA, bx, bz, lenB, widB) {
+  if (Math.hypot(dx, dz) > (lenA + lenB) / 2 + 2) return null;
+  const c = Math.abs(ax * bx + az * bz), s = Math.abs(ax * bz - az * bx);
+  let pen = Infinity, nx = 0, nz = 0;
+  for (const [ux, uz, ext] of [
+    [bx, bz, (lenB + c * lenA + s * widA) / 2],
+    [-bz, bx, (widB + c * widA + s * lenA) / 2 - 0.05],
+    [ax, az, (lenA + c * lenB + s * widB) / 2],
+    [-az, ax, (widA + c * widB + s * lenB) / 2 - 0.05],
+  ]) {
+    const d = dx * ux + dz * uz;
+    const q = ext - Math.abs(d);
+    if (q <= 0) return null;
+    if (q >= pen) continue;
+    pen = q;
+    nx = d < 0 ? -ux : ux;
+    nz = d < 0 ? -uz : uz;
+  }
+  return { pen, nx, nz };
+}
 
 /** Small bumps in grass and soil (m), the same field wherever you drive it. */
 function bumps(s, lat) {
@@ -83,6 +131,10 @@ export class Player {
     this.acc = 0;
     this.steerIn = 0; // -1..1 (right +)
     this.steerVis = 0;
+    this.kappa = 0; // the curvature you are steering (1/m, right-positive)
+    // F-72: the room the car takes across the road (half) and along it, wider when it stands across
+    this.halfAcross = this.width / 2;
+    this.alongLen = this.len;
     this.throttle = 0;
     this.brake = 0;
     this.cc = { on: false, set: 100, has: false, integ: 0, out: 0, accMode: false };
@@ -219,6 +271,7 @@ export class Player {
     let dir = this.dir; // (the far ramp's foot may flip it below)
     // ---- steering
     let steer;
+    const slow = slowShare(this.v);
     if (ctl.analog) {
       const a = ctl.steer;
       steer = Math.sign(a) * Math.pow(Math.abs(a), 1.7);
@@ -230,16 +283,15 @@ export class Player {
         const r = Math.sign(target) !== Math.sign(this.steerIn) && this.steerIn !== 0 ? rate * 2.5 : rate;
         this.steerIn += clamp(target - this.steerIn, -r * dt, r * dt);
       } else {
-        this.steerIn += clamp(-this.steerIn, -4 * dt, 4 * dt);
+        const back = 4 + slow * (CONFIG.slowSteer.keyReturnRate - 4);
+        this.steerIn += clamp(-this.steerIn, -back * dt, back * dt);
       }
-      steer = this.steerIn * Math.abs(this.steerIn) * 0.6 + this.steerIn * 0.4;
+      steer = keySteer(this.steerIn, slow);
     }
     const v = Math.max(this.v, 0);
     // off the asphalt the tyres hold far less: the car runs wide
     const grip = this.surface === 'asphalt' ? 1 : this.surface === 'water' ? 0.35 : 0.55;
-    const latMax = (ctl.analog ? 6.0 : CONFIG.keyboardLatAccel) * grip;
-    let kappa = (steer * latMax) / Math.max(Math.abs(this.v), 8) ** 2; // right-positive curvature
-    kappa = clamp(kappa, -0.2, 0.2);
+    const kappa = (this.kappa = steerCurvature(steer, this.v, ctl.analog, grip)); // right-positive
 
     const rp = road.project(this.x, this.z, this.s);
     this.roadH = rp.h;
@@ -345,7 +397,14 @@ export class Player {
     this.latLocal = dir * this.lat;
     // F-65: off the motorway the road's own direction means little (a roundabout,
     // the crossing road): the HUD shows the speed the car is actually doing.
-    this.vAlong = this.drive ? this.v : this.v * Math.cos(wrapAngle(this.yaw - pp.h - (dir < 0 ? Math.PI : 0)));
+    const turned = wrapAngle(this.yaw - pp.h - (dir < 0 ? Math.PI : 0));
+    this.vAlong = this.drive ? this.v : this.v * Math.cos(turned);
+    // F-72: standing across the road you fill more of it (nothing changes at the
+    // angles of an ordinary lane change)
+    const cs = Math.abs(Math.cos(turned)), sn = Math.abs(Math.sin(turned));
+    const across = smooth01((sn - 0.1) / 0.25);
+    this.halfAcross = this.width / 2 + across * ((cs * this.width + sn * this.len) / 2 - this.width / 2);
+    this.alongLen = this.len + across * (cs * this.len + sn * this.width - this.len);
 
     // ---- barriers, and the junction's own surfaces (F-65)
     const hw = this.width / 2;
@@ -473,7 +532,7 @@ export class Player {
     this.laneLo = lo;
     this.wedge = wd;
     this.lane = laneAt(latL, nLanes(), lo);
-    this.lanesOcc = lanesOccupied(latL, hw, 0.3, nLanes(), lo);
+    this.lanesOcc = lanesOccupied(latL, this.halfAcross, 0.3, nLanes(), lo);
     if (this.lanesOcc.length === 0 && this.lane >= 0) this.lanesOcc = [this.lane];
     if (this.net && this.drive) {
       this.lane = this.drive.lane; // (F-31: one lane each way)
@@ -512,7 +571,10 @@ export class Player {
     // ---- proxy for the traffic model
     const px = this.proxy;
     px.u = this.u;
-    px.v = Math.max(0, this.vAlong);
+    // (on an N-road vAlong is the HUD's; turning across it you are barely moving along it)
+    px.v = Math.max(0, this.net && this.drive && !this.drive.ring ? this.v * Math.cos(turned) : this.vAlong);
+    px.len = this.alongLen;
+    px.onStrip = this.lane === -1 || (!this.net && across > 0 && latL + this.halfAcross > outerEdgeLine() + 0.3);
     px.v0 = Math.max(px.v, this.cc.on ? this.cc.set * KMH : px.v) + 0.5;
     px.lanesOcc = this.lanesOcc;
     px.lane = this.lane;
@@ -638,104 +700,111 @@ export class Player {
    */
   collideBodies(list) {
     for (const o of list) {
-      const dx = this.x - o.x, dz = this.z - o.z;
-      if (Math.hypot(dx, dz) > (o.len + this.len) / 2 + 2) continue;
       const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
-      const mx = Math.sin(this.yaw), mz = Math.cos(this.yaw);
-      const c = Math.abs(Math.cos(this.yaw - o.yaw)), s = Math.abs(Math.sin(this.yaw - o.yaw));
-      // along and across each of the two: apart on any of these is no contact,
-      // and the shallowest is the way out (from it to us)
-      let pen = Infinity, nx = 0, nz = 0;
-      for (const [ux, uz, ext] of [
-        [fx, fz, (o.len + c * this.len + s * this.width) / 2],
-        [-fz, fx, (o.width + c * this.width + s * this.len) / 2 - 0.05],
-        [mx, mz, (this.len + c * o.len + s * o.width) / 2],
-        [-mz, mx, (this.width + c * o.width + s * o.len) / 2 - 0.05],
-      ]) {
-        const d = dx * ux + dz * uz;
-        const q = ext - Math.abs(d);
-        if (q >= pen) continue;
-        pen = q;
-        nx = d < 0 ? -ux : ux;
-        nz = d < 0 ? -uz : uz;
-        if (pen <= 0) break;
-      }
-      if (pen <= 0) continue;
-      this.x += nx * pen;
-      this.z += nz * pen;
-      const px = Math.sin(this.yaw), pz = Math.cos(this.yaw);
-      const vx = px * this.v - pz * this.vLat, vz = pz * this.v + px * this.vLat;
-      const closing = -((vx - fx * o.car.v) * nx + (vz - fz * o.car.v) * nz);
-      if (closing <= 0) continue;
-      const m2 = massOf(o.car);
-      const share = m2 / (MASS + m2);
-      const j = 1.15 * closing * share;
-      const wx = vx + nx * j, wz = vz + nz * j;
-      const was = this.v;
-      this.v = wx * px + wz * pz;
-      if (!this.reversing && was >= 0) this.v = Math.max(0, this.v);
-      this.vLat = clamp(-wx * pz + wz * px, -8, 8);
-      o.car.v = Math.max(0, o.car.v - 1.15 * closing * (1 - share) * (fx * nx + fz * nz));
-      this.spin = clamp(this.spin + (px * nz - pz * nx) * 0.08 * closing, -2.2, 2.2);
-      if (this.clock - this.lastHit > 0.9) {
-        this.lastHit = this.clock;
-        this.emit('crash', { strength: clamp(closing / 4, 0.3, 3) });
-      }
+      const hit = boxPush(this.x - o.x, this.z - o.z, Math.sin(this.yaw), Math.cos(this.yaw), this.len, this.width, fx, fz, o.len, o.width);
+      if (!hit) continue;
+      this.x += hit.nx * hit.pen;
+      this.z += hit.nz * hit.pen;
+      this.knock(o.car, massOf(o.car), hit.nx, hit.nz, fx, fz);
     }
   }
 
+  /** Two bodies that met along (nx, nz), from the other to us; the other drives along (fx, fz). */
+  knock(car, m2, nx, nz, fx, fz) {
+    const px = Math.sin(this.yaw), pz = Math.cos(this.yaw);
+    const vx = px * this.v - pz * this.vLat, vz = pz * this.v + px * this.vLat;
+    const closing = -((vx - fx * car.v) * nx + (vz - fz * car.v) * nz);
+    if (closing <= 0) return;
+    const share = m2 === Infinity ? 1 : m2 / (MASS + m2);
+    const j = 1.15 * closing * share;
+    const wx = vx + nx * j, wz = vz + nz * j;
+    const was = this.v;
+    this.v = wx * px + wz * pz;
+    if (!this.reversing && was >= 0) this.v = Math.max(0, this.v);
+    this.vLat = clamp(-wx * pz + wz * px, -8, 8);
+    car.v = Math.max(0, car.v - 1.15 * closing * (1 - share) * (fx * nx + fz * nz));
+    this.spin = clamp(this.spin + (px * nz - pz * nx) * 0.08 * closing, -2.2, 2.2);
+    if (this.clock - this.lastHit > 0.9) {
+      this.lastHit = this.clock;
+      this.emit('crash', { strength: clamp(closing / 4, 0.3, 3) });
+    }
+  }
+
+  /** Move the car in the travel frame: du along the road, dl to its right. */
+  shove(du, dl) {
+    const p = this.road.sample(this.s);
+    const dir = this.dir;
+    this.x += (p.tx * du + p.nx * dl) * dir;
+    this.z += (p.tz * du + p.nz * dl) * dir;
+    this.u += du;
+    this.s = dir * this.u;
+    this.latLocal += dl;
+    this.lat = dir * this.latLocal;
+  }
+
+  /**
+   * Your own direction's traffic, and the arrow-board truck at a closure. They
+   * stand along the road; you are where your heading puts you (F-72). Within
+   * ALIGNED of the road a touch is a side swipe or a rear-end hit; further round
+   * it is two bodies at an angle, as collideBodies has them.
+   */
   collide(traffic) {
-    const hw = this.width / 2;
     const dir = this.dir;
     const hTravel = this.roadH + (dir < 0 ? Math.PI : 0);
+    /** Our box against one along the road, in the travel frame (u, lat): how to get apart, or null. */
+    const meet = (u, lat, len, width) => {
+      const du = this.u - u;
+      if (Math.abs(du) > 25) return null;
+      const e = wrapAngle(this.yaw - hTravel);
+      return boxPush(du, this.latLocal - lat, Math.cos(e), -Math.sin(e), this.len, this.width, 1, 0, len, width);
+    };
+    const aligned = () => Math.cos(this.yaw - hTravel) > ALIGNED;
+    /** The same hit in the world, for a body at an angle. */
+    const angled = (car, m2, hit) => {
+      const p = this.road.sample(this.s);
+      this.shove(hit.nx * hit.pen, hit.nz * hit.pen);
+      this.knock(car, m2, (p.tx * hit.nx + p.nx * hit.nz) * dir, (p.tz * hit.nx + p.nz * hit.nz) * dir, p.tx * dir, p.tz * dir);
+    };
     // lane closures: the arrow-board truck at the start is solid (ours only)
     for (const c of dir > 0 ? traffic.closures || [] : []) {
-      const dlat = c.obs.latLocal - this.latLocal;
-      if (Math.abs(dlat) > c.obs.width / 2 + hw - 0.05) continue;
-      const front = this.u + this.len / 2;
-      if (front > c.s0 && this.u - this.len / 2 < c.s0 + 6.5) {
-        const p = this.road.sample(this.s);
-        const pen = front - c.s0;
-        this.x -= p.tx * pen * dir;
-        this.z -= p.tz * pen * dir;
-        this.u -= pen;
-        this.s = dir * this.u;
-        const hit = this.v;
-        this.v = 0;
-        if (hit > 1 && this.clock - this.lastHit > 0.9) {
-          this.lastHit = this.clock;
-          this.emit('crash', { strength: Math.min(3, hit / 5) });
-        }
+      const hit = meet(c.s0 + 3.25, c.obs.latLocal, 6.5, c.obs.width);
+      if (!hit) continue;
+      if (!aligned()) {
+        angled({ v: 0 }, Infinity, hit);
+        continue;
+      }
+      this.shove(-Math.max(0, this.u + this.len / 2 - c.s0), 0);
+      const was = this.v;
+      this.v = 0;
+      if (was > 1 && this.clock - this.lastHit > 0.9) {
+        this.lastHit = this.clock;
+        this.emit('crash', { strength: Math.min(3, was / 5) });
       }
     }
     // (F-20 slice 4: the end of an acceleration strip is not solid. Past the
     // strip the hard shoulder is just the hard shoulder; the AI's stop marker
     // out at the end of the run-out is AI-only, and nothing here may trap a
     // player who cannot reverse.)
-    const m1 = MASS;
     for (const veh of traffic.vehicles) {
-      const dl = veh.u - this.u;
-      if (Math.abs(dl) > 25) continue;
-      const penL = (veh.len + this.len) / 2 - Math.abs(dl);
-      const dlat = veh.latLocal - this.latLocal;
-      const penW = (veh.width / 2 + hw) - Math.abs(dlat) - 0.05;
-      if (penL <= 0 || penW <= 0) continue;
-      const p = this.road.sample(this.s);
+      const hit = meet(veh.u, veh.latLocal, veh.len, veh.width);
+      if (!hit) continue;
       const m2 = massOf(veh);
-      const share = m2 / (m1 + m2); // how much of a knock we take
+      if (!aligned()) {
+        angled(veh, m2, hit);
+        continue;
+      }
+      const share = m2 / (MASS + m2); // how much of a knock we take
+      const dl = veh.u - this.u, dlat = veh.latLocal - this.latLocal;
       // how far off-centre the other car is, -1..1 (+: to our right)
-      const off = clamp(dlat / (veh.width / 2 + hw), -1, 1);
+      const off = clamp(dlat / ((veh.width + this.width) / 2), -1, 1);
       let impact = 0;
-      if (penW < penL && penW < 1.0) {
+      if (Math.abs(hit.nz) > Math.abs(hit.nx)) {
         // side swipe: push apart, and the sideways speed between the two
         // bounces (our own sideways speed: the heading off the road, and a slide)
         const side = Math.sign(dlat) || 1;
-        const d = -side * penW;
-        this.x += p.nx * d * dir;
-        this.z += p.nz * d * dir;
-        this.latLocal += d;
-        this.lat = dir * this.latLocal;
-        const vSide = -this.v * Math.sin(wrapAngle(this.yaw - hTravel)) + this.vLat;
+        this.shove(0, hit.nz * hit.pen);
+        const e = wrapAngle(this.yaw - hTravel);
+        const vSide = -this.v * Math.sin(e) + this.vLat;
         const closing = vSide * side;
         if (closing > 0) {
           this.vLat -= side * (1 + 0.3) * closing * share;
@@ -747,13 +816,11 @@ export class Player {
         veh.v = Math.max(0, veh.v + dv * 0.12 * (1 - share));
         // the contact is ahead of or behind our middle: the nose swings
         this.spin = clamp(this.spin + side * Math.sign(dl) * 0.12 * Math.max(closing, 0.5) * share, -2.2, 2.2);
-        this.yaw -= wrapAngle(this.yaw - hTravel) * 0.2;
+        // sliding along it lays you along it, when you were nearly so already
+        this.yaw -= e * 0.2 * (1 - smooth01((Math.abs(e) - 0.1) / 0.2));
       } else if (dl > 0) {
         // we ran into the one ahead: momentum shared, a little bounce (e 0.15)
-        this.x -= p.tx * penL * dir;
-        this.z -= p.tz * penL * dir;
-        this.u -= penL;
-        this.s = dir * this.u;
+        this.shove(hit.nx * hit.pen, 0);
         const vRel = this.v - veh.v;
         if (vRel > 0) {
           this.v -= (1 + 0.15) * vRel * share;
@@ -765,7 +832,7 @@ export class Player {
         }
       } else {
         // hit from behind: the same, the other way round
-        veh.u -= penL;
+        veh.u -= hit.pen;
         const vRel = veh.v - this.v;
         if (vRel > 0) {
           this.v += (1 + 0.15) * vRel * share;

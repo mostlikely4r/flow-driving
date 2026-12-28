@@ -19,6 +19,7 @@ import { createSim, stepSim, drainEvents } from '../src/session.js';
 import { Traffic } from '../src/traffic.js';
 import { junction, exitPath, rampPath, mirrorS, RAMP_TOP_LAT, crossRoadY } from '../src/junctions.js';
 import { ringsOf, surfaceAt, RING, ARM_END } from '../src/junctionDrive.js';
+import { steerKeys } from './lib/keys.js';
 
 // The probe drives the rings alone (it never gives way): the traffic on them is
 // checked by `npm run roundabout` (F-31 5.4).
@@ -104,7 +105,7 @@ function surfaceTable() {
 
 
 // ---------------------------------------------------------------- the drive
-function run(seed) {
+function run(seed, keys) {
   CONFIG.lanes = 3;
   CONFIG.trafficDensity = 10;
   CONFIG.junctionDrive = true;
@@ -122,8 +123,11 @@ function run(seed) {
   // a clear gap at the far ramp's foot, so the merge is not a gamble (the probe
   // tests the surfaces and the flip, not your gap choice)
   const mergeS = mirrorS(J, J.s0);
-  onc.vehicles = onc.vehicles.filter((v) => Math.abs(-v.u - mergeS) > 250);
-  onc.buildLanes(null);
+  const clearGap = () => {
+    onc.vehicles = onc.vehicles.filter((v) => Math.abs(-v.u - mergeS) > 250);
+    onc.buildLanes(null);
+  };
+  clearGap();
   sim.journal.start({ kind: 'bot', driver: 'junction', seed, scenario: 'junction', player: p, recordFps: false });
 
   const latC = RAMP_TOP_LAT();
@@ -174,13 +178,13 @@ function run(seed) {
     const dx = tgt.x - p.x, dz = tgt.z - p.z;
     const desired = Math.atan2(dx, dz);
     const err = wrapAngle(desired - p.yaw);
-    const steer = clamp(-err * 3.0, -1, 1);
+    const steer = keys ? steerKeys(p, tgt) : clamp(-err * 3.0, -1, 1);
     // keep some distance to the car ahead (the oncoming traffic's, once you are on it)
     const lead = p.leader;
-    const wantKmh = lead && p.leaderGap < 90 ? Math.min(tgt.kmh, lead.v / KMH + 8) : tgt.kmh;
+    const wantKmh = lead && p.leaderGap < 90 ? Math.min(tgt.kmh, lead.v / KMH + (p.dir < 0 && !p.drive ? clamp((p.leaderGap - 25) / 3, -15, 8) : 8)) : tgt.kmh;
     const want = wantKmh * KMH;
     const dv = want - p.v;
-    const ctl = { steer, throttle: clamp(dv / 4, 0, 1), brake: clamp(-dv / 6, 0, 0.85), analog: true };
+    const ctl = { steer, throttle: clamp(dv / 4, 0, 1), brake: clamp(-dv / 6, 0, 0.85), analog: !keys };
     p.cc.on = false;
     stepSim(sim, dt, ctl);
     for (const ev of drainEvents(sim)) {
@@ -193,11 +197,13 @@ function run(seed) {
     yMax = Math.max(yMax, p.y);
     if (p.drive) {
       kinds.set(p.drive.kind, (kinds.get(p.drive.kind) || 0) + dt);
-      if (p.drive.kind === 'island') fail(`seed ${seed}: drove across the island at t ${t.toFixed(1)} s`);
+      if (p.drive.kind === 'island') fail(`seed ${seed}${keys ? ' (keys)' : ''}: drove across the island at t ${t.toFixed(1)} s`);
     } else if (Math.abs(p.latLocal) > 18) nullOffBand++;
     if (flipT == null && p.dir < 0) {
       flipT = t;
       flipS = p.s;
+      // (and again now: three minutes on, others have driven into it)
+      clearGap();
     }
     if (p.dir < 0 && Math.abs(p.latLocal) < 16) inLanes++;
     if (p.v < 0.5) stuckT += dt;
@@ -208,7 +214,7 @@ function run(seed) {
     }
     if (i >= wp.length - 1 && t > 1) break;
   }
-  const tag = `seed ${seed}`;
+  const tag = `seed ${seed}${keys ? ' (keys)' : ''}`;
   if (i < wp.length - 1) fail(`${tag}: only reached waypoint ${i}/${wp.length}`);
   if (flipT == null) fail(`${tag}: never reached the other carriageway`);
   else {
@@ -240,9 +246,10 @@ function run(seed) {
 const t0 = Date.now();
 const tab = surfaceTable();
 console.log(`surfaces: ${tab.kinds.join(', ')}; biggest step ${tab.maxStep.toFixed(2)} m${tab.at ? ` at ${tab.at}` : ''}`);
-for (const seed of seeds) {
-  const r = run(seed);
-  console.log(`seed ${seed}: y ${r.yMin.toFixed(2)}..${r.yMax.toFixed(2)} m, ${r.kinds.join('/')}, flip at ${r.flipT ? r.flipT.toFixed(1) + ' s' : 'never'}`);
+const DRIVERS = args.keys === '1' ? [true] : args.keys === '0' ? [false] : [false, true];
+for (const keys of DRIVERS) for (const seed of seeds) {
+  const r = run(seed, keys);
+  console.log(`seed ${seed}${keys ? ' (keys)' : ''}: y ${r.yMin.toFixed(2)}..${r.yMax.toFixed(2)} m, ${r.kinds.join('/')}, flip at ${r.flipT ? r.flipT.toFixed(1) + ' s' : 'never'}`);
 }
 console.log(`\n${failures.length === 0 ? 'PASS' : 'FAIL'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 for (const f of failures) console.log(`  ${f}`);

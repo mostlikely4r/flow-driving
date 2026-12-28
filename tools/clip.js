@@ -5,6 +5,7 @@
 //               checkout, where vibeview finds it (20 to 40 s is a good length)
 //   --tod=day|grey|dusk|night, --rain, --density=<n>, --at=<metres>  the light, the weather, the traffic, where it starts
 //   --nroad=<m> with the scenario nroad: start that far along the N-road, at 80 (nobody steers: stop before the ring)
+//   --turn with --nroad: turn round in the road with the arrow keys, traffic and all (F-72)
 // overlay 'map' shows the lane map with the time-space diagram instead.
 // Builds the working tree in a temp folder first, so it never shows an old dist/. A page error fails
 // it, and the old video stays. Needs Edge or Chrome, and ffmpeg on PATH (puppeteer's screencast uses it).
@@ -16,12 +17,13 @@ import { dirname, join } from 'node:path';
 import { build, preview } from 'vite';
 import { browserPath } from './lib/browser.js';
 import { SCENARIOS } from '../src/scenarios.js';
+import { turnKeys } from './lib/turn.js';
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', outArg] = args.filter((a) => !a.startsWith('--'));
 const quit = (msg) => { console.error(msg); process.exit(2); };
-const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad'].includes(k));
+const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn'].includes(k));
 if (unknown) quit(`unknown flag --${unknown}`);
 if (name !== 'drive' && !SCENARIOS[name]) quit(`no scenario "${name}": drive, ${Object.keys(SCENARIOS).join(', ')}`);
 if (!(+secs > 0)) quit('seconds must be a number');
@@ -29,6 +31,8 @@ if (flags.reel && !/^[\w-]+$/.test(flags.reel)) quit('--reel=<name>: letters, di
 if (flags.tod && !['day', 'grey', 'dusk', 'night'].includes(flags.tod)) quit('--tod is day, grey, dusk or night');
 if (flags.at && name !== 'drive') quit('--at is for drive: a scenario has its own place');
 if (flags.nroad && (name !== 'nroad' || !(+flags.nroad > 0))) quit('--nroad=<metres> goes with the scenario nroad');
+
+if (flags.turn && !flags.nroad) quit('--turn goes with --nroad=<metres>');
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 const out = flags.reel ? join(dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')), 'runs', 'reel', `${flags.reel}.mp4`) : outArg ?? `shots/${name.replace(/:/g, '-')}.mp4`;
@@ -76,6 +80,7 @@ try {
   for (let i = 0; i < presses; i++) await page.keyboard.press('KeyV');
   if (name === 'drive') await sleep(1500);
   const rec = await page.screencast({ path: webm });
+  if (flags.turn) await page.evaluate(driveTurn, turnKeys.toString());
   const t0 = Date.now();
   await sleep(+secs * 1000);
   seconds = (Date.now() - t0) / 1000;
@@ -95,4 +100,43 @@ try {
   await server?.close();
   rmSync(part, { force: true });
   rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+/** In the page: hold the real arrow keys the way turnround.js does. */
+function driveTurn(source) {
+  const turnKeys = new Function(`return ${source.replace('export ', '')}`)();
+  const { player: p, sim } = window.__game;
+  const E = sim.net.at, dir = p.dir, way = {}, held = {};
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const goal = E.line.sample(p.s).h + (dir > 0 ? Math.PI : 0);
+  const CODES = { throttle: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+  p.cc.on = false;
+  const near = (m) => {
+    let hit = false;
+    sim.net.eachCar((car, poseAt) => {
+      const q = poseAt(0);
+      const x = q.x - p.x - Math.sin(p.yaw) * m, z = q.z - p.z - Math.cos(p.yaw) * m;
+      if (Math.hypot(x, z) < car.len / 2 + 1.5) hit = true;
+    });
+    return hit;
+  };
+  setInterval(() => {
+    let free = true;
+    for (const v of sim.net.live.get(E).tr[-p.dir].vehicles) {
+      const d = -p.dir * p.s - v.u;
+      if (d > -8 && d / Math.max(5, v.v) < 5) free = false;
+    }
+    const w = E.line.toWorld(p.s - dir * Math.min(26, 8 + p.v * 0.7), -dir * E.C.off, {});
+    const a = wrap(Math.atan2(w.x - p.x, w.z - p.z) - p.yaw);
+    const want = (-2 * Math.sin(a)) / Math.max(8, p.v), tol = 0.5 / Math.max(25, p.v * p.v);
+    const keys = turnKeys(way, p, {
+      left: wrap(goal - p.yaw), half: E.C.half, h: E.line.sample(p.s).h, go: free, front: near(3), back: near(-3),
+      steer: want > tol && p.kappa < want - tol ? 1 : want < -tol && p.kappa > want + tol ? -1 : 0,
+    });
+    for (const k of Object.keys(CODES)) {
+      if (!!held[k] === keys[k]) continue;
+      held[k] = keys[k];
+      window.dispatchEvent(new KeyboardEvent(keys[k] ? 'keydown' : 'keyup', { code: CODES[k] }));
+    }
+  }, 16);
 }

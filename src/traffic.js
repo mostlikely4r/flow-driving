@@ -674,7 +674,8 @@ export class Traffic {
       for (const li of player.lanesOcc) if (li >= 0 && li < N) this.lanes[li].push(player);
       // On the hard shoulder inside a ramp's span (strip and run-out), or on an
       // exit lane (F-21): the lane −1 cars must see you.
-      if (player.lane === -1) {
+      // (F-72: or standing across lane 0 and it)
+      if (player.lane === -1 || player.onStrip) {
         const s = this.dir * player.u;
         if (this.ramps.some((r) => s >= r.s0 - 20 && s <= r.sEnd + 20)
           || this.exits.some((x) => s >= x.sStart - 20 && s <= x.sGore + 20)) this.strip.push(player);

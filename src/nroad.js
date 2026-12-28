@@ -1058,7 +1058,11 @@ export class NroadNet {
         p.u = p.dir * p.s;
         p.latLocal = p.dir * p.lat;
         p.proxy.u = p.u;
-        p.proxy.lanesOcc = p.lanesOcc = [];
+        // (F-72: seen at once from both sides, also in the step where it flips)
+        const d = this.surface(p);
+        p.proxy.lanesOcc = p.lanesOcc = d.occ;
+        p.proxy.lane = p.lane = d.lane;
+        p.proxy.v = Math.max(0, -c * p.v);
       }
     }
     return false;
@@ -1097,7 +1101,7 @@ export class NroadNet {
     }
     if (!out.ring) {
       // your half of the road is the lane; on the other half you are in the way
-      const x = p.latLocal, hw = p.width / 2;
+      const x = p.latLocal, hw = p.halfAcross;
       if (x + hw > 0.1 && x - hw < C.half + 0.3) out.occ = [0];
       if (x > 0 && x < C.half + 0.5) out.lane = 0;
     }
@@ -1177,9 +1181,9 @@ export class NroadNet {
     const onE = this.at ? this.live.get(this.at) : null;
     if (onE && !(p.drive && p.drive.ring)) {
       // on the other half of the road you are what the oncoming cars brake for
-      const x = p.latLocal, hw = p.width / 2;
+      const x = p.latLocal, hw = p.halfAcross;
       if (x - hw < -0.15 && x + hw > -onE.edge.C.half) {
-        onE.tr[-p.dir].phantoms.push({ u: -p.dir * p.s, v: 0, len: p.len, acc: 0, isObstacle: true, lane: 0, targetLane: 0, state: 'none', v0: 0, a: 1, b: 2, T: 1, s0: 2, type: 'obstacle' });
+        onE.tr[-p.dir].phantoms.push({ u: -p.dir * p.s, v: 0, len: p.alongLen, acc: 0, isObstacle: true, lane: 0, targetLane: 0, state: 'none', v0: 0, a: 1, b: 2, T: 1, s0: 2, type: 'obstacle' });
       }
     }
     for (const l of this.live.values()) {

@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-50 · Slow steering, and turning round on the N-road · build
-- state: in progress
-- who: strong
-- backlog: F-72
-- added: 2026-12-28
-
-The faults, their causes and what is wanted are in F-72. A tight, smooth steering range at low speed for keyboard and gamepad,
-and contact with every car at your real angle. The junction and N-road tests also drive with yes/no keys, and a new check turns
-the car round on the N-road with traffic near. Steering at motorway speed stays as it is. Not at the same time as Q-24.
-
-Tier strong: how steering feels is judged while building.
-
 ## Q-51 · Traffic that deals with a blocked road · spec
 - state: queued
 - who: pair
@@ -195,6 +183,16 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-50 · Slow steering, and turning round on the N-road · build
+- state: done
+- done: 2026-12-28
+- who: strong
+- backlog: F-72
+- added: 2026-12-28
+
+Built from F-72, without a plan: a real turning circle at low speed, contact at your real angle, traffic that sees all of your car, and
+checks that steer with keys. To try: P-21.
 
 ## Q-46 · Crash, the throwaway test · build
 - state: done

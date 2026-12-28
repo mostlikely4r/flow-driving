@@ -1474,7 +1474,7 @@ lorry in at Bunnik and it thanked you." No points, levels or unlocks. The moment
 Proefrit (F-37) already recognise much of it. Belongs with trip mode (F-34) and navigation (F-33).
 
 ## F-72 · Slow steering, and turning round on the N-road
-- status: idea
+- status: built
 - priority: P0
 - value: 5
 - effort: M
@@ -1497,6 +1497,21 @@ failed on a phantom collision, with traffic driving through the car. Both measur
 Wanted: full lock near a real car's 5.5 m radius at walking pace, passing smoothly into today's limit at speed; a build-up
 on the keyboard where a tap stays small and holding turns further, tuned for yes/no keys; real angles for contact with
 every car; traffic that sees the whole of a car standing across the road. Steering at motorway speed must not change.
+
+Built 2026-12-28 (Q-50), straight from this item:
+
+- **Steering** (`CONFIG.slowSteer`, `steerCurvature` in `src/player.js`): full lock is a 5.5 m radius up to about 18 km/h on the keyboard
+  and 20 on a gamepad, then the tyres' limit. The keyboard's limit is 5 m/s² below 22 km/h and blends back to 3.2 at 50: 10 m at 25,
+  15 m at 30. A short tap turns the car as little as before, holding turns in ever faster, and the wheel comes back more slowly. From
+  50 km/h (keyboard) and 29 km/h (gamepad) it is the old formula to the last digit.
+- **Contact:** your own direction's cars and the arrow-board truck go by your real angle. Within 17° of the road a touch is still the
+  old side swipe or rear-end hit; the turn back along the road fades out over the same angles.
+- **Being seen:** standing across the road you fill the lanes and the length you really cover, for both directions and in the step where
+  your own direction flips. Nothing changes at the angles of a lane change.
+- **Checks:** `npm run turnround` is new; `junction` and `nroads` drive every seed with a stick and with keys. Traffic baselines identical.
+
+A turn on the N-road takes one time in reverse: the road is 7.2 m wide and the circle 11. Cars stop for you and wait; what they do
+after that is F-73.
 
 ## F-73 · Traffic that deals with a blocked road
 - status: idea

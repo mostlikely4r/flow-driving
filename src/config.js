@@ -155,6 +155,16 @@ export const DEFAULTS = {
   steeringAssist: 2, // 0: raw, 1: follows road curve, 2: also straightens after release
   keyboardSteerRate: 1.7, // how fast keyboard steering ramps in (1/s)
   keyboardLatAccel: 3.2, // lateral g at full keyboard lock (m/s^2)
+  // F-72: near walking pace the front wheels' lock is the limit, not the grip. The
+  // keyboard blends from the two numbers above into these between fromKmh and
+  // fullKmh; at fromKmh and over nothing here counts.
+  slowSteer: {
+    radius: 5.5, // m, the turning circle's radius at full lock (keyboard and gamepad)
+    fromKmh: 50,
+    fullKmh: 22,
+    keyLatAccel: 5, // m/s^2 at full keyboard lock
+    keyReturnRate: 2.4, // how fast the wheel comes back when you let go (1/s; 4 at speed)
+  },
   ccStepSmall: 1,
   ccStepBig: 5,
   adaptiveCruise: false, // ACC (keeps distance). Classic CC when false.
