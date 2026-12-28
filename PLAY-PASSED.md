@@ -4,6 +4,18 @@
 
 ## Passed
 
+## P-5 · Driver rules: read the audit, then watch a car edge over
+- from: Q-20
+- plan: docs/specs/F-53-driver-rules.md
+- added: 2026-11-28
+- passed: 2026-12-24
+
+Open `docs/specs/F-53-audit.md` and read the verdict table top to bottom (a few minutes): every rule
+you described in the talk should be there, with "conforms" only where you'd agree from driving. Then
+read step 5 and, to see the jerk it explains, `npm run dev` with `?scenario=wave` (or free play at
+traffic 12+) and watch a car in the middle lane a few lengths ahead from the cockpit: it slides 10 cm
+toward the line at one speed, stops dead, sometimes slides back. Then pick the slices to spec.
+
 ## P-4 · Rain: spray behind a lorry, the traffic spreading out
 - from: Q-14
 - plan: docs/specs/F-24-rain.md

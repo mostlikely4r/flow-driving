@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-20 · A crash that convinces: the test
 - from: Q-46
 - plan: docs/specs/F-70-crash.md
 - added: 2026-12-28
 - blocks: yes
 - demo: crash
+- passed: 2026-12-28
 
 `node spikes/crash/build.js`, open `spikes/crash/crash.html`, sound on. Do 1, 2, 3 and 8 from the seat, then 9 a few times (arrow keys). Does
 it make you wince? Does anything look like a toy? Is the silence afterwards right? No tool could judge the sound: is it a crash, or a noise?
-
-## Passed
 
 ## P-19 · Lamps doubled in the wet road
 - from: Q-45
@@ -128,15 +129,3 @@ after the ones in front of them; once past the closure you're back near 100 with
 metres. Watch the zip at the end of the closed lane: one car each way. The closure itself still
 jams more than a real one (also at Traffic 9): that is Q-25. Free play at Traffic 20+ is busier
 than before, as the spawner now reaches the setting.
-
-## P-5 · Driver rules: read the audit, then watch a car edge over
-- from: Q-20
-- plan: docs/specs/F-53-driver-rules.md
-- added: 2026-11-28
-- passed: 2026-12-24
-
-Open `docs/specs/F-53-audit.md` and read the verdict table top to bottom (a few minutes): every rule
-you described in the talk should be there, with "conforms" only where you'd agree from driving. Then
-read step 5 and, to see the jerk it explains, `npm run dev` with `?scenario=wave` (or free play at
-traffic 12+) and watch a car in the middle lane a few lengths ahead from the cockpit: it slides 10 cm
-toward the line at one speed, stops dead, sometimes slides back. Then pick the slices to spec.
