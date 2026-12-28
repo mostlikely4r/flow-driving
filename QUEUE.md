@@ -2,6 +2,51 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-50 · Slow steering, and turning round on the N-road · build
+- state: queued
+- who: strong
+- backlog: F-72
+- added: 2026-12-28
+
+The faults, their causes and what is wanted are in F-72. A tight, smooth steering range at low speed for keyboard and gamepad,
+and contact with every car at your real angle. The junction and N-road tests also drive with yes/no keys, and a new check turns
+the car round on the N-road with traffic near. Steering at motorway speed stays as it is. Not at the same time as Q-24.
+
+Tier strong: how steering feels is judged while building.
+
+## Q-51 · Traffic that deals with a blocked road · spec
+- state: queued
+- who: pair
+- after: Q-50
+- backlog: F-73
+- added: 2026-12-28
+
+Stopping, waiting, honking, backing up or steering round, and how patience differs per driver.
+
+Tier pair: what a Dutch driver does here comes from the user.
+
+## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
+- state: queued
+- who: pair
+- backlog: F-53
+- added: 2026-12-28
+
+What is left of the audit's slice B (R27, R28), plus drivers who lean out to look past the vehicle ahead. Settle how far over
+the line a distracted driver goes, how often, and what the car beside them does.
+
+Tier pair: how much is believable is the user's call.
+
+## Q-53 · Wheels that turn · build
+- state: queued
+- who: strong
+- backlog: F-36
+- added: 2026-12-28
+
+Wheels that roll with the speed on your own car and on traffic, and front wheels that point where the car steers. The way in
+is in F-36; `npm run perf` keeps its limits.
+
+Tier strong: graphics, judged by eye.
+
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
 - state: queued
 - who: cheap
@@ -86,8 +131,20 @@ Tier strong: mixing by measurement only, without being able to listen.
 
 From what the user said about the test: your car and the cars you hit leave the traffic for the crash, the traffic
 behind stops and zips past, and the drive ends.
+Added 2026-12-28: crashes between other cars ahead of you too, by a button or a low chance (F-70). What follows a crash is Q-54.
 
 Tier pair: it depends on the user's verdict.
+
+## Q-54 · Crash, the story after: the phases you come across · spec
+- state: queued
+- who: pair
+- backlog: F-74
+- added: 2026-12-28
+
+Step 1 of F-74 only: the fixed phases, by a low chance or a scenario, on top of the closures. Look up how Rijkswaterstaat and the
+emergency services do it first.
+
+Tier pair: which moments to show, and how much, is the user's choice.
 
 ## Q-48 · Train, steps 1–4: the track and the intercity · build
 - state: queued
@@ -133,6 +190,7 @@ Tier pair: this sets the shape of a whole drive.
 
 Two kilometres where the old A12 meets the guideway. Read the pictures back to the user and get a yes on the
 concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
+Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-80).
 
 Tier pair: slice 1 missed the drawing because it was specced without that.
 

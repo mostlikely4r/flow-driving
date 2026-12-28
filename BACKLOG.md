@@ -673,7 +673,7 @@ sheet.
 
 ## F-36 · Wheels that turn
 - status: idea
-- priority: P3
+- priority: P1
 - value: 3
 - effort: M
 - risk: Med
@@ -688,6 +688,8 @@ draw-call worry it was parked on is out of date since F-54: traffic is one insta
 shape, so spinning wheels in traffic are one or two extra batches (tyre, rim) with four instances
 per car, not 8 more meshes per car; `npm run perf` keeps the 1,500 budget honest. The player's car
 and the cast viewer still use the per-mesh path, so they are the cheap place to start.
+
+Raised to P1 on 2026-12-28, after a drive: it shows on every car. Queued as Q-53.
 
 ## F-37 · Proefrit (playtest loop)
 - status: building
@@ -805,6 +807,8 @@ A cloverleaf junction between two motorways, including weaving traffic. Split ne
 Was numbered F-32 in the old backlog, which clashed with the lane map; renumbered when the backlog
 moved to the vibeview format.
 
+Asked for again on 2026-12-28. Needs a motorway that passes over something, so F-77 comes first.
+
 ## F-42 · Suburbs and city
 - status: parked
 - milestone: Horizon
@@ -919,6 +923,8 @@ switch can stay as a toy. Slices 2 to 4 as specced are on hold. A new spec (Q-38
 two kilometres where the old A12 meets the guideway, with ordinary cars on it, one terraced hill by the
 water and freight sliding into its tunnel (M5).
 
+2026-12-28: wedge and other future cars asked for; they go into the Q-38 talk, with the carrier (F-80).
+
 ## F-49 · Rail line beside the motorway
 - status: specced
 - priority: P1
@@ -952,6 +958,8 @@ Aircraft low overhead on a stretch near an airport (like the A4 along Schiphol),
 climbing out, with the sound. Present-day first; it is also the twin that F-48's future aircraft
 need.
 
+2026-12-28: a plane you drive onto and park in, in the future world, is the far end of F-80.
+
 ## F-51 · Harbour stretch with ships
 - status: parked
 - pillar: Authentic
@@ -978,7 +986,7 @@ frames. Done: `slipAngle` in `util.js` caps the drawn slip at 8.6° and both vie
 `castStage`) use it. Render only; the traffic numbers do not move.
 
 ## F-53 · Driver rules: what a sane driver does
-- status: built
+- status: building
 - priority: P1
 - value: 5
 - effort: M
@@ -1011,6 +1019,10 @@ Slice B's drift built 2026-12-14 (Q-30): the pre-move drift is a smooth second-o
 least 3 s (`driftHoldS`), and after a flash the half-drift is skipped; a new car starts at its
 wander phase. `simtest` probes the lateral speed and wish drifts; the rest of the sim is unchanged.
 Wander and attention states (R27, R28) stay for later.
+
+Drive of 2026-12-28: cars on the motorway and N-roads look stuck on a line, where the line should be
+what they steer toward, not match. Wanted: visible drift in the lane, distracted drivers who go over the line now and
+then (R27, R28), and, new, a driver who leans out to look past the vehicle ahead. Q-52. Cars that really steer are F-82.
 
 ## F-54 · Draw calls: one mesh per vehicle
 - status: built
@@ -1132,6 +1144,8 @@ level. Like the A12 over the IJssel or the A16 over the Hollands Diep. Smaller t
 stretch along a harbour): one crossing, water to the horizon and a few boats on simple paths.
 The sim doesn't change, though a bridge is a natural place for wind warnings later. Also a twin
 for F-48: what a promised-now river crossing and its ships would look like. Added 2026-11-26.
+
+2026-12-28: asked for again (roads over something). F-77 comes first: it is the first motorway that passes over something.
 
 ## F-59 · Buses and exceptional transport
 - status: idea
@@ -1442,6 +1456,10 @@ Q-46: a throwaway test with our own flat sliding model. Q-47: the spec for the g
 Built 2026-12-28 (Q-46): the test, `spikes/crash/`: nine set crashes with bent metal, sound and cars that go round you. The game itself is
 unchanged. To try: P-20.
 
+P-20 passed 2026-12-28. From the drive of the same day: crashes between other cars, seen ahead of you, belong in the
+game too, by a button or a low chance, so you can practise reacting to one. Q-47 has to cover those, not only your car and
+the cars you hit. Cars that flip are wanted too, as a later slice: the test's model is flat. What follows a crash is F-74.
+
 ## F-71 · Logbook
 - status: idea
 - priority: P2
@@ -1454,3 +1472,179 @@ unchanged. To try: P-20.
 The car keeps a line or two per drive in plain words: "A12, rain. 14 minutes behind a caravan. Let a
 lorry in at Bunnik and it thanked you." No points, levels or unlocks. The moment detectors behind
 Proefrit (F-37) already recognise much of it. Belongs with trip mode (F-34) and navigation (F-33).
+
+## F-72 · Slow steering, and turning round on the N-road
+- status: idea
+- priority: P0
+- value: 5
+- effort: M
+- risk: Low
+- pillar: Present
+- milestone: M3
+
+From the drive of 2026-12-28: roundabouts can't be taken properly, and turning round on the N-road
+failed on a phantom collision, with traffic driving through the car. Both measured the same day:
+
+- **Steering.** `player.update` floors the speed at 8 m/s in `kappa = steer * latMax / max(|v|, 8)²`. On the keyboard
+  (`keyboardLatAccel` 3.2) full lock is a 20 m radius at any speed up to 29 km/h; a gamepad gets 10.7 m. The roundabout's
+  lane runs at about 15 m, the N-road's asphalt is 7.2 m wide. `npm run junction` and `npm run nroads` steer with
+  `analog: true`, so they never saw it.
+- **Collision.** `collide()` treats the player as lying along the road whatever its heading. Sideways, a car of your own
+  direction hits up to 1.5 m early along the road and drives through your nose and tail across it. A side touch also turns
+  you back toward the road by 20% per step (18° at 90°). `collideBodies()` already does it right with real angles, for
+  oncoming cars and rings.
+
+Wanted: full lock near a real car's 5.5 m radius at walking pace, passing smoothly into today's limit at speed; a build-up
+on the keyboard where a tap stays small and holding turns further, tuned for yes/no keys; real angles for contact with
+every car; traffic that sees the whole of a car standing across the road. Steering at motorway speed must not change.
+
+## F-73 · Traffic that deals with a blocked road
+- status: idea
+- priority: P1
+- value: 4
+- effort: M
+- risk: Med
+- pillar: Authentic
+- milestone: M3
+
+From the drive of 2026-12-28. When something blocks the road, such as your own car turning in the middle of an N-road,
+drivers stop in time, wait, honk when it takes long, and back up or steer round when that is the way out. Today they react to your horn but
+never use their own or reverse. Patience differs per archetype. Builds on F-72, which makes them see the whole car.
+
+## F-74 · Crash: the story after
+- status: idea
+- priority: P1
+- value: 5
+- effort: L
+- risk: Med
+- pillar: Authentic
+- milestone: M4
+
+From the drive of 2026-12-28. The game is partly about practising and having the experience in a safe situation, so a crash
+shows what follows: the crash, emergency services, the proper closure, the cleanup, the lane open again.
+
+1. **Come across one.** One fixed phase at a time, by a low chance or a scenario: just happened (hazard lights, people behind
+   the guardrail), emergency services with red crosses, closed off with a tow truck, cleaning up. Builds on the closures
+   (F-22) and doesn't need the crash model.
+2. **See it happen** ahead of you, by a button or a low chance, and react or not. The crash itself is F-70.
+3. **Watch it unfold:** the phases run into each other while you stand in the queue.
+4. **Your own crash** as the end of a drive: the same phases from your side, up to the ride in the tow truck, police car or
+   ambulance, with short texts on what happened, the risks and the rules that help avoid it.
+
+The drive still ends after your own heavy crash (decided in F-70). The recap is calm and specific, from what the drive
+recorded: no score and no telling-off. Rare by default. Check Dutch procedure and advice against official sources in the spec.
+
+## F-75 · Cars that differ in width
+- status: idea
+- priority: P2
+- value: 2
+- effort: S
+- risk: Low
+- pillar: Authentic
+- milestone: M4
+
+From the drive of 2026-12-28. Passenger cars run from 1.78 m (hatch) to 1.90 m (SUV) in `src/variants.js`, too close to see.
+Add a narrow city car and a wide SUV, and spread the rest.
+
+## F-76 · Traffic lights and bigger roundabouts
+- status: idea
+- priority: P2
+- value: 4
+- effort: L
+- risk: Med
+- pillar: Authentic
+- milestone: M3
+
+From the drive of 2026-12-28. Junctions at the top of an exit or on an N-road with traffic lights and lanes to choose from,
+and larger roundabouts with two lanes. Traffic lights were left for later in F-31.
+
+## F-77 · Junction under the motorway
+- status: idea
+- priority: P2
+- value: 4
+- effort: L
+- risk: Med
+- pillar: Authentic
+- milestone: M3
+
+From the drive of 2026-12-28. The reverse of today's junction: the motorway lies on an embankment, the exit goes down to the
+roundabouts, and the other road passes under the motorway in a short tunnel. The first motorway that passes over something, so
+it comes before the klaverblad (F-41) and the river bridge (F-58).
+
+To check in the spec: the motorway is flat today; lowering the land and the other road around it may look the same from the
+seat as raising the motorway, for much less work.
+
+## F-78 · A motorway split with land instead of a huge bridge
+- status: idea
+- priority: P2
+- value: 3
+- effort: M
+- risk: Med
+- pillar: Authentic
+- milestone: M4
+
+From the drive of 2026-12-28. The split (F-30) takes the branch's oncoming side over a huge flyover, where a real one is mostly
+shaped with land: banks, roads that rise and sink slowly, a short crossing.
+
+## F-79 · Buildings up close, and trees and walls you can hit
+- status: idea
+- priority: P2
+- value: 3
+- effort: L
+- risk: Med
+- pillar: Present
+- milestone: M4
+
+From the drive of 2026-12-28. Since you can leave the motorway, houses and distribution centres are seen from close by and
+don't hold up. Better models near the road, and collisions with buildings and trees, which have none today.
+
+## F-80 · Carried along: park on something that takes you
+- status: idea
+- priority: P2
+- value: 4
+- effort: XL
+- risk: High
+- pillar: Present
+- milestone: M5
+
+From the drive of 2026-12-28, read back to the user the same day. In the future part of the country a huge vehicle, several
+lanes wide, takes you along. You drive up a ramp, find a spot between the other cars and park properly; it leaves, and you are
+carried for a while. A small driving experience, not a stunt; the reward is the ride.
+
+- **The view is the point.** You stay parked in your own car and look out while it moves: never a black screen, never a wall in
+  front of you, never an outside camera. So an open deck or big windows, and spots that face something.
+- **You board and leave while it stands still.** Moving your car a bit on the deck while it drives is fine; there is no
+  getting on or off in motion.
+- The plane (F-50) is the grand version. A ferry and a car train are the present-day versions, real but tamer.
+
+Goes into the Q-38 talk. Needs F-72: parking is impossible with today's turning circle.
+
+## F-81 · People: a world that is lived in
+- status: idea
+- priority: P2
+- value: 3
+- effort: M
+- risk: Med
+- pillar: Present
+- milestone: M4
+
+From the drive of 2026-12-28, to make the world feel lived in. People in the background: on bridges, walking a
+dog beside the N-road, at a bus stop.
+
+**Nobody is ever hit** (the user: "this isn't Carmageddon"). People stand where a car can't come, behind a railing, a ditch
+or a guardrail, and the spec has to settle what happens when you drive off the road toward them. People as part of traffic
+are far off, with the Town horizon.
+
+## F-82 · Cars that steer
+- status: idea
+- priority: P3
+- value: 4
+- effort: XL
+- risk: High
+- pillar: Authentic
+- milestone: Horizon
+
+From the drive of 2026-12-28. Another car's place across the road is worked out as the middle of its lane plus an offset, so
+nobody steers. Real drivers steer toward a line without matching it, and take the smooth curves that Dutch towns use to
+slow traffic and sort it by direction. Needed before roads like that (F-42) and useful for F-76. The visible part on today's
+roads comes first, in F-53 (Q-52).
