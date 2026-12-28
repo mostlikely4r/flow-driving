@@ -1,0 +1,33 @@
+// node spikes/crash/live.js <out dir> : the page as a person uses it: click, keys, free driving, New drive. In real time.
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { browserPath } from '../../tools/lib/browser.js';
+const out = process.argv[2] || '.';
+fs.mkdirSync(out, { recursive: true });
+const browser = await puppeteer.launch({ executablePath: browserPath(), headless: 'new', args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let bad = 0;
+page.on('pageerror', (e) => { bad++; console.log('PAGE ERROR', e.stack); });
+page.on('console', (m) => { if (m.type() === 'error') { bad++; console.log(m.text().slice(0, 400)); } });
+await page.setViewport({ width: 1280, height: 800 });
+await page.goto(pathToFileURL(fileURLToPath(new URL('crash.html', import.meta.url))).href);
+await page.waitForFunction(() => document.getElementById('c').dataset.ready, { timeout: 25000 });
+await page.click('#over');
+await page.evaluate(() => { window.fr = []; let l = performance.now(); const f = (n) => { window.fr.push(n - l); if (n - l > 40) (window.slow ||= []).push(`${Math.round(n - l)} ms at t=${window.__state().t}`); l = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+const rate = async (name) => console.log(name, await page.evaluate(() => { const a = window.fr.splice(0).slice(2).sort((x, y) => x - y); return `${Math.round(1000 / a[a.length >> 1])} fps middle, slowest frame ${Math.round(a.at(-1))} ms`; }));
+const state = () => page.evaluate(() => window.__state());
+await wait(4000);
+await rate('case 1, live:'); console.log(await state());
+await page.screenshot({ path: `${out}/live-1.png` });
+await wait(6000); await page.keyboard.press('KeyM'); await wait(2200);
+console.log('New drive shows after a key:', await page.evaluate(() => document.getElementById('again').classList.contains('on')));
+await page.screenshot({ path: `${out}/live-1-end.png` });
+await page.click('#again'); await wait(500); console.log('after New drive', await state());
+await page.keyboard.press('Digit9'); await page.keyboard.down('ArrowUp');
+let s; for (let i = 0; i < 50; i++) { await wait(500); s = await state(); if (s.ended || i === 3) console.log(`free driving, ${i / 2} s`, s); if (s.ended) break; }
+await page.keyboard.up('ArrowUp');
+await rate('case 9, live:'); console.log('slow frames:', await page.evaluate(() => window.slow)); await wait(1500);
+await page.screenshot({ path: `${out}/live-9.png` });
+await browser.close();
+process.exit(bad ? 1 : 0);

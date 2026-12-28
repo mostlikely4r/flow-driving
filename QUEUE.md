@@ -77,18 +77,6 @@ Slice 1, then stop for the user to try.
 
 Tier strong: mixing by measurement only, without being able to listen.
 
-## Q-46 · Crash, the throwaway test · build
-- state: in progress
-- who: strong
-- backlog: F-70
-- plan: docs/specs/F-70-crash.md
-- added: 2026-12-24
-
-Everything stays in `spikes/crash/`, nothing in `src/`, so it can run beside any other build. Then stop for the user to
-try; the play item gets `blocks: yes`.
-
-Tier strong: physics and bent metal that must convince.
-
 ## Q-47 · Crash, into the game · spec
 - state: queued
 - who: pair
@@ -149,6 +137,17 @@ concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-46 · Crash, the throwaway test · build
+- state: done
+- done: 2026-12-28
+- who: strong
+- backlog: F-70
+- plan: docs/specs/F-70-crash.md
+- added: 2026-12-24
+
+Built: a page with nine set crashes on our own sliding model, seen from the seat, from behind and from the verge
+([plan](docs/specs/F-70-crash.md)). To try: P-20.
 
 ## Q-45 · Wet road, step 5: lamps mirrored in the road · build
 - state: done

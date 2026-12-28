@@ -1,6 +1,6 @@
 # F-70: a crash that convinces
 
-Status: specced 2026-12-24. This plan builds **a throwaway test only**. The game build gets its own steps after the user
+Status: test built 2026-12-28 (Q-46), waiting for the user's verdict (P-20). Specced 2026-12-24. This plan builds **a throwaway test only**. The game build gets its own steps after the user
 has judged the test.
 
 ## Why
@@ -61,7 +61,7 @@ Set by how much a car's own speed changes in the hit, whoever caused it:
 In `spikes/crash/`, bundled into one page like `spikes/look/build.js` does. It may import the car bodies and helpers from `src/`; the
 game never imports from `spikes/`. A flat, straight 600 m of three lanes with a barrier and a rail, by day and in rain.
 
-### Step 1. The sliding model
+### Step 1. The sliding model (*built*)
 
 `spikes/crash/body.js`, no Three.js, so it can be checked headless.
 
@@ -76,7 +76,7 @@ game never imports from `spikes/`. A flat, straight 600 m of three lanes with a 
 - Pitch, roll and dip are for the eye only, on springs: the nose dives, the body leans away from the slide.
 - Small fixed steps of 1/240 s, the same result every run.
 
-### Step 2. What you see
+### Step 2. What you see (*built*)
 
 - **Bent metal:** the nearest body's points move inwards where it was hit, by how much it gave way, with folds in bonnet and flank instead of a smooth
   dent. Heavier hits go deeper, to about 40 cm. The cabin never caves in.
@@ -85,17 +85,17 @@ game never imports from `spikes/`. A flat, straight 600 m of three lanes with a 
 - **Your own view:** the head is thrown once, with the car, and comes back. No shaking for show. The windscreen may crack in a heavy hit.
 - **No people hurt, no blood, no fire.** Drivers sit still behind the glass.
 
-### Step 3. What you hear
+### Step 3. What you hear (*built*)
 
 Made by code for now, in layers: a low thud, the crunch of metal, glass, then tyres. After it everything goes quiet within a second: the engine
 stops, and the relay of the hazards remains. Better recordings can come later, through F-69.
 
-### Step 4. The cars behind
+### Step 4. The cars behind (*built*)
 
 Simple stand-ins, not the real traffic: a few cars that brake with the reaction times the game uses, stop with a gap, then steer round one at a time where a lane
 is free. This only has to show whether the scene is right, not solve it.
 
-### Step 5. The buttons
+### Step 5. The buttons (*built*)
 
 A row of set crashes, each to be watched from the seat, from behind and from the verge, with a restart key and dry or wet:
 
@@ -125,6 +125,24 @@ After a heavy one the ending plays: the hazards, the cars creeping past, and aft
 
 **Try it:** `node spikes/crash/build.js`, open `spikes/crash/crash.html`, sound on. Do 1, 2, 3 and 8 from the seat, then 9 a few times. Does it make you wince? Does
 anything look like a toy? Is the silence afterwards right?
+
+## Built: what differs, and why
+
+- **Heavy starts at 24 km/h, not 25.** Two equal cars with 50 km/h between them each change by about 27, so case 1 sits just above the line.
+- **Case 1 comes out at about 72 and 77** where the table has 73 and 81. The table's bounce is 0.16; this plan asks for 0.1.
+- **Contact is a force, not an impulse.** The outlines are cut in strips, and the softer one gives way per metre. That gives the length of the hit,
+  the turning and the dents from one set of numbers.
+- **The rail is soft for its first 40 cm**, then its posts hold (47 cm at 15°, nearly a metre at 45°): softer than that and a car at 45° went through.
+- **Dents can go past 40 cm in the model** (a lorry, a wall at right angles). The picture holds back past 35 cm, so the cabin stays whole.
+- **Case 7 ends as a knock.** Off the rail and back across the lanes, your car slides but hits nothing hard enough for *heavy*.
+- **No airbag is shown.** At these changes of speed a real one would often fire. Left out until the user misses it.
+- **Nobody is seen behind the glass:** the game's car windows are painted dark, so there are no drivers to sit still.
+- **No sparks:** close to fire, and by day hardly seen.
+- **The first hit froze for 0.65 s** while the graphics card made the materials of dust, bits and cracks. The page now plays one crash behind its
+  start screen. The game will need the same.
+
+Full check, 2026-12-28, all passed: build 4 s, simtest 13 s, personas 2 s, moments 1 s, bottest 13 s, worldtest 2 s, junction 33 s. `check.js`: 130 checks in
+12 s. The review found three small things (stills of case 9, a run at 240 frames, a line missing here); all three are done.
 
 ## What it means for the game (direction, not in this build)
 

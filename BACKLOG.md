@@ -1422,7 +1422,7 @@ choice) for tyres, passing cars, rain and wipers; engine and small sounds stay m
 together. Q-44: build the sound. The wet road (F-24 slice 2) is Q-45.
 
 ## F-70 · A crash that convinces
-- status: specced
+- status: building
 - priority: P1
 - value: 4
 - effort: L
@@ -1439,6 +1439,8 @@ library such as Rapier is an idea, not tried yet.
 Specced 2026-12-24 ([docs/specs/F-70-crash.md](docs/specs/F-70-crash.md)): three degrees (touch, knock, heavy), and after a heavy crash
 the drive ends there (the user's choice). Measured: today both cars drive on in their lane after a hit with 50 km/h difference.
 Q-46: a throwaway test with our own flat sliding model. Q-47: the spec for the game, after the user's verdict.
+Built 2026-12-28 (Q-46): the test, `spikes/crash/`: nine set crashes with bent metal, sound and cars that go round you. The game itself is
+unchanged. To try: P-20.
 
 ## F-71 · Logbook
 - status: idea
