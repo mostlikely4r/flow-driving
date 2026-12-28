@@ -4,6 +4,19 @@
 
 ## Passed
 
+## P-4 · Rain: spray behind a lorry, the traffic spreading out
+- from: Q-14
+- plan: docs/specs/F-24-rain.md
+- added: 2026-11-28
+- passed: 2026-12-24
+
+`npm run dev`, open the menu, tick **Rain**, and drive behind a lorry in the right lane at 80:
+within 30 m the spray takes your view of everything in front of it; drop back to ~75 m and the cars
+ahead appear again. Watch the cars around you in the mirror: most hang further back than in the
+dry, one or two don't. Flip Rain off and on a few times: the traffic spreads out and closes up over
+several seconds, not in a jump. (Dev: `?rain=1&scenario=elephant` puts you behind lorries straight
+away.) Also look at the wipers and the drops, the overcast sky, and a wet drive at night.
+
 ## P-3 · A drive with F8 marks, for the bot calibration
 - from: Q-5
 - plan: docs/F-37-proefrit.md
