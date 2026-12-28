@@ -3,16 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-19 · Lamps doubled in the wet road
 - from: Q-45
 - plan: docs/specs/F-69-sound-and-wet-road.md
 - added: 2026-12-28
 - demo: wet-road
+- passed: 2026-12-28
 
 Dusk with **Rain**, and stop at the back of a queue. The tail lamps should stand double in the road. Then drive on at night: do the
 streaks stay calm at speed, and does every brake lamp still stand out from its own streak?
-
-## Passed
 
 ## P-18 · The N-road: off the motorway, round the roundabouts
 - from: Q-23
@@ -129,16 +130,3 @@ you described in the talk should be there, with "conforms" only where you'd agre
 read step 5 and, to see the jerk it explains, `npm run dev` with `?scenario=wave` (or free play at
 traffic 12+) and watch a car in the middle lane a few lengths ahead from the cockpit: it slides 10 cm
 toward the line at one speed, stops dead, sometimes slides back. Then pick the slices to spec.
-
-## P-4 · Rain: spray behind a lorry, the traffic spreading out
-- from: Q-14
-- plan: docs/specs/F-24-rain.md
-- added: 2026-11-28
-- passed: 2026-12-24
-
-`npm run dev`, open the menu, tick **Rain**, and drive behind a lorry in the right lane at 80:
-within 30 m the spray takes your view of everything in front of it; drop back to ~75 m and the cars
-ahead appear again. Watch the cars around you in the mirror: most hang further back than in the
-dry, one or two don't. Flip Rain off and on a few times: the traffic spreads out and closes up over
-several seconds, not in a jump. (Dev: `?rain=1&scenario=elephant` puts you behind lorries straight
-away.) Also look at the wipers and the drops, the overcast sky, and a wet drive at night.
