@@ -1,5 +1,7 @@
 # F-48 Toekomstflitsen: the promised now (spec)
 
+**Slices 2 to 4 are replaced by [F-48-tunnel.md](F-48-tunnel.md) (2026-12-29). Slices 1 and 1b are built.**
+
 Status: specced. Written 2026-11-24. BACKLOG item **F-48**. *Decided* (2026-11-25): slice 1 is
 built early, as a cheap test of the covered left lane (QUEUE Q-11); slices 2 to 4 wait until the
 real world (M2, M3) is done. *Decided* (2026-11-26): slice 1 missed the drawing's concept;

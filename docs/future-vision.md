@@ -4,6 +4,12 @@ Status: adopted 2026-12-24 as the direction (written 2026-12-23, second version)
 pillars and milestones that follow from it. Details here are still settled per item, in its spec. Pictures marked *concept* are drawn to show a mood. They are not
 game screenshots.
 
+> **Changed 2026-12-29:** the future is no longer spread over one country, old next to new. It lies on the other side of a
+> tunnel: in under a river, through a swell of white light, out of a terraced hill, and then everything is future, your own car
+> too. The other way, everything is the past. A few old things stay in the future. The plan is
+> [specs/F-48-tunnel.md](specs/F-48-tunnel.md). Where this page says "one country", "unevenly spread" or "old next to new",
+> that decision wins; the books' reading, the look, the sound and the rules against generic sci-fi still hold.
+
 ## The game in one page
 
 **You drive home through one Netherlands where the promised future arrived, but not everywhere.**
@@ -420,6 +426,6 @@ is slow and close. The future next to the old is what makes this game unlike any
 
 ## What I need from you
 
-1. One country with an uneven future, instead of two worlds: **yes**, adopted 2026-12-24.
+1. One country with an uneven future, instead of two worlds: **yes**, adopted 2026-12-24; **replaced 2026-12-29** by the tunnel.
 2. "Present" as the fourth pillar: **yes**, adopted 2026-12-24.
 3. May the project use recorded sound for tyres, rain and passing cars? **Yes**, decided 2026-12-24.

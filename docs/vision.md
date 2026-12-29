@@ -6,9 +6,9 @@ The backlog itself is [BACKLOG.md](../BACKLOG.md); this page holds the rules it 
 
 **An authentic Dutch driving simulator where the game is being part of traffic.**
 
-You drive home through one Netherlands where the promised future arrived, but not everywhere: old
-next to new, with the same rules, drivers and physics on every road. The full picture is in
-[future-vision.md](future-vision.md), adopted 2026-12-24.
+You drive home on the A12 as it is, and on the other side of a tunnel lies the Netherlands we were
+promised: the same drivers, rules and physics in another world (decided 2026-12-29). The full
+picture is in [future-vision.md](future-vision.md).
 
 ## Design pillars
 
@@ -30,7 +30,7 @@ light you need, there is no camera shake for excitement, and a boring stretch of
 Within it, **the weakest thing in view sets the quality**: what we can't yet draw or move
 convincingly stays out, or far away.
 
-In the parts where the future arrived, Authentic means true to what people around 1990 believed.
+On the far side of the tunnel, Authentic means true to what people around 1990 believed.
 The traffic stays real Dutch drivers.
 
 ## How to score
@@ -60,7 +60,7 @@ prototype) before committing to them.
 - **M4: Worth looking at.** Land, light, sound and weight on the motorway we have, built straight
   into the game. Runs beside M2 and M3; the number is a name, not an order. *Done when a random
   screenshot at dusk makes someone ask what game that is.*
-- **M5: The first piece of future.** Two kilometres where the old A12 meets the guideway. *Done when
+- **M5: The first piece of future.** A tunnel under a river that comes out of a terraced hill. *Done when
   you drive it a second time just to look around.*
 - **Horizon: Town.** Urban and suburban driving: cyclists, right-turn checks, right of way.
   This is a separate game-sized scope and is parked until M3 and M5 have been delivered. It

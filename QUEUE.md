@@ -2,6 +2,56 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-62 · The tunnel to the future, slice 1: in under the river, out of the hill · build
+- state: queued
+- who: strong
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Up to "Stop here for the user to try". Its play item gets `blocks: yes`: the answer changes what comes next.
+
+Strong: the light, the tube and the hill are judged by eye.
+
+## Q-63 · The tunnel to the future, slice 2: wedges, yours too · build
+- state: queued
+- who: strong
+- after: Q-62
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Strong: car bodies and a cockpit, judged by eye.
+
+## Q-64 · The tunnel to the future, slice 3: the shared new speed · build
+- state: queued
+- who: cheap
+- after: Q-62
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Cheap: files, formulas and limits are written out, and `npm run tunneltest` measures each one.
+
+## Q-65 · The tunnel to the future, slice 4: the airliner, and what stayed old · build
+- state: queued
+- who: strong
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Strong: graphics, judged by eye.
+
+## Q-66 · A car train through the tunnel · spec
+- state: queued
+- who: pair
+- after: Q-62
+- backlog: F-80
+- added: 2026-12-29
+
+Park on it, look out, and the iron around you turns to glass. Never a black screen or an outside camera; boarding and leaving only while it stands still.
+
 ## Q-59 · Crash, slice 1: your own crash · build
 - state: queued
 - who: strong
@@ -161,20 +211,18 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 
 Tier pair: this sets the shape of a whole drive.
 
+## Done
+
 ## Q-38 · The first piece of future · spec
-- state: in progress
+- state: done
+- done: 2026-12-29
 - who: pair
 - after: Q-33
 - backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
 - added: 2026-12-24
 
-Two kilometres where the old A12 meets the guideway. Read the pictures back to the user and get a yes on the
-concept before writing the plan. Replaces F-48's slices 2 to 4 as specced.
-Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-80).
-
-Tier pair: slice 1 missed the drawing because it was specced without that.
-
-## Done
+Specced: a tunnel to the future and back instead of old next to new, in four slices (Q-62 to Q-65); the car train is its own spec (Q-66).
 
 ## Q-47 · Crash, into the game · spec
 - state: done

@@ -861,10 +861,10 @@ Gentle "driving style" feedback through other drivers' reactions, such as being 
 hogging a lane, instead of a score. (From the old parking lot.)
 
 ## F-48 · Toekomstflitsen: the promised now
-- status: building
+- status: specced
 - priority: P3
 - effort: XL
-- plan: docs/specs/F-48-toekomstflitsen.md
+- plan: docs/specs/F-48-tunnel.md
 
 A separate mode on the same engine: the same A12 and the same drivers, but the world and car shapes
 as people in 1990 imagined "now" would look, in the spirit of Robbert and Rudolf Das
@@ -935,6 +935,12 @@ two kilometres where the old A12 meets the guideway, with ordinary cars on it, o
 water and freight sliding into its tunnel (M5).
 
 2026-12-28: wedge and other future cars asked for; they go into the Q-38 talk, with the carrier (F-80).
+
+Decided 2026-12-29, replacing the decision of 2026-12-24: the future lies on the other side of a tunnel. You go in under a river and
+come out of a terraced hill; a swell of white light covers the change, and then everything is future: all cars wedges, yours too, an
+airliner that is one thick wing overhead, a new speed for everybody. The other way, everything is the past again. A few old things stay
+in the future. Specced in four slices (Q-62 to Q-65). After it a car train through the same tunnel (F-80); driving up the guideway
+comes later still. The guideway's own plan is [F-48-toekomstflitsen.md](docs/specs/F-48-toekomstflitsen.md).
 
 ## F-49 · Rail line beside the motorway
 - status: built
@@ -1663,6 +1669,9 @@ carried for a while. A small driving experience, not a stunt; the reward is the 
 - The plane (F-50) is the grand version. A ferry and a car train are the present-day versions, real but tamer.
 
 Goes into the Q-38 talk. Needs F-72: parking is impossible with today's turning circle.
+
+Decided 2026-12-29: the first form is a **car train** through the tunnel of F-48, after the tunnel itself is built. You park on it, look
+out, and near the end the iron around you turns to glass. F-72, the steering it needed, is built. Spec: Q-66.
 
 ## F-81 · People: a world that is lived in
 - status: idea
