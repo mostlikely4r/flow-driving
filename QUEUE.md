@@ -135,7 +135,7 @@ emergency services do it first.
 Tier pair: which moments to show, and how much, is the user's choice.
 
 ## Q-48 · Train, steps 1–4: the track and the intercity · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-39
 - backlog: F-49
