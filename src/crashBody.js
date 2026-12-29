@@ -181,6 +181,7 @@ export class Wall {
   }
   /** What it withstands there, N over the whole width of the touch. */
   yield(z) {
+    if (this.solid && this.solid(z)) return Infinity; // (F-48: in a tube it is concrete)
     const d = this.giveAt(z);
     return this.y0 + this.k * d + (d > this.hard ? this.kh * (d - this.hard) : 0);
   }

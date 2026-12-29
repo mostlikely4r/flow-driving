@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: ready to build, in four slices. Backlog: F-48. Queue: Q-62 to Q-65.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29, waits for a try; slices 2 to 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -73,20 +73,20 @@ out with you; own designs, never copies of the books' drawings.
 
 ---
 
-## Slice 1: the tunnel, both ways
+## Slice 1: the tunnel, both ways (*built* 2026-12-29)
 
-### 1.1 Where: `src/tunnel.js` (new, no Three.js, no `CONFIG.world`)
+### 1.1 Where: `src/tunnel.js` (new, no Three.js, no `CONFIG.world`) *built*
 
 One crossing in this build, on the road you start on (salt 0), before its first split:
 
 | | s |
 |---|---|
-| Tunnel 1, from dyke to hill | 7,000–7,700 |
-| The far land | 7,700–12,700 |
-| Tunnel 2, from hill to dyke | 12,700–13,400 |
+| Tunnel 1, from dyke to hill | 7,000–7,600 |
+| The far land | 7,600–12,800 |
+| Tunnel 2, from hill to dyke | 12,800–13,400 |
 | Kept clear of junctions and the rest | 5,900–14,500 |
 
-- Exports: `TUNNEL` (the numbers), `tunnelAt(s)`, `inFarLand(s)` (7,700–12,700), `nearTunnel(a, b)` for the clear stretch.
+- Exports: `TUNNEL` (the numbers), `tunnelAt(s)`, `inFarLand(s)` (7,600–12,800), `nearTunnel(a, b)` for the clear stretch.
 - The clear stretch joins the split zones: `Route` passes `(a, b) => this.zoneOverlaps(a, b) || nearTunnel(a, b)`. This holds for the start road
   only; on a branch it is false. The first split's own zone moves past 14,500 if it would overlap.
 - Line 612 of `src/scenery.js` must build the guideway in the far land although it is a zone. `zoneChunk` in `src/futureScenery.js` has
@@ -94,7 +94,7 @@ One crossing in this build, on the road you start on (salt 0), before its first 
 - A replay or journal stores `tunnels` with the config, like `splits`.
 - The other carriageway goes through the same two tunnels in its own tube, the other way round. You can end up on it (F-65).
 
-### 1.2 The world by place
+### 1.2 The world by place *built*
 
 - `worldAt(s)`: the far land has the other world than `CONFIG.world`; everywhere else it is `CONFIG.world`. So F9 stays as a toy: it turns
   the two round. A tube itself belongs to neither.
@@ -104,7 +104,7 @@ One crossing in this build, on the road you start on (salt 0), before its first 
   far side of a tunnel nothing is drawn while you are outside it. Hide those chunks, their trees, lamps and vehicles past the portal.
 - Inside a tube you see neither land, only the two openings (1.4).
 
-### 1.3 The two portals and the tube
+### 1.3 The two portals and the tube *built*
 
 - **The dyke.** From 600 m before the portal the land on both sides rises to a grassy river dyke, 9 m high at the portal, square across the
   road. Concrete wing walls hold it back beside the asphalt. It reaches out past where the haze swallows it. The land's height goes through
@@ -120,7 +120,7 @@ One crossing in this build, on the road you start on (salt 0), before its first 
 - The player's contact with the tube's wall is where the barrier and the guardrail are now, moved in. `Traffic` keeps its lanes.
 - Contact shadows, headlights and the wet road's streaks work inside. The road inside is dry.
 
-### 1.4 The light
+### 1.4 The light *built*
 
 - **Dark:** within 80 m of entering, exposure settles to the tube. The sun and the sky's light are gone inside.
 - **The opening** is a white disc that grows as you come near. It is not a picture of what lies behind it.
@@ -132,24 +132,24 @@ One crossing in this build, on the road you start on (salt 0), before its first 
 - It follows your distance, not a timer. Stand still in it and it stands still too. Reverse, and it goes back. If you turn round inside the
   tube, nothing changes until you come out of an end.
 
-### 1.5 Hour and weather
+### 1.5 Hour and weather *built*
 
 - In the far land the hour is `day` and it is dry. Your own choice stays in `CONFIG` and comes back when you leave.
 - Use what is *effective* now, not what is saved: `applyTime` and `applyWeather` must not save the far land's day as your setting.
 - N and the rain key work in the far land as a change of your own setting, with the toast "Back home: …", and show when you return.
 - Drivers' wet habits go off and on with it (`setWet` eases them over some seconds).
 
-### 1.6 The sound closes in (*extra*)
+### 1.6 The sound closes in (*extra*) *built*
 
 Entering, the tyres and engine get louder, darker and longer, as sound does between walls; the rain on the roof stops at the portal line. At the
 far end it all opens up at once. Synthesised, in `src/audio.js`, by place.
 
-### 1.7 Start before the tunnel (*extra*)
+### 1.7 Start before the tunnel (*extra*) *built*
 
 A button in the menu, "Start before the tunnel". It reloads and starts you at s 5,900 in lane 1 at 100, with cruise on. In dev,
 `?tunnel=1` does the same, and `?tunnel=back` starts at s 11,600. Copy how `RAIL_START` works in `src/main.js`.
 
-### 1.8 How we'll know
+### 1.8 How we'll know *built*
 
 - New `tools/tunneltest.js` (`npm run tunneltest`): with `CONFIG.tunnels` on, over 5 seeds: no junction, viaduct, gantry, closure, railway,
   landmark or split in 5,900–14,500; `inFarLand` and `worldAt` right at both ends and for F9 turned round; `landH` equals `vergeY` to 16 m; 10 minutes of traffic
@@ -164,6 +164,36 @@ A button in the menu, "Start before the tunnel". It reloads and starts you at s 
 light carry you over, or do you see a trick? Does the hill hold up?
 
 **Stop here for the user to try. The answer changes what comes next.** The cars are still today's in this slice; say so on the play item.
+
+### As built
+
+Where it differs from the text above, or where the text left it open:
+
+- **The hills' ends moved 100 m** (7,700 → 7,600 and 12,700 → 12,800; it was 7,700–12,700): all four ends now lie on a border of the 200 m chunks,
+  so a chunk is a tube or a land and never both. The numbers above and in slice 3 are the new ones.
+- **The first split** comes 18.5 to 20.5 km down the road, not 8 to 12: its own zone starts where the clear stretch ends.
+- **What you can see goes by where the camera is** (`tunnel.js partAt`: home, tube, far land, tube, home). Within 75 m of the opening you came in by, that land
+  is still there to see; its disc of light fades in as you go deeper. The disc at the end you have not been through is always white.
+- **The white** has three parts (`src/tunnelView.js`): the disc in the opening, a sheet over the whole view, and the haze past the opening. The sheet is
+  drawn after the solid world and before the vehicles, by render order, so no light had to be drawn round a car. It rises with the
+  square of a smooth curve, so the road and its lines stay to about the last second. The haze begins 60 m from you or farther.
+- **Bloom** goes down to 0.1 in a tube: at night's 0.75 the glare hid the car ahead at 60 m (rule 2).
+- **Your own dipped beams** fade against the white, or the car ahead would be a lit grey one, and are weaker on the lit road inside.
+- **The dyke gets a mouth for the guideway** when F9 has put the promised world at home; the aqueduct's name makes way for it.
+- **Wipers and spray** stop at the portal. The wet look goes on for 75 m, only for the land you still see behind you; the tube has its own dry road.
+- **The rain on the roof** did not exist yet, so it is new: a soft hiss in every rain drive, not only here.
+- **The rain has no key**, only its row in the menu. That row and N give the "Back home: …" toast.
+- **No hitch at the opening:** behind the start screen all shaders are asked for at once, for both lands, with and without the sun's shadow, and drawn once
+  when they are ready; the far land's chunks follow unseen, one a frame, as they are built. Before that the change after a wet dusk took a second.
+- **`worldtest` stays without tunnels**; the guideway in the far land (over 4.3 m everywhere, no kink, higher at the hills) is measured in `tunneltest`.
+- New `tools/tunnelshots.js`, for the stills and for the frames of a drive through both tunnels.
+
+Measured at density 25, 1280 × 720, driving through both tunnels at 100, by day, at dusk in rain and at night: longest frame 54 ms
+(median 16.7), at most 578 draw calls and 1.26 M triangles, and the light rises once in each tunnel. A first start, with nothing cached, shows its fifth
+frame after 8 s (9 s before this slice).
+
+Full check, about 2 minutes in all: build 4 s, simtest 9, personas 2, moments 1, bottest 14, worldtest 8, junction 32, landtest 9, railtest 21, tunneltest 22.
+`simtest`, `personas`, `moments`, `bottest` and `junction` print what they did before, to the digit.
 
 ---
 
@@ -238,7 +268,7 @@ tunnel: {
 ### 3.2 `farLimit(s, dir)`
 
 Returns `null` when `CONFIG.tunnels` is false or `s` is not in the far land. Otherwise, with `left` the metres to the end that direction `dir` leaves by
-(`12700 - s` for `dir` 1, `s - 7700` for `dir` -1): `farKmh` when `left >= slowM`, else `homeKmh + (farKmh - homeKmh) * left / slowM`.
+(`12800 - s` for `dir` 1, `s - 7600` for `dir` -1): `farKmh` when `left >= slowM`, else `homeKmh + (farKmh - homeKmh) * left / slowM`.
 
 The slope matters. `idm` brakes hard for a driver whose own wish drops at once from 150 to 100; over 600 m it is about 0.8 m/s².
 

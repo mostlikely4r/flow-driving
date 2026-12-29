@@ -185,6 +185,11 @@ export class VehicleInstances {
     veh.vis = null;
   }
 
+  /** The meshes your own eye sees (F-48: the tunnel's white goes behind them). */
+  mainMeshes() {
+    return [...this.batches.values()].map((b) => b.sets[MAIN].mesh);
+  }
+
   // ---------------------------------------------------------------- batches
   /** One batch per key, created on first use. A near body never shows in a mirror: no mirror set. */
   batch(key, geometry, material, work, mainOnly) {

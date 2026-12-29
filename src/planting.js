@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 import { mulberry32 } from './util.js';
 import { pavementEdge } from './layout.js';
 import { inJunction, inSplitZone, overpassS } from './junctions.js';
+import { nearTunnel, toPortal, toDyke, tunnelAt } from './tunnel.js';
 import { landmarksNear, onLandmark } from './landmarks.js';
 import { landRow, rowH, noise1, estatesNear, ditchS, parcelHash, FAR_Y } from './land.js';
 
@@ -20,6 +21,15 @@ export function onEstate(s, lat, margin = 0) {
     if (s > e.sA - margin && s < e.sB + margin && d > e.d0 - 47 - margin && d < e.dMax + 12 + margin) return true;
   }
   return false;
+}
+
+/** F-48: ground the tunnels keep free: the tubes, the dykes with their approach, and the hills' feet. */
+export function tunnelKeeps(s, d, kind = null) {
+  if (tunnelAt(s)) return true;
+  const u = toPortal(s);
+  if (u === Infinity) return false;
+  if (toDyke(s) < Infinity) return u < 60 || (d < 145 && u < (kind === 'reed' ? 600 : 240));
+  return u < 110 && d < 190;
 }
 
 /**
@@ -39,6 +49,7 @@ export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefine
       if (s < s0 || s >= s1) return;
       if (inJunction(s, lat, kind === 'reed' ? 6 : 25) || onEstate(s, lat, 6)) return;
       if (blocked && blocked(s, lat)) return;
+      if (tunnelKeeps(s, d, kind)) return;
       if (marks.length && onLandmark(marks, s, sg, d)) return; // (a landmark's grounds, and the view of a low one)
       if (tracks.length && sg < 0) {
         const w = road.toWorld(s, lat, {});
@@ -98,7 +109,7 @@ export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefine
     }
 
     // ---- far tree lines: low, broken, 400-1,500 m out
-    if (inSplitZone(s0, s1) && (sg > 0 || salt)) continue; // (the other road runs there)
+    if (inSplitZone(s0, s1) && (sg > 0 || salt) && !nearTunnel(s0, s1)) continue; // (the other road runs there)
     for (let c = Math.floor((s0 - 900) / 700); c * 700 < s1; c++) for (const w of [0, 1]) {
       if (parcelHash(c, sg, 10 + w, salt) > 0.72) continue;
       const a = c * 700 + parcelHash(c, sg, 12 + w, salt) * 500, len = 260 + 600 * parcelHash(c, sg, 14 + w, salt);

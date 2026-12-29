@@ -129,8 +129,19 @@ export class CrashView {
     this.hear(k, o);
   }
 
+  /** The solid meshes of the others in a crash (F-48: the tunnel's white goes behind them). */
+  *solids() {
+    for (const { vis } of this.cars.values()) {
+      const all = [];
+      vis.root.traverse((m) => m.isMesh && !m.material.transparent && all.push(m));
+      yield* all;
+    }
+  }
+
   pose(k, c, o) {
     const { car, vis } = c, f = k.left, b = car.body, r = car.rock;
+    vis.root.visible = !this.shows || this.shows(b.z); // (F-48: past a tunnel's portal)
+    if (!vis.root.visible) return;
     const put = (part, body, x, z, pitch, roll) => {
       const w = k.place(x, z, this._w), dE = -x - pavementEdge(k.N);
       part.position.set(w.x, dE > 0 && !k.node ? landH(z, 1, dE, 0) : 0, w.z);

@@ -1,9 +1,10 @@
 // F-70 slice 1, headless: your own crash on the game's own road and in its own traffic.
 // Usage: npm run crash            every part
-//        node tools/crash.js hits handover fault after quiet ends     only these parts
+//        node tools/crash.js hits handover fault tunnel after quiet ends     only these parts
 //   hits      the crash test's cases 1-8 (spikes/crash), staged on a straight and in a bend: the same degree and speeds
 //   handover  place and speed never jump, going into a crash and coming out of it, and nothing goes through a wall
 //   fault     whose mistake it was: one staged hit per rule, and three that are the traffic's
+//   tunnel    in the tube (F-48) the walls are closer and hard, and a knocked car stops on the shoulder outside it
 //   after     three minutes of traffic behind a crash, three seeds: nobody overlaps, no car gets lost
 //   quiet     a drive without a crash is the same with and without all this, to the last digit
 //   ends      thirty minutes of even driving in lane 0, twice: the traffic never runs into you
@@ -15,6 +16,8 @@ import { CONFIG } from '../src/config.js';
 import { KMH, wrapAngle } from '../src/util.js';
 import { laneLat, guardrailLat } from '../src/layout.js';
 import { touch } from './lib/boxes.js';
+import { TUNNEL, railLatAt, innerLatAt, tunnelAt } from '../src/tunnel.js';
+import { outerEdgeLine } from '../src/layout.js';
 
 const PARTS = {};
 const only = process.argv.slice(2);
@@ -182,6 +185,44 @@ PARTS.fault = () => {
   is('hit from behind in a queue', run({ kmh: 0, stand: true, vehicles: [{ variant: 'hatch', lane: 0, ds: 8, kmh: 0 }, { variant: 'suv', lane: 0, ds: -60, kmh: 60 }] }, (q, t, c) => { blind(c[0], 0); blind(c[1], 60); return { brake: 1 }; }), false);
   is('hit from behind while you drive evenly', run({ vehicles: [{ variant: 'sedan', lane: 0, ds: -50, kmh: 135 }] }, (q, t, c) => blind(c[0], 135)), false);
   is('somebody cuts into you', run({ lane: 1, vehicles: [{ variant: 'sedan', lane: 2, ds: 1, kmh: 100 }] }, (q, t, c) => { const v = c[0]; blind(v, 100); if (t > 0.5) { v.latRate = 4.2; v.latLocal = at(2) + (t - 0.5) * 4.2; } }), false);
+};
+
+PARTS.tunnel = () => {
+  CONFIG.tunnels = true;
+  for (const [name, s, yaw, lane] of [['right-hand wall', 7200, -0.4, 0], ['wall between the tubes', 7200, 0.4, 2], ['rail as it closes in', 6900, -0.3, 0], ['wall past the portal', 7640, -0.4, 0]]) {
+    const sim = stage({ s, lane }), p = sim.player;
+    pose(p, { lat: laneLat(lane), yaw, v: 27 });
+    let out = 0, bent = 0;
+    for (let i = 0; i < 10 / DT; i++) {
+      stepSim(sim, DT, IDLE);
+      const k = sim.crash;
+      if (!k?.world) continue;
+      for (const c of k.cars) for (const b of c.bodies) {
+        // (the outline as it is dented by now, both ways, every 20 cm along the road)
+        for (let d = -b.half()[1] + 0.1; d < b.half()[1]; d += 0.2) {
+          const z = b.z + d, q = {};
+          if (b.surface(-1, 0, 0, 1, d, q)) out = Math.max(out, -b.x + q.s - railLatAt(z, guardrailLat(), outerEdgeLine()) - k.rail.giveAt(z));
+          if (b.surface(1, 0, 0, 1, d, q)) out = Math.max(out, innerLatAt(z, 0.3) + b.x + q.s);
+        }
+        if (tunnelAt(b.z)) bent = Math.max(bent, k.rail.giveAt(b.z));
+      }
+    }
+    // (the first corner to hit reads up to 34 cm for one frame, on the open road too)
+    ok(sim.crash?.ended && out < 0.35, `${name}: it holds you (${(out * 100).toFixed(0)} cm in at most, ${crashed(sim)[0]?.dv} km/h)`);
+    if (tunnelAt(s)) ok(bent === 0, `${name}: concrete does not bend`);
+  }
+  for (const s of [6780, 7100, 7500]) {
+    const sim = stage({ s, lane: 0, kmh: 100, vehicles: [{ variant: 'hatch', lane: 0, ds: 30, kmh: 82 }] }), car = sim.traffic.vehicles[0];
+    let c = null;
+    for (let i = 0; i < 100 / DT; i++) {
+      if (!c) car.v = 82 * KMH;
+      stepSim(sim, DT, crashed(sim).length ? { ...IDLE, brake: 0.5 } : IDLE);
+      c = sim.crash?.cars.find((q) => q.veh === car) || c;
+      if (c && c.state === 'knock' && c.body.speed < 0.1 && i > 20 / DT) break;
+    }
+    const b = c?.body;
+    ok(c && c.state === 'knock' && b.speed < 0.1 && !tunnelAt(b.z) && Math.abs(-b.x - sim.crash.shoulder) < 1, `knocked at ${s} m: ${c ? `${c.state}, stands at ${b.z.toFixed(0)} m, ${(-b.x).toFixed(1)} m out (shoulder ${sim.crash.shoulder.toFixed(1)}), ${(b.speed / KMH).toFixed(0)} km/h` : 'no crash'}`);
+  }
 };
 
 PARTS.after = (seed) => {

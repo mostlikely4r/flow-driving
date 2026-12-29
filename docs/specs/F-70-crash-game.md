@@ -142,6 +142,7 @@ driving there peaks at 36 to 45. It was 460 to 750 ms: `warmCars` made its shade
 - **The rail** bends in the picture too. When the light changes (N), the crash's shaders are made again at once.
 - *no false ends* runs as two quarters of an hour per density, side by side. No hits.
 - **Your hazards** come on 0.7 s after you stand, not at the hit: as in the test, so the silence comes first.
+- **In the tunnel** (F-48, landed the same day): the walls are the tube's, and hard. A knocked car limps on to the hard shoulder past the portal.
 - **Lane map:** wrecks are not drawn on it.
 
 **Clip:** a scenario `crash-own` (100 km/h in lane 0, a car ahead that brakes to 20): `node tools/clip.js crash-own 25 cockpit off --reel=crash-own`.

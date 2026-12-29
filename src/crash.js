@@ -10,7 +10,8 @@ import { CONFIG } from './config.js';
 import { Body, World, Wall, DEGREE, KMH, H } from './crashBody.js';
 import { VARIANTS, HITCH } from './variants.js';
 import { massOf, boxPush } from './player.js';
-import { laneLat, lanesOccupied, laneAt, pavementEdge, guardrailLat, innerEdge, nLanes } from './layout.js';
+import { laneLat, lanesOccupied, laneAt, pavementEdge, guardrailLat, innerEdge, outerEdgeLine, nLanes } from './layout.js';
+import { innerLatAt, railLatAt, toPortal } from './tunnel.js';
 import { extraLanes } from './route.js';
 import { junctionsNear, railGaps } from './junctions.js';
 import { gantryIndexAt } from './msi.js';
@@ -204,6 +205,7 @@ export class Crash {
     const rail = (this.rail = new Wall({ x: -(guardrailLat(N) - 0.08), side: -1, ...RAIL_METAL, rub: 0.22, name: 'rail' }));
     const wall = (this.barrier = new Wall({ x: -BARRIER, side: 1, rub: 0.3, name: 'barrier' }));
     rail.open = (z) => this.gapAt(z);
+    rail.solid = (z) => toPortal(z) === 0;
     rail.at = (z, x) => -this.railLat(z, -x);
     wall.at = (z, x) => -this.barrierLat(z, -x);
     this.world = new World({ wet: !!sim.rain, walls: [rail, wall], grassLat: pavementEdge(N) });
@@ -229,7 +231,7 @@ export class Crash {
   }
   /** How far from the median the rail stands beside a body there (F-30: it moves with a split's lanes). */
   railLat(z, lat) {
-    const n = this.node, G = guardrailLat(this.N) - 0.08;
+    const n = this.node, G = railLatAt(z, guardrailLat(this.N), outerEdgeLine(this.N)) - 0.08; // (F-48: a tube's wall is closer)
     if (!n || n.branch.road === this.line) return G;
     const wide = z < n.sD ? extraLanes(n, z) * CONFIG.laneWidth : n.branch.lanes * CONFIG.laneWidth + n.geo.wedgeT(z);
     if (z < n.g) return z < n.sD && !extraLanes(n, z) ? G : G + wide;
@@ -238,13 +240,18 @@ export class Crash {
   }
   barrierLat(z, lat) {
     const n = this.node;
-    if (!n || z < n.g) return BARRIER;
+    if (!n || z < n.g) return innerLatAt(z, BARRIER);
     if (n.branch.road === this.line) return Math.max(BARRIER, innerEdge() - n.geo.wedgeB(z) / 2 + 0.35);
     const mid = this.wedgeMid(z);
     return lat < mid ? BARRIER : mid + 0.35;
   }
   wedgeMid(z) {
     return innerEdge() + this.node.edge.lanes * CONFIG.laneWidth + this.node.geo.wedgeT(z) / 2;
+  }
+  /** Is there a hard shoulder from here on? (F-48: not in a tunnel, nor just before one) */
+  shoulderAt(z) {
+    const G = guardrailLat(this.N) - 0.09;
+    return this.railLat(z, 0) >= G && this.railLat(z + 75, 0) >= G && this.railLat(z + 150, 0) >= G;
   }
   /** Which way past the nose of a split a car at (z, lat) is. */
   sideAt(node, lat) {
@@ -298,7 +305,7 @@ export class Crash {
   }
   /** Play it out for a third of a second: the biggest change of speed anybody gets. */
   trial(cars, solid = null) {
-    const W = new World({ wet: this.world.wet, walls: this.world.walls.map((w) => Object.assign(new Wall(w), { at: w.at, open: w.open })), grassLat: this.world.grassLat });
+    const W = new World({ wet: this.world.wet, walls: this.world.walls.map((w) => Object.assign(new Wall(w), { at: w.at, open: w.open, solid: w.solid })), grassLat: this.world.grassLat });
     for (const c of cars) c.twin().join(W);
     if (solid) W.add(fixed({ len: solid.hl * 2, width: solid.hw * 2, x: solid.x, z: solid.z, metal: solid.metal.F, name: solid.name }));
     let worst = 0;
@@ -502,8 +509,8 @@ export class Crash {
         // off to the shoulder with the hazards on, a lane at a time, when there is room beside it
         const off = Math.abs(-b.x - this.shoulder) < 0.8;
         if (!off && Math.abs(-b.x - c.lat) < 0.7 && Math.round(this.t / H) % 24 === 0) {
-          const lane = laneAt(c.lat, this.N), to = lane > 0 ? laneLat(lane - 1, this.N) : this.shoulder;
-          if (this.free(c, to)) c.lat = to;
+          const lane = laneAt(c.lat, this.N), to = lane > 0 ? laneLat(lane - 1, this.N) : this.shoulderAt(b.z) ? this.shoulder : c.lat;
+          if (to !== c.lat && this.free(c, to)) c.lat = to;
         }
         v0 = off ? 0 : Math.min(c.v0, (c.lat === this.shoulder ? 60 : 50) * KMH);
       }

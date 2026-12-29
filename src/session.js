@@ -153,10 +153,10 @@ export function playerLimit(sim) {
   const p = sim.player;
   if (sim.net && sim.net.away) return sim.net.limit(); // F-31: 80, or 60 on a small road
   // F-65: on the other carriageway there are no matrix signs of yours: the road's own limit
-  if (p.dir < 0) return speedLimitKmh();
+  if (p.dir < 0) return sim.hour ? classLimit(sim.route.edgeAt(p.s), sim.hour) : speedLimitKmh();
   const lim = sim.msi ? sim.msi.limitAt(p.s, p.lane) : null;
   // F-30: the class of the road you are on sets the limit (the narrow class: 100 at all hours)
-  const base = sim.route ? classLimit(sim.route.edgeAt(p.s)) : speedLimitKmh();
+  const base = sim.route ? classLimit(sim.route.edgeAt(p.s), sim.hour || CONFIG.timeOfDay) : speedLimitKmh();
   return lim != null ? Math.min(lim, base) : base;
 }
 
@@ -192,7 +192,7 @@ export function stepSim(sim, dt, ctl) {
   updateJunctionExits(sim);
   if (sim.net) sim.net.step(dt, p, sim.rings);
   updateJunctionRings(sim, dt);
-  if (!sim.crash || !sim.crash.me) sim.watch.see(playerLimit(sim), sim.route && p.dir > 0 ? classLimit(sim.route.edgeAt(p.s)) : speedLimitKmh());
+  if (!sim.crash || !sim.crash.me) sim.watch.see(playerLimit(sim), sim.route && p.dir > 0 ? classLimit(sim.route.edgeAt(p.s), sim.hour || CONFIG.timeOfDay) : speedLimitKmh());
   if (sim.net && !(sim.crash && sim.crash.me) && sim.net.tryLeave(p, sim.rings)) leaveMotorway(sim);
   sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
   sim.time += dt;

@@ -3,7 +3,7 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-27 · Your own crash
+## P-28 · Your own crash
 - from: Q-59
 - plan: docs/specs/F-70-crash-game.md
 - added: 2026-12-29
@@ -14,6 +14,18 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 come at the right moment? Backspace, and now only clip the car: can you drive on with a dent?
 
 ## Passed
+
+## P-27 · The tunnel to the future
+- from: Q-62
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+- blocks: yes
+- demo: tunnel
+- passed: 2026-12-29
+
+`npm run dev`, menu, rain on, "Start before the tunnel". Drive through at 100, look round, drive on to the second tunnel and out again. Does the
+light carry you over, or do you see a trick? Does the hill hold up? Sound on: does it close in and open up again? The cars are still today's in
+this slice, yours too: the wedges come next, and your answer decides how.
 
 ## P-26 · Cars that drift in their lane
 - from: Q-57
@@ -116,14 +128,3 @@ the on-ramp, the third arm the bridge). Follow the traffic through two or three 
 each time; one side road ends at a T-junction. Does the roundabout drive like a Dutch one, and do the others give way
 as you expect? Is one lane at 80 calm or tiresome? Do the side arms and the motorway drop out of sight without
 popping?
-
-## P-16 · The land beside the road: open polder and tree belts
-- from: Q-39
-- plan: docs/specs/F-68-land.md
-- added: 2026-12-25
-- passed: 2026-12-25
-
-`npm run dev`, Day, and drive five minutes at 100. You should pass through both an open and an enclosed stretch. Look
-at the trees beside you, not only ahead. Watch where one kind of land becomes the other, and look in the mirrors:
-they show sky again. Then the same at Dusk with **Rain**. Does it feel faster between the trees, and does anything
-jar? One thing no tool could check: do the leaves crawl or shimmer at speed?

@@ -12,7 +12,6 @@ import { pavementEdge, guardrailLat } from './layout.js';
 import { junction, overpassS, inJunction, inSplitZone } from './junctions.js';
 import { estatesNear, setLandClear, FIELD_Y, FAR_Y } from './land.js';
 import { rootLine } from './nroad.js';
-import { SPLIT } from './route.js';
 
 export const RAIL = {
   lat: 50, // from the middle of the road, where it runs beside you
@@ -194,7 +193,7 @@ export class Rails {
     if (!road) return null;
     const ends = [junction(b), junction(b + 1)];
     const kept = ends.map((j) => !inSplitZone(j.spanA, j.spanB));
-    const zones = kept.every(Boolean) || !this.route.splits ? [] : this.route.nodesNear(ends[0].spanA, ends[1].spanB).map((n) => [n.g - SPLIT.zoneBefore, n.g + SPLIT.zoneAfter]);
+    const zones = kept.every(Boolean) || !this.route.zonesNear ? [] : this.route.zonesNear(ends[0].spanA, ends[1].spanB);
     const over = (j) => zones.filter(([x, y]) => x < j.spanB && y > j.spanA);
     const lo = kept[0] ? ends[0].sBridge : Math.max(...over(ends[0]).map((q) => q[1]));
     const hi = kept[1] ? ends[1].sBridge : Math.min(...over(ends[1]).map((q) => q[0]));

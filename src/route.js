@@ -19,6 +19,7 @@ import { Road, ROAD_STEP } from './road.js';
 import { mulberry32, clamp } from './util.js';
 import { innerEdge, guardrailLat } from './layout.js';
 import { ROUTES, DUTCH_PLACES, setSplitZones } from './junctions.js';
+import { TUNNEL, setTunnels, nearTunnel } from './tunnel.js';
 
 // ------------------------------------------------------------------ classes
 /** Road classes (5.2). The branch is always the other class from the road it leaves. */
@@ -151,9 +152,10 @@ export class Route {
    * @param {number} seed the trunk's seed (the same `Road` as without splits)
    * @param {object} o
    * @param {boolean} [o.splits] splits on (default CONFIG.splits)
+   * @param {boolean} [o.tunnels] F-48's tunnels on the start road (default CONFIG.tunnels)
    * @param {number} [o.firstAt] the first gore nose at this s (a scenario); else 8–12 km in
    */
-  constructor(seed, { splits = CONFIG.splits, firstAt = null } = {}) {
+  constructor(seed, { splits = CONFIG.splits, tunnels = CONFIG.tunnels, firstAt = null } = {}) {
     this.seed = seed;
     this.trunk = new Road(seed);
     this.splits = !!splits;
@@ -165,7 +167,12 @@ export class Route {
     this.nodes = []; // split nodes on the route, in order (generated lazily)
     this.nextAt = firstAt != null ? firstAt : 8000 + this.rng() * 4000;
     this.nodeEdge = this.edge; // the edge new nodes are placed on
-    if (this.splits) setSplitZones((a, b) => this.zoneOverlaps(a, b));
+    // F-48: the tunnels are a place on the road you start on, never on a branch or
+    // another motorway; the first split comes after them
+    this.tunnels = !!tunnels;
+    if (this.tunnels && firstAt == null) this.nextAt = TUNNEL.clearB + SPLIT.zoneBefore + (this.nextAt - 8000) / 2;
+    setTunnels(this.tunnels ? (s) => this.tunnels && !this.edgeAt(s).salt : null);
+    if (this.splits || this.tunnels) setSplitZones((a, b) => this.zoneOverlaps(a, b) || nearTunnel(a, b));
     else setSplitZones(null);
   }
 
@@ -177,8 +184,8 @@ export class Route {
   // ---- another motorway (F-31 5.5)
   /** What makes this route the road it is: kept while you are on another one. */
   snapshot() {
-    const { seed, trunk, line, edge, sw, nodes, nextAt, nodeEdge, rng } = this;
-    return { seed, trunk, line, edge, sw, nodes, nextAt, nodeEdge, rng };
+    const { seed, trunk, line, edge, sw, nodes, nextAt, nodeEdge, rng, tunnels } = this;
+    return { seed, trunk, line, edge, sw, nodes, nextAt, nodeEdge, rng, tunnels };
   }
 
   restore(snap) {
@@ -200,6 +207,7 @@ export class Route {
     this.nodes = [];
     this.nextAt = s + 8000 + this.rng() * 4000;
     this.nodeEdge = this.edge;
+    this.tunnels = false; // (F-48)
   }
 
   // ---- the Road API, along the route
@@ -295,6 +303,13 @@ export class Route {
     this.ensureNodes(b);
     for (const n of this.nodes) if (a < n.g + SPLIT.zoneAfter && b > n.g - SPLIT.zoneBefore) return true;
     return false;
+  }
+
+  /** What is kept clear within [a, b], as [from, to]: the split zones and F-48's tunnels. */
+  zonesNear(a, b) {
+    const out = this.splits ? this.nodesNear(a, b).map((n) => [n.g - SPLIT.zoneBefore, n.g + SPLIT.zoneAfter]) : [];
+    if (nearTunnel(a, b)) out.push([TUNNEL.clearA, TUNNEL.clearB]);
+    return out;
   }
 
   /** Is the route lit at s because of a split (knooppunten are)? */

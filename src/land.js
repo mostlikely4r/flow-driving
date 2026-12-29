@@ -9,6 +9,7 @@ import { CONFIG } from './config.js';
 import { hash01, clamp, smooth01 } from './util.js';
 import { pavementEdge, vergeY, nLanes } from './layout.js';
 import { junction, junctionAtEstateBlock, overpassS, inSplitZone } from './junctions.js';
+import { TUNNEL, hasTunnels, dykeRow } from './tunnel.js';
 
 export const TAPER = 200; // a bank grows out of the field over this
 export const FIELD_Y = vergeY(1e9); // the flat polder beside the road (−0.27)
@@ -36,7 +37,7 @@ const ESTATE_SHARE = 0.8;
 const estates = new Map();
 export function estateOf(b) {
   const E = pavementEdge();
-  const key = `${b}:${E}`;
+  const key = `${b}:${E}${hasTunnels() ? ':t' : ''}`;
   if (estates.has(key)) return estates.get(key);
   let est = null;
   if (hash01(b, 41) < ESTATE_SHARE) {
@@ -59,6 +60,8 @@ export function estateOf(b) {
       s += L + 45;
     }
     est = { b, sg, d0, sA, sB: s - 45 + 15, dMax: d0 + Math.max(...boxes.map((x) => x.D)), boxes, j };
+    // F-48: none on the way to the tunnels, in the far land or behind the dykes
+    if (hasTunnels() && est.sB > TUNNEL.clearA + 300 && est.sA < TUNNEL.clearB) est = null;
   }
   estates.set(key, est);
   if (estates.size > 256) estates.delete(estates.keys().next().value);
@@ -199,7 +202,7 @@ export function stretchAt(s, salt = 0) {
 export function landRow(s, sg, salt = 0) {
   const enc = enclosedAt(s, sg, salt);
   const k = sg > 0 ? 0 : 20;
-  const row = { enc, top: 0, crest: CREST, dyke: 0, dykeD: 200 };
+  const row = { enc, top: 0, crest: CREST, dyke: 0, dykeD: 200, river: salt ? null : dykeRow(s) };
   if (enc > 0) {
     // rolls along the road in two uneven waves
     row.top = 2.4 + 0.45 * noise1(s, 173, 10 + k, salt) + 0.3 * noise1(s, 61, 11 + k, salt);
@@ -225,6 +228,13 @@ function rise(t) {
   return (t - r / 2) / (1 - r);
 }
 
+/** F-48: the land that rises beside the road to the river dyke, and the dyke itself across it. */
+function riverH(r, d) {
+  const up = rise((d - VERGE_OUT) / r.wide);
+  const back = 1 - smooth01((d - 62) / 80); // the bank is a ridge; the dyke runs on for ever
+  return FIELD_Y + Math.max(r.bank * back, r.face) * up;
+}
+
 /** Ground height d metres past the asphalt in this cross-section. */
 export function rowH(row, d) {
   if (d <= VERGE_OUT) return vergeY(d);
@@ -237,6 +247,7 @@ export function rowH(row, d) {
     if (t < 1) y += row.dyke * 1.9 * (1 - smooth01(t));
   }
   if (d > DROP[0]) y += (FAR_Y - FIELD_Y) * smooth01((d - DROP[0]) / (DROP[1] - DROP[0]));
+  if (row.river) y = Math.max(y, riverH(row.river, d)); // F-48: the way down to the tunnel
   return y;
 }
 

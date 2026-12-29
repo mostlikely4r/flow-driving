@@ -9,6 +9,7 @@ import { landH, landY } from './land.js';
 import { leaderIn, gapBetween, idm } from './traffic.js';
 import { junctionDriveAt } from './junctionDrive.js';
 import { junctionsNear, mirrorS, railGaps } from './junctions.js';
+import { innerLatAt, railLatAt } from './tunnel.js';
 
 const MASS = 1480;
 const POWER = 115e3; // W
@@ -479,8 +480,9 @@ export class Player {
       // (F-30: a split's rails move with its lanes and converge at its nose;
       // driving the other way, the split's rails are not yours)
       const bar = dir > 0 && road.barriersAt ? road.barriersAt(this.s) : null;
-      let minLat = (bar ? bar.lo : 0.32) + hw;
-      let maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
+      // (F-48: towards a tunnel both move in to the tube's walls, whichever way you drive)
+      let minLat = (bar ? bar.lo : innerLatAt(this.s, 0.32)) + hw;
+      let maxLat = (bar ? bar.hi : railLatAt(this.s, guardrailLat(), outerEdgeLine()) - 0.12) - hw;
       if (this.wallSlack) {
         this.wallSlack = Math.min(this.wallSlack, Math.max(0, this.latLocal - maxLat, minLat - this.latLocal));
         minLat -= this.wallSlack;
