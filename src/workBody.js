@@ -17,7 +17,7 @@
 // Model space as everywhere in the game: +Z forward, +Y up, +X = LEFT side.
 // A trailer's origin is its king pin (the caravan's: its hitch), as before.
 import * as THREE from 'three';
-import { curve, canvas2d, plateAtlas, contactShadowGeometry, contactShadowMaterial } from './carBody.js';
+import { curve, canvas2d, plateAtlas, contactShadowGeometry, contactShadowMaterial, setWheelbase, WHEEL_VERT, WHEEL_NORMAL, WHEEL_BEGIN, WHEEL_FRAG } from './carBody.js';
 
 // Parts of the merged geometry (the aPart attribute)
 const P_BODY = 0, P_WHEEL = 1, P_DARK = 2, P_PAINT = 3, P_BODY2 = 4, P_TRIM = 5, P_CHROME = 6, P_PAINT2 = 7;
@@ -167,9 +167,11 @@ class Acc {
     this.nrm = [];
     this.part = [];
     this.wuv = [];
+    this.axle = [];
     this.idx = [];
   }
-  add(geo, part, wheel = null) {
+  /** `wheel`: it turns about this axle (F-36, see carBody.js); `disc`: its cap has the painted rim. */
+  add(geo, part, wheel = null, disc = !!wheel) {
     if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const p = geo.attributes.position, n = geo.attributes.normal, base = this.pos.length / 3;
@@ -177,8 +179,10 @@ class Acc {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
       this.nrm.push(n.getX(i), n.getY(i), n.getZ(i));
       this.part.push(part);
-      if (wheel && Math.abs(n.getX(i)) > 0.9) this.wuv.push((p.getY(i) - wheel.y) / wheel.r, (p.getZ(i) - wheel.z) / wheel.r);
+      if (disc && Math.abs(n.getX(i)) > 0.9) this.wuv.push((p.getY(i) - wheel.y) / wheel.r, (p.getZ(i) - wheel.z) / wheel.r);
       else this.wuv.push(2, 2);
+      if (wheel) this.axle.push(wheel.x, wheel.z, wheel.r, wheel.steers ? 1 : 0);
+      else this.axle.push(0, 0, 0, 0);
     }
     const ix = geo.index;
     for (let i = 0; i < ix.count; i++) this.idx.push(base + ix.getX(i));
@@ -205,15 +209,15 @@ class Acc {
     const g = new THREE.CylinderGeometry(r, r, w, d.wheel, 1);
     g.rotateZ(Math.PI / 2);
     g.translate(x, y, z);
-    return this.add(g, P_WHEEL, { y, z, r });
+    return this.add(g, P_WHEEL, { x, y, z, r, steers: z > 0 }); // (a trailer's are all behind its hitch)
   }
   /** A bar from a to b, w wide (sideways) and t thick. */
-  bar(part, a, b, w, t = w) {
+  bar(part, a, b, w, t = w, wheel = null) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const g = new THREE.BoxGeometry(w, t, Math.hypot(...d));
     g.lookAt(new THREE.Vector3(...d));
     g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    return this.add(g, part);
+    return this.add(g, part, wheel, false);
   }
   build() {
     const g = new THREE.BufferGeometry();
@@ -221,6 +225,8 @@ class Acc {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('aPart', new THREE.Float32BufferAttribute(this.part, 1));
     g.setAttribute('aWUV', new THREE.Float32BufferAttribute(this.wuv, 2));
+    g.setAttribute('aWheel', new THREE.Float32BufferAttribute(this.axle, 4));
+    setWheelbase(g);
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -354,10 +360,11 @@ function buildBike(A, d) {
     const g = new THREE.TorusGeometry(0.325, 0.022, near ? 5 : 3, near ? 22 : 10);
     g.rotateY(Math.PI / 2);
     g.translate(0, 0.347, z);
-    A.add(g, P_DARK);
+    const axle = { x: 0, z, r: 0.347, steers: false }; // tyre and spokes are real, so they turn as geometry
+    A.add(g, P_DARK, axle, false);
     if (near) for (let k = 0; k < 3; k++) {
       const a = (k * Math.PI) / 3, y = Math.sin(a) * 0.31, x = Math.cos(a) * 0.31;
-      A.bar(P_CHROME, [0, 0.347 - y, z - x], [0, 0.347 + y, z + x], 0.006);
+      A.bar(P_CHROME, [0, 0.347 - y, z - x], [0, 0.347 + y, z + x], 0.006, 0.006, axle);
     }
   }
   const B = [0, 0.3, -0.05], S = [0, 0.86, -0.22], H = [0, 0.84, 0.36], R = [0, 0.347, -0.55], F = [0, 0.347, 0.55];
@@ -896,10 +903,10 @@ void project() {
 /**
  * The material of one kind: paint, second paint, glass, trim and lamps in one.
  * `inst`: the lamp state (tail, indL, indR, plate) and the second paint are the
- * per-instance aLamp and aPaint2 attributes; otherwise `lamps` (an object with
+ * per-instance aLamp and aPaint2 attributes (and the wheels' aRoll, F-36); otherwise `lamps` (an object with
  * tail/indL/indR/head/marker materials, read every frame) and `paint2` give them.
  */
-export function workMaterial(kind, { color = 0xffffff, inst = true, lamps = null, paint2 = 0xffffff, plate = 0 } = {}) {
+export function workMaterial(kind, { color = 0xffffff, inst = true, lamps = null, paint2 = 0xffffff, plate = 0, roll = new THREE.Vector3() } = {}) {
   const K = kindInfo(kind), tx = workTextures(kind);
   const v4 = new THREE.Vector4();
   const u = {
@@ -920,6 +927,7 @@ export function workMaterial(kind, { color = 0xffffff, inst = true, lamps = null
     uMarker: { value: 0 },
     uReflect: { value: 0 },
     uLampI: { value: v4 },
+    uRollI: { value: roll },
     uPaint2: { value: new THREE.Color(paint2) },
   };
   if (lamps) {
@@ -930,7 +938,7 @@ export function workMaterial(kind, { color = 0xffffff, inst = true, lamps = null
     Object.defineProperty(u.uReflect, 'value', { get: () => (lamps.marker.emissiveIntensity > 0 ? 0.25 : 0) });
   }
   const m = new THREE.MeshStandardMaterial({ color, metalness: 0.05, roughness: 0.45, envMapIntensity: 1.0 });
-  if (inst) m.defines.WORK_INST = '';
+  if (inst) m.defines.WORK_INST = m.defines.WHEEL_INST = '';
   if (kind === 'bike') m.defines.WORK_BIKE = '';
   m.userData.work = u;
   m.onBeforeCompile = (s) => {
@@ -944,6 +952,7 @@ attribute vec4 aLamp; attribute vec3 aPaint2;
 uniform vec4 uLampI; uniform vec3 uPaint2;
 #endif
 varying vec3 vP, vN, vPaint2; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;
+${WHEEL_VERT}
 #ifdef WORK_BIKE
 // The rider's legs: from the hip over the knee to the pedal, at the crank's angle
 // (the instance's lamp state carries it where a car has its number plate).
@@ -964,8 +973,15 @@ void leg(float crank, inout vec3 p, inout vec3 n) {
 }
 #endif`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+${WHEEL_NORMAL}
 #ifdef WORK_BIKE
 vec3 bikeP = position;
+if (aWheel.z > 0.) { // the wheel as geometry: its top goes forward
+  float a = ROLL.x / aWheel.z, c = cos(a), s = sin(a); vec2 o = vec2(aWheel.z, aWheel.y); // (y, z)
+  mat2 turn = mat2(c, s, -s, c);
+  bikeP.yz = o + turn * (bikeP.yz - o);
+  objectNormal.yz = turn * objectNormal.yz;
+}
 if ((aPart > 7.5 && aPart < 11.5) || (aPart > 13.5 && aPart < 15.5)) {
 #ifdef WORK_INST
   leg(aLamp.w, bikeP, objectNormal);
@@ -978,6 +994,7 @@ if ((aPart > 7.5 && aPart < 11.5) || (aPart > 13.5 && aPart < 15.5)) {
 #ifdef WORK_BIKE
 transformed = bikeP;
 #endif
+${WHEEL_BEGIN}
 vPart = aPart; vWUV = aWUV; vSide = position.x; vP = position; vN = normal;
 #ifdef WORK_INST
 vLamp = aLamp; vPaint2 = aPaint2;
@@ -985,16 +1002,16 @@ vLamp = aLamp; vPaint2 = aPaint2;
 vLamp = uLampI; vPaint2 = uPaint2;
 #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + GLSL)
+      .replace('#include <common>', '#include <common>' + WHEEL_FRAG + GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 base = diffuseColor.rgb, col = base; wRough = .45; wMetal = .05;
 vec4 lamp = vec4(0.); float beacon = 0.; float mk = 0., rf = 0.; vec3 refC = vec3(0.);
 if (vPart > .5 && vPart < 1.5) { // wheel: the tyre, and a steel rim on the cap
   float d = length(vWUV); col = vec3(.014); wRough = .85; wMetal = 0.;
   if (d < .62) {
-    float an = atan(vWUV.x, vWUV.y);
+    float an = atan(vWUV.x, vWUV.y) + vRoll.x; // (+: these bodies are built facing +z, a car's facing -z)
     col = uRim; wRough = .38; wMetal = .4;
-    if (d > .4 && d < .5) col = mix(uRim, vec3(.02), smoothstep(.3, .7, cos(an * 8.)));
+    if (d > .4 && d < .5) col = mix(uRim, vec3(.02), mix(smoothstep(.3, .7, cos(an * 8.)), .333, spokeBlur(8.)));
     if (d > .55) col = uRim * .7;
     if (d < .24) col = uRim * .55;
   }
@@ -1044,9 +1061,9 @@ totalEmissiveRadiance += uTailC * lamp.x * vLamp.x + uIndC * lamp.y * (vSide > 0
 
 // ---------------------------------------------------------------- a solo vehicle
 /** One kind as ordinary meshes (the cast viewer's): the near body, its own material and a contact shadow. */
-export function makeSoloWork(kind, { color, paint2, lamps, plate = 0 }) {
+export function makeSoloWork(kind, { color, paint2, lamps, plate = 0, roll }) {
   const g = new THREE.Group();
-  const mat = workMaterial(kind, { color, paint2, inst: false, lamps, plate });
+  const mat = workMaterial(kind, { color, paint2, inst: false, lamps, plate, roll });
   const body = new THREE.Mesh(workGeometry(kind, 'near'), mat);
   body.castShadow = true;
   body.receiveShadow = true;

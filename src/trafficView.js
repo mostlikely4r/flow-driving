@@ -3,7 +3,7 @@
 import { createVehicleVisual, applyLook } from './vehicles.js';
 import { VehicleInstances, inMirrorRange } from './vehicleInstances.js';
 import { lookFor } from './archetypes.js';
-import { mulberry32, clamp, slipAngle } from './util.js';
+import { mulberry32, clamp, slipAngle, wrapAngle } from './util.js';
 import { CONFIG } from './config.js';
 import { joinPose } from './route.js';
 import { rampProfile, exitPath, junction } from './junctions.js';
@@ -55,7 +55,7 @@ export class TrafficView {
     const list = this.pool.get(key);
     const vis = list && list.length ? list.pop() : createVehicleVisual(veh.variant, this.rng, { low: look?.low, lights: look?.lights });
     applyLook(vis, look);
-    vis.axleInit = false;
+    vis.axleInit = vis.wheels.init = false;
     vis.root.visible = true;
     veh.vis = vis;
     this.scene.add(vis.root);
@@ -77,9 +77,10 @@ export class TrafficView {
 
   /**
    * Position a visual. Shared by AI and player.
-   * (x,z,yaw) is the centre of the front body.
+   * (x,z,yaw) is the centre of the front body. `run`: metres the road itself ran back under it (the cast viewer).
    */
-  static pose(vis, x, z, yaw, pitch, roll = 0, y = 0) {
+  static pose(vis, x, z, yaw, pitch, roll = 0, y = 0, run = 0) {
+    TrafficView.rollWheels(vis.wheels, x, z, yaw, run);
     vis.front.position.set(x, y, z);
     vis.front.rotation.set(pitch, yaw, roll);
     if (vis.trailer) {
@@ -100,6 +101,26 @@ export class TrafficView {
       vis.trailer.position.set(hx, y, hz); // (up on an embankment with its cab)
       vis.trailer.rotation.set(0, Math.atan2(dx, dz), 0);
     }
+  }
+
+  /** F-36: how far the wheels rolled since the last pose, and the angle that made this turn. */
+  static rollWheels(w, x, z, yaw, run) {
+    const dx = x - w.x, dz = z - w.z;
+    const jump = !w.init || Math.hypot(dx, dz) > 8; // placed, or back in range: nothing rolled
+    const d = jump ? 0 : dx * Math.sin(yaw) + dz * Math.cos(yaw) + run;
+    if (jump) w.roll.y = 0;
+    else if (Math.abs(d) < 1e-4) return; // standing: the wheels stay as they are
+    else {
+      const r = w.roll;
+      r.x = (((r.x + d) % 4096) + 4096) % 4096; // (kept small for the shader's floats)
+      const want = clamp(Math.atan((w.base * wrapAngle(yaw - w.yaw)) / d), -0.6, 0.6);
+      r.y += (want - r.y) * (1 - Math.exp(-Math.abs(d) / 1.5));
+      r.z += (Math.abs(d) - r.z) * 0.25;
+    }
+    w.x = x;
+    w.z = z;
+    w.yaw = yaw;
+    w.init = true;
   }
 
   /** Emit glows for one part. state: {night, brake, indL, indR, markers} */

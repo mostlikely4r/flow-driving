@@ -24,17 +24,6 @@ the line a distracted driver goes, how often, and what the car beside them does.
 
 Tier pair: how much is believable is the user's call.
 
-## Q-53 · Wheels that turn · build
-- state: in progress
-- who: strong
-- backlog: F-36
-- added: 2026-12-28
-
-Wheels that roll with the speed on your own car and on traffic, and front wheels that point where the car steers. The way in
-is in F-36; `npm run perf` keeps its limits.
-
-Tier strong: graphics, judged by eye.
-
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
 - who: cheap
@@ -158,6 +147,17 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-53 · Wheels that turn · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- backlog: F-36
+- plan: docs/specs/F-36-wheels.md
+- added: 2026-12-28
+
+Built: every vehicle's wheels roll with the distance it covers, the spokes blur at speed and the front wheels point where it
+steers, at no extra draw calls ([plan](docs/specs/F-36-wheels.md)). To try: P-24.
 
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
 - state: done

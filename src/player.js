@@ -133,6 +133,7 @@ export class Player {
     this.steerIn = 0; // -1..1 (right +)
     this.steerVis = 0;
     this.kappa = 0; // the curvature you are steering (1/m, right-positive)
+    this.wheelAngle = 0; // rad, where the front wheels point (left-positive, F-36): for the view only
     // F-72: the room the car takes across the road (half) and along it, wider when it stands across
     this.halfAcross = this.width / 2;
     this.alongLen = this.len;
@@ -300,6 +301,7 @@ export class Player {
     let yawRate = -this.v * kappa;
     // F-65: driving the other way, the road's curvature is seen reversed
     if (CONFIG.steeringAssist >= 1) yawRate += v * rp.k * dir;
+    this.wheelAngle = Math.atan(WHEELBASE * ((CONFIG.steeringAssist >= 1 && this.v >= 0 ? rp.k * dir : 0) - kappa));
     const err = wrapAngle(this.yaw - rp.h - (dir < 0 ? Math.PI : 0));
     this.headingErr = err;
     if (Math.abs(steer) < 0.02) this.noInputT += dt;

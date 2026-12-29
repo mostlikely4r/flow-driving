@@ -1239,6 +1239,7 @@ function frame(now) {
   const lights = player.lightsOn;
   // the body on its springs (player.body: pedals, the ground, a knock)
   TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch, player.body.roll, player.y + player.body.heave);
+  playerVis.wheels.roll.y = player.wheelAngle;
   steeringWheel.rotation.z = -player.steerVis * 1.6;
   // The real lights stay weak so a white van ahead isn't blown out; the road
   // itself is lit by a ground beam below and the retroreflective lines.
@@ -1500,8 +1501,8 @@ function warmCars() {
     inst.castShadow = inst.receiveShadow = true;
     g.add(inst);
   };
-  add(carGeometry('hatch', false, 'far'), carMaterial('hatch', false, 'std'), [['aLamp', 4]]);
-  add(workGeometry('van', 'far'), workMaterial('van'), [['aLamp', 4], ['aPaint2', 3]]);
+  add(carGeometry('hatch', false, 'far'), carMaterial('hatch', false, 'std'), [['aLamp', 4], ['aRoll', 3]]);
+  add(workGeometry('van', 'far'), workMaterial('van'), [['aLamp', 4], ['aRoll', 3], ['aPaint2', 3]]);
   g.add(new THREE.InstancedMesh(contactShadowGeometry(), contactShadowMaterial(), 1));
   g.position.copy(playerVis.front.position);
   scene.add(g);
