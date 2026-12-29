@@ -3,16 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-21 · Slow steering, and turning round on the N-road
 - from: Q-50
 - added: 2026-12-28
 - demo: turnround
+- passed: 2026-12-29
 
 `?scenario=nroad`, on the keyboard. Take the roundabout at about 25: can you hold the lane without fighting it? Then turn round in the N-road
 with a car coming: left as far as it goes, hold the brake for reverse, right, and on. Is a tap small enough, and does holding turn in fast
 enough? Do the cars stop where they should? At 80 and over it should feel as it always did. The numbers are `slowSteer` in `src/config.js`.
-
-## Passed
 
 ## P-22 · The train beside the motorway
 - from: Q-48
@@ -121,18 +122,3 @@ road. On the on-ramp the cars now come round the roundabout first instead of app
 Is the gap they take the one you would take? Does anyone pull out in front of a car already on the
 ring? Does a car that misses the on-ramp going round again read right? And does the local road's
 traffic fade out of sight behind the poplars, or can you see it appear and vanish at the barrier?
-
-## P-7 · The guideway as drawn: the squeeze at a bridge, a branch over your lanes
-- from: Q-16
-- plan: docs/specs/F-48-toekomstflitsen.md
-- added: 2026-11-28
-- passed: 2026-12-24
-
-`npm run dev`, free play, day, 3 lanes. Press **F9**: a flash, then the grey guideway over the
-middle of the road on Y-pillars, lamp posts on its parapets. Stay in the left lane to the first
-junction (2.5 km): the track sinks gently until you pass under a low, lit ceiling beside the
-bridge, then rises. Nothing clips: no sign or lamp post through the deck, the gantries span the
-whole road, the left lane has no matrix face. Then the right lane: a branch leaves in an S over
-your lanes, runs beside the road and turns, banked, onto the bridge; the join comes back after it.
-F9 again: the bridges are as low in the present world, the traffic unchanged. Repeat at night.
-(The convoys on the deck stay out of sight from your seat: accepted.)
