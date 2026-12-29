@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-51 · Traffic that deals with a blocked road · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-50
 - backlog: F-73
