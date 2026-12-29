@@ -1127,13 +1127,13 @@ function drawDash() {
   if (!isOver()) g.fillText(`${CONFIG.adaptiveCruise ? 'ACC' : 'CC'} ${cc.has ? cc.set : '--'}`, 390, 80);
   // indicators
   const blink = blinkPhase();
-  g.fillStyle = player.ind === -1 && blink ? '#3df06a' : '#14301c';
+  g.fillStyle = (player.ind === -1 || player.hazard) && blink ? '#3df06a' : '#14301c';
   g.beginPath();
   g.moveTo(20, 80);
   g.lineTo(60, 50);
   g.lineTo(60, 110);
   g.fill();
-  g.fillStyle = player.ind === 1 && blink ? '#3df06a' : '#14301c';
+  g.fillStyle = (player.ind === 1 || player.hazard) && blink ? '#3df06a' : '#14301c';
   g.beginPath();
   g.moveTo(492, 80);
   g.lineTo(452, 50);
