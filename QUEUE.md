@@ -82,7 +82,7 @@ Strong: why cars get stuck behind a wreck is still unknown.
 Cheap: fully specified, with a mockup, and headless checks prove it.
 
 ## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-53
 - plan: docs/specs/F-53-lane-drift.md
