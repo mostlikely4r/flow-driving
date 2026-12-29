@@ -2,6 +2,29 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
+- state: queued
+- who: strong
+- backlog: F-53
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-29
+
+Steps 1.1–1.8, up to "Stop here for the user to try". Its play item gets `blocks: yes`: the answer changes slice 2.
+
+Tier strong: whether it looks like a person steering is judged by eye while building.
+
+## Q-58 · Lane drift, slice 2: distraction, over the line, the vluchtstrook · build
+- state: queued
+- who: cheap
+- after: Q-57
+- backlog: F-53
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-29
+
+Steps 2.1–2.7. Read the user's verdict on slice 1 first: the numbers may have changed.
+
+Tier cheap: the numbers, files and limits are written out, and `npm run lateral` measures each rule.
+
 ## Q-55 · Blocked road, slice 1: waiting, flashing, honking and making room · build
 - state: queued
 - who: cheap
@@ -24,17 +47,6 @@ Tier cheap: rules and timers with every number given, and a new headless check t
 Slice 2 of the plan. Read the user's verdict on slice 1 first: the seconds may have changed.
 
 Tier cheap: the path and the gaps are calculated in the plan, and the check measures the room, the oncoming cars and the order.
-
-## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
-- state: in progress
-- who: pair
-- backlog: F-53
-- added: 2026-12-28
-
-What is left of the audit's slice B (R27, R28), plus drivers who lean out to look past the vehicle ahead. Settle how far over
-the line a distracted driver goes, how often, and what the car beside them does.
-
-Tier pair: how much is believable is the user's call.
 
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
@@ -147,6 +159,16 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
+- state: done
+- done: 2026-12-29
+- who: pair
+- backlog: F-53
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-28
+
+Specced with the user in two slices: Q-57 and Q-58 ([plan](docs/specs/F-53-lane-drift.md)).
 
 ## Q-51 · Traffic that deals with a blocked road · spec
 - state: done

@@ -1044,6 +1044,10 @@ Drive of 2026-12-28: cars on the motorway and N-roads look stuck on a line, wher
 what they steer toward, not match. Wanted: visible drift in the lane, distracted drivers who go over the line now and
 then (R27, R28), and, new, a driver who leans out to look past the vehicle ahead. Q-52. Cars that really steer are F-82.
 
+Drift, distraction and looking past specced 2026-12-29 ([docs/specs/F-53-lane-drift.md](docs/specs/F-53-lane-drift.md)) in two slices: Q-57
+(everyone drifts and corrects, a steady lean before a move, looking past a lorry) and Q-58 (distraction, over the line, and up to a
+full car onto the vluchtstrook when it is quiet).
+
 ## F-54 · Draw calls: one mesh per vehicle
 - status: built
 - priority: P0
