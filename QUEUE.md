@@ -162,7 +162,7 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Q-38 · The first piece of future · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-33
 - backlog: F-48
