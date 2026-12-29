@@ -99,13 +99,14 @@ function atlas() {
       box(p, 23.2, LEN, 0.62, 1.05, BLUE);
     }
   }
-  { // the locomotive: a cab at each end, louvres between; nothing lit but its lamps
+  { // the locomotive: a cab at each end, louvres between; lit by nothing but its lamps
     const y0 = 4 * RH, Y = (m) => y0 + RH - (m / H) * RH, mid = LEN / 2;
     const box = (g, a, b, lo, hi, col) => {
       g.fillStyle = col;
       g.fillRect(X(mid + a), Y(hi), X(b - a), Y(lo) - Y(hi));
     };
     box(p, -mid, mid, 0, H, '#6b2424');
+    box(l, -mid, mid, 0.8, 3.85, 'rgb(36,13,13)'); // (the same faint sheen as its wagons)
     box(p, -mid, mid, 0, 0.8, '#26282b');
     box(p, -mid, mid, 3.85, H, '#5c6064');
     box(p, -mid, mid, 0.8, 1.02, '#b9bcbd');
@@ -114,7 +115,10 @@ function atlas() {
       const at = (a, b) => (sg > 0 ? [a, b] : [-b, -a]);
       box(p, ...at(8.1, 10), 2.3, 3.3, GLASS); // the windscreen, round the front
       box(p, ...at(6.9, 7.6), 2.3, 3.2, GLASS);
-      for (const g of [[8.1, 10, 3.3], [6.9, 7.6, 3.2]]) box(r, ...at(g[0], g[1]), 2.3, g[2], 'rgb(0,18,0)');
+      for (const g of [[8.1, 10, 3.3], [6.9, 7.6, 3.2]]) {
+        box(r, ...at(g[0], g[1]), 2.3, g[2], 'rgb(0,18,0)');
+        box(l, ...at(g[0], g[1]), 2.3, g[2], '#000');
+      }
     }
   }
   const tex = (c, srgb) => {
@@ -337,6 +341,14 @@ export class RailView {
         gl_FragColor.rgb *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
         #endif`);
     };
+    // at night a load shows faintly in its own colour, or a goods train beside you is just black on black
+    this.sheen = { value: 0 };
+    this.M.wagon.onBeforeCompile = (sh) => {
+      sh.uniforms.uSheen = this.sheen;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uSheen;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (diffuseColor.rgb + 0.07 * min(1.0, 12.0 * diffuseColor.g)) * uSheen * (0.55 + 0.45 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));');
+    };
     // each coach takes its own row of the atlas
     this.M.coach.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader
@@ -395,6 +407,7 @@ export class RailView {
     this.M.coach.emissiveIntensity = night ? 1.15 : dusk ? 1.25 : rain ? 0.75 : 0.05;
     this.M.wash.opacity = night ? 0.2 : dusk ? 0.07 : 0;
     this.wash.visible = night || dusk;
+    this.sheen.value = night ? 0.1 : 0;
     this.lamp = night ? 1 : dusk ? 0.8 : 0.45;
   }
 

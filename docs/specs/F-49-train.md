@@ -164,6 +164,8 @@ there and the far track (`dir` −1 already runs on it). `RailView` has room for
   still −58 and −47. These hold for today's tyre sound: when the recordings of F-69 (Q-44) come in, run it again and set `TRAIN_IN`.
 - **Budgets,** `npm run perf -- railway`, one sitting: 12 more draw calls with the intercity beside you and 16 with the freight train, at most 0.03 M
   more triangles. Median frame 6.8 ms without a train, 7.2 and 7.1 with one: about the 5% allowed, and separate runs differ by that much.
+- **The freight train shines faintly at night** in its loads' own colours (`uSheen`): on a first drive it was black on black, not to be seen at all
+  from your seat.
 - `?rail=freight` starts you at night before the first stretch with a freight train.
 
 ## Edge cases
