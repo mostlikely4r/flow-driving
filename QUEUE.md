@@ -14,7 +14,7 @@ Stopping, waiting, honking, backing up or steering round, and how patience diffe
 Tier pair: what a Dutch driver does here comes from the user.
 
 ## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-53
 - added: 2026-12-28
