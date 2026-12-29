@@ -3,9 +3,9 @@
 // rail.js. A stretch is built whole (a handful of draws) when you are still 3 km off.
 import * as THREE from 'three';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
-import { mulberry32 } from './util.js';
+import { mulberry32, hash01 } from './util.js';
 import { FAR_Y } from './land.js';
-import { RAIL, TRAIN } from './rail.js';
+import { RAIL, TRAIN, FREIGHT } from './rail.js';
 import { radialTexture } from './textures.js';
 
 const SHOW = 3000; // m along the road, before and after
@@ -15,7 +15,8 @@ const WIRE = 5.6; // the contact wire over the rails
 const CUT = 30; // the train and the track go on this far into the wood
 
 // ---------------------------------------------------------------- the coach's paint
-const LEN = 24.4, H = 4.62, ROWS = 4; // a coach's length and height, the paintings in the atlas (3 coaches, 1 head)
+const LEN = 24.4, H = 4.62, ROWS = 5; // a coach's length and height, the paintings in the atlas (3 coaches, 1 head, 1 locomotive)
+const LOCO = 18.6; // the locomotive's length
 const PX = 2048, RH = 256;
 const YELLOW = '#e8b012', BLUE = '#14235a', GLASS = '#10151c';
 
@@ -34,7 +35,7 @@ function atlas() {
   r.fillRect(0, 0, PX, RH * ROWS);
   const rng = mulberry32(4907);
   const X = (m) => (m / LEN) * PX;
-  for (let row = 0; row < ROWS; row++) {
+  for (let row = 0; row < 4; row++) {
     const y0 = row * RH, head = row === 3;
     const Y = (m) => y0 + RH - (m / H) * RH;
     const box = (g, a, b, lo, hi, col) => {
@@ -98,6 +99,24 @@ function atlas() {
       box(p, 23.2, LEN, 0.62, 1.05, BLUE);
     }
   }
+  { // the locomotive: a cab at each end, louvres between; nothing lit but its lamps
+    const y0 = 4 * RH, Y = (m) => y0 + RH - (m / H) * RH, mid = LEN / 2;
+    const box = (g, a, b, lo, hi, col) => {
+      g.fillStyle = col;
+      g.fillRect(X(mid + a), Y(hi), X(b - a), Y(lo) - Y(hi));
+    };
+    box(p, -mid, mid, 0, H, '#6b2424');
+    box(p, -mid, mid, 0, 0.8, '#26282b');
+    box(p, -mid, mid, 3.85, H, '#5c6064');
+    box(p, -mid, mid, 0.8, 1.02, '#b9bcbd');
+    for (let x = -5.2; x < 5; x += 1.75) for (let k = 0; k < 7; k++) box(p, x, x + 1.3, 2.5 + k * 0.16, 2.58 + k * 0.16, '#3a1515');
+    for (const sg of [-1, 1]) {
+      const at = (a, b) => (sg > 0 ? [a, b] : [-b, -a]);
+      box(p, ...at(8.1, 10), 2.3, 3.3, GLASS); // the windscreen, round the front
+      box(p, ...at(6.9, 7.6), 2.3, 3.2, GLASS);
+      for (const g of [[8.1, 10, 3.3], [6.9, 7.6, 3.2]]) box(r, ...at(g[0], g[1]), 2.3, g[2], 'rgb(0,18,0)');
+    }
+  }
   const tex = (c, srgb) => {
     const t = new THREE.CanvasTexture(c);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -111,7 +130,7 @@ function atlas() {
 const SECTION = [[1.18, 0.3], [1.4, 0.62], [1.42, 3.5], [1.3, 4.02], [0.85, 4.45], [0, 4.6]];
 
 /** A body lofted through rings [{ z, w, top, low }] of that section; u follows z, v the height. */
-function loft(rings, capFront) {
+function loft(rings, end, len = LEN, bogie = 8.6, gap = TRAIN.pitch - LEN) {
   const b = new GeoBuilder();
   const ring = (R) => {
     const pts = [];
@@ -127,17 +146,18 @@ function loft(rings, capFront) {
     const [a, c, d, e] = [L[i - 1][j - 1], L[i][j - 1], L[i][j], L[i - 1][j]];
     b.quad(a, e, d, c, uv(a), uv(e), uv(d), uv(c));
   }
-  const cap = (pts, front) => {
+  const cap = (pts, front, nose) => {
     const o = [0, (pts[0][1] + pts[5][1]) / 2, pts[0][2]], dark = [0.5, 0.05];
     for (let j = 0; j < pts.length; j++) {
       const p = pts[j], q = pts[(j + 1) % pts.length];
-      const t = front === 'nose' ? [uv(o), uv(p), uv(q)] : [dark, dark, dark];
+      const t = nose ? [uv(o), uv(p), uv(q)] : [dark, dark, dark];
       if (front) b.tri(o, p, q, ...t);
       else b.tri(o, q, p, ...t);
     }
   };
-  cap(L[0], false);
-  cap(L[L.length - 1], capFront ? 'nose' : true);
+  // (`end`: what has a windscreen: nothing, its front, or both)
+  cap(L[0], false, end === 'both');
+  cap(L[L.length - 1], true, !!end);
   // bogies, and the bellows to the next coach
   const boxAt = (w, h, d, y, z) => {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
@@ -145,8 +165,8 @@ function loft(rings, capFront) {
     for (let i = 0; i < t.count; i++) t.setXY(i, 0.5, 0.05);
     b.addGeo(g, mat(0, y, z, 0));
   };
-  for (const z of [-8.6, 8.6]) boxAt(2.3, 0.75, 3.4, 0.42, z);
-  boxAt(2.2, 3.4, TRAIN.pitch - LEN + 0.1, 2.3, -LEN / 2 - (TRAIN.pitch - LEN) / 2);
+  for (const z of [-bogie, bogie]) boxAt(2.3, 0.75, 3.4, 0.42, z);
+  if (gap) boxAt(2.2, 3.4, gap + 0.1, 2.3, -len / 2 - gap / 2);
   const g = b.build();
   smoothAcross(g);
   return g;
@@ -170,7 +190,7 @@ function smoothAcross(g) {
 }
 
 const plain = (z) => ({ z, w: 1, top: 4.6, low: 0.3 });
-const coachGeometry = () => loft([plain(-LEN / 2), plain(LEN / 2)], false);
+const coachGeometry = () => loft([plain(-LEN / 2), plain(LEN / 2)], null);
 /** The end with the cab, its nose at +z. */
 const headGeometry = () => loft([
   plain(-LEN / 2), plain(LEN / 2 - 3.4),
@@ -179,7 +199,74 @@ const headGeometry = () => loft([
   { z: LEN / 2 - 0.65, w: 0.87, top: 3.2, low: 0.36 },
   { z: LEN / 2 - 0.2, w: 0.76, top: 2.45, low: 0.42 },
   { z: LEN / 2, w: 0.6, top: 1.95, low: 0.5 },
-], true);
+], 'front');
+const locoGeometry = () => {
+  const half = [
+    { z: LOCO / 2 - 1.6, w: 1, top: 4.25, low: 0.3 },
+    { z: LOCO / 2 - 0.8, w: 0.97, top: 4.05, low: 0.32 },
+    { z: LOCO / 2 - 0.25, w: 0.93, top: 2.7, low: 0.36 },
+    { z: LOCO / 2, w: 0.88, top: 2.1, low: 0.45 },
+  ];
+  return loft([...half.map((r) => ({ ...r, z: -r.z })).reverse(), ...half], 'both', LOCO, 5.2, 0);
+};
+
+/** A wagon's frame and wheels, in the dark grey that the load's colour hardly tints. */
+function wagonFrame(b) {
+  const DARK = [0.06, 0.06, 0.065];
+  const box = (w, h, d, y, z) => b.addGeo(new THREE.BoxGeometry(w, h, d), mat(0, y, z, 0), DARK);
+  box(2.5, 0.28, FREIGHT.pitch - 1.1, 1.02, 0);
+  for (const z of [-WAGON_BOGIE, WAGON_BOGIE]) box(2.2, 0.8, 2.7, 0.44, z);
+  for (const x of [-0.85, 0.85]) b.addGeo(new THREE.BoxGeometry(0.16, 0.16, 1.2), mat(x, 1.02, -FREIGHT.pitch / 2, 0), DARK);
+}
+const WAGON_BOGIE = 5;
+/** A container, its sides in ribs. */
+function boxWagonGeometry() {
+  const b = new GeoBuilder(true), Z = [0, 0], W = 1.22, lo = 1.18, hi = 3.95, L = 6.85, n = 44;
+  wagonFrame(b);
+  for (let i = 0; i < n; i++) {
+    const z0 = -L + (2 * L * i) / n, z1 = z0 + (2 * L) / n, c = i % 2 ? 1 : 0.72, C = [c, c, c];
+    b.quad([W, lo, z1], [W, lo, z0], [W, hi, z0], [W, hi, z1], Z, Z, Z, Z, C);
+    b.quad([-W, lo, z0], [-W, lo, z1], [-W, hi, z1], [-W, hi, z0], Z, Z, Z, Z, C);
+  }
+  b.quad([W, hi, L], [W, hi, -L], [-W, hi, -L], [-W, hi, L], Z, Z, Z, Z, [0.8, 0.8, 0.8]);
+  b.quad([-W, lo, L], [W, lo, L], [W, hi, L], [-W, hi, L], Z, Z, Z, Z, [0.85, 0.85, 0.85]);
+  b.quad([W, lo, -L], [-W, lo, -L], [-W, hi, -L], [W, hi, -L], Z, Z, Z, Z, [0.85, 0.85, 0.85]);
+  return b.build();
+}
+function tankWagonGeometry() {
+  const b = new GeoBuilder(true);
+  wagonFrame(b);
+  const lie = new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 2.62, 0);
+  b.addGeo(new THREE.CylinderGeometry(1.42, 1.42, 12.6, 20, 1, true), lie, [1, 1, 1]);
+  for (const sg of [-1, 1]) {
+    const end = new THREE.SphereGeometry(1.42, 20, 5, 0, 2 * Math.PI, 0, Math.PI / 2);
+    b.addGeo(end, new THREE.Matrix4().makeRotationX((sg * Math.PI) / 2).scale(new THREE.Vector3(1, 0.35, 1)).setPosition(0, 2.62, sg * 6.3), [0.9, 0.9, 0.9]);
+  }
+  b.addGeo(new THREE.CylinderGeometry(0.4, 0.4, 0.35, 12), mat(0, 4.1, 0, 0), [0.6, 0.6, 0.6]);
+  b.addGeo(new THREE.BoxGeometry(0.5, 0.05, 11), mat(0, 4.12, 0, 0), [0.35, 0.35, 0.35]);
+  return b.build();
+}
+const BOXES = [0x7a3327, 0x2d4a66, 0x55585c, 0x8a5a24, 0x34553f, 0x8d8a80, 0x5b2f3c].map((c) => new THREE.Color(c));
+const TANKS = [0x8f9396, 0x6f7376, 0xa7a49a].map((c) => new THREE.Color(c));
+
+/** What a train is made of, from its front: { mesh, at (m behind the nose), bogie, turn, col }. */
+function makeUp(kind) {
+  if (kind !== 'freight') {
+    return Array.from({ length: TRAIN.coaches }, (_, i) => {
+      const last = i === TRAIN.coaches - 1;
+      return { mesh: i && !last ? 'coach' : 'head', at: TRAIN.pitch * (i + 0.5), bogie: 8.6, turn: last, half: LEN / 2 };
+    });
+  }
+  const out = [{ mesh: 'loco', at: FREIGHT.loco / 2, bogie: 5.2, half: LOCO / 2 }];
+  for (let i = 0; i < FREIGHT.wagons; i++) {
+    const tank = hash01(i >> 2, 341) < 0.4; // (they come in groups)
+    const all = tank ? TANKS : BOXES;
+    out.push({ mesh: tank ? 'tank' : 'box', at: FREIGHT.loco + FREIGHT.pitch * (i + 0.5), bogie: WAGON_BOGIE, turn: i === FREIGHT.wagons - 1, half: FREIGHT.pitch / 2 - 0.4, col: all[Math.floor(hash01(i, 342) * all.length)] });
+  }
+  return out;
+}
+const MADE = { intercity: makeUp('intercity'), freight: makeUp('freight') };
+const MOST = 4; // trains at once: two stretches, a track each way
 
 // ---------------------------------------------------------------- the ballast
 /** Across: both tracks and the shoulders (u, 10 m); along: 4.8 m of it (v), eight sleepers. */
@@ -237,6 +324,7 @@ export class RailView {
         map: A.paint, emissiveMap: A.lamp, emissive: 0xffffff, emissiveIntensity: 0,
         roughnessMap: A.rough, roughness: 1, metalness: 0.1,
       }),
+      wagon: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.15 }),
       // the windows' light on the ballast and the grass
       wash: new THREE.MeshBasicMaterial({
         map: radialTexture(), color: 0xffb868, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
@@ -269,12 +357,20 @@ export class RailView {
       return m;
     };
     const row = (geo, rows) => geo.setAttribute('aRow', new THREE.InstancedBufferAttribute(new Float32Array(rows), 1));
-    const coach = coachGeometry(), head = headGeometry();
-    row(coach, Array.from({ length: 2 * n }, (_, i) => (i * 2 + (i >> 2)) % 3));
-    row(head, [3, 3, 3, 3]);
-    this.coach = inst(coach, this.M.coach, 2 * n); // (two trains at once: one leaves as the next stretch's comes)
-    this.head = inst(head, this.M.coach, 4);
-    this.coach.castShadow = this.head.castShadow = true;
+    const coach = coachGeometry(), head = headGeometry(), loco = locoGeometry();
+    row(coach, Array.from({ length: MOST * n }, (_, i) => (i * 2 + (i >> 2)) % 3));
+    row(head, Array(MOST * 2).fill(3));
+    row(loco, Array(MOST).fill(4));
+    this.cars = {
+      coach: inst(coach, this.M.coach, MOST * n),
+      head: inst(head, this.M.coach, MOST * 2),
+      loco: inst(loco, this.M.coach, MOST),
+      box: inst(boxWagonGeometry(), this.M.wagon, MOST * FREIGHT.wagons),
+      tank: inst(tankWagonGeometry(), this.M.wagon, MOST * FREIGHT.wagons),
+    };
+    for (const m of Object.values(this.cars)) m.castShadow = true;
+    // (the colours' buffers exist before the first frame, or the shader is made without them)
+    for (const m of [this.cars.box, this.cars.tank]) for (let i = 0; i < MOST * FREIGHT.wagons; i++) m.setColorAt(i, BOXES[0]);
     // beside a coach: from the bed's top down its shoulder and out over the grass, each side
     const w = new GeoBuilder(), L = 17;
     for (const sg of [1, -1]) {
@@ -286,7 +382,7 @@ export class RailView {
         groundQuad(w, [-sg * a, ya, -L], [-sg * b, yb, -L], [-sg * b, yb, L], [-sg * a, ya, L], [[u(a), 0], [u(b), 0], [u(b), 1], [u(a), 1]]);
       }
     }
-    this.wash = inst(w.build(), this.M.wash, 2 * n);
+    this.wash = inst(w.build(), this.M.wash, MOST * n);
     this.wash.renderOrder = 4;
   }
 
@@ -406,39 +502,43 @@ export class RailView {
 
   // ---------------------------------------------------------------- the train
   placeTrains(p, glow) {
-    let c = 0, h = 0, w = 0;
-    const q = {}, r = {};
+    let w = 0, trains = 0;
+    const q = {}, r = {}, n = { coach: 0, head: 0, loco: 0, box: 0, tank: 0 };
     this.shown = null;
-    for (const { st, u, dir } of this.traffic.seen()) {
-      if (!this.parts.has(st.id) || h > 2) continue;
+    for (const { st, u, dir, kind } of this.traffic.seen()) {
+      if (!this.parts.has(st.id) || trains++ >= MOST) continue;
       const off = dir * RAIL.half; // the right-hand track, as the train goes
-      for (let i = 0; i < TRAIN.coaches; i++) {
-        const mid = u + dir * (TRAIN.len / 2 - TRAIN.pitch * (i + 0.5));
+      const made = MADE[kind], nose = (kind === 'freight' ? FREIGHT : TRAIN).len / 2;
+      for (let i = 0; i < made.length; i++) {
+        const car = made[i], mid = u + dir * (nose - car.at);
         if (mid < -CUT || mid > st.L + CUT) continue; // (in the wood)
         // it stands on its bogies: from one to the other
-        st.at(mid - 8.6, off, q);
-        st.at(mid + 8.6, off, r);
-        const last = i === TRAIN.coaches - 1, first = i === 0;
-        const yaw = Math.atan2(r.x - q.x, r.z - q.z) + ((dir > 0) === last ? Math.PI : 0);
+        st.at(mid - car.bogie, off, q);
+        st.at(mid + car.bogie, off, r);
+        const last = i === made.length - 1, first = i === 0;
+        const yaw = Math.atan2(r.x - q.x, r.z - q.z) + ((dir > 0) === !!car.turn ? Math.PI : 0);
         const x = (q.x + r.x) / 2, y = (q.y + r.y) / 2 + RAIL_TOP, z = (q.z + r.z) / 2;
         const m = mat(x, y, z, yaw);
-        if (first || last) this.head.setMatrixAt(h++, m);
-        else this.coach.setMatrixAt(c++, m);
+        const mesh = this.cars[car.mesh], at = n[car.mesh]++;
+        mesh.setMatrixAt(at, m);
+        if (car.col) mesh.setColorAt(at, car.col);
         // (the light's own +x is the track's left whichever way the train goes)
-        if (y > RAIL.bed - 0.27 - 0.05) this.wash.setMatrixAt(w++, mat(x, y - RAIL_TOP, z, Math.atan2(r.x - q.x, r.z - q.z)));
-        if (first || last) this.lamps(glow, p, x, y, z, yaw, first);
-        if (first) this.shown = { x, z, u, dir, id: st.id };
+        if (kind !== 'freight' && y > RAIL.bed - 0.27 - 0.05) this.wash.setMatrixAt(w++, mat(x, y - RAIL_TOP, z, Math.atan2(r.x - q.x, r.z - q.z)));
+        if (first || last) this.lamps(glow, p, x, y, z, yaw, first, car.half);
+        if (first) this.shown = { x, z, u, dir, kind, id: st.id };
       }
     }
-    for (const [m, n] of [[this.coach, c], [this.head, h], [this.wash, w]]) {
-      m.count = n;
-      m.visible = n > 0 && (m !== this.wash || this.M.wash.opacity > 0);
+    for (const [m, k] of [...Object.entries(this.cars).map(([key, m]) => [m, n[key]]), [this.wash, w]]) {
+      m.count = k;
+      m.visible = k > 0 && (m !== this.wash || this.M.wash.opacity > 0);
+      if (!k) continue;
       m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
 
   /** Two white lamps and one above in front, two red ones behind. */
-  lamps(glow, p, x, y, z, yaw, front) {
+  lamps(glow, p, x, y, z, yaw, front, half) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw); // out of the nose
     const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
     const face = (dx * fx + dz * fz) / Math.max(1, d); // seen from ahead of it
@@ -447,7 +547,7 @@ export class RailView {
     const behind = -(dx * p.fx + dz * p.fz) < 0;
     const k = this.lamp * Math.min(1, face * 5) * (behind ? Math.min(1, Math.max(0, (640 - d) / 50)) : 1);
     if (k <= 0) return;
-    const at = (side, up, back, col, size) => glow.add(x + fx * (LEN / 2 - back) - fz * side, y + up, z + fz * (LEN / 2 - back) + fx * side, col[0] * k, col[1] * k, col[2] * k, size);
+    const at = (side, up, back, col, size) => glow.add(x + fx * (half - back) - fz * side, y + up, z + fz * (half - back) + fx * side, col[0] * k, col[1] * k, col[2] * k, size);
     if (front) {
       for (const side of [-0.72, 0.72]) at(side, 1.35, 0.05, [2.6, 2.4, 2], 1.5);
       at(0, 3.62, 0.8, [2, 1.85, 1.6], 1.1);

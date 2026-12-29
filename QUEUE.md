@@ -121,18 +121,6 @@ emergency services do it first.
 
 Tier pair: which moments to show, and how much, is the user's choice.
 
-## Q-49 · Train, steps 5–6: sound, oncoming and freight · build
-- state: in progress
-- who: strong
-- after: Q-48
-- backlog: F-49
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-24
-
-Slice 2, after the user has tried slice 1.
-
-Tier strong: it builds on the timing of slice 1.
-
 ## Q-37 · A drive with a beginning and an end · spec
 - state: queued
 - who: pair
@@ -158,6 +146,17 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-49 · Train, steps 5–6: sound, oncoming and freight · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- after: Q-48
+- backlog: F-49
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-24
+
+Built: the train's sound, trains the other way by a timetable, and freight trains at night ([plan](docs/specs/F-49-train.md)). To try: P-25.
 
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
 - state: done

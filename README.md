@@ -94,9 +94,12 @@ Everything below is how the simulation works, what to tune, and the tools that c
 - **The railway** (`src/rail.js`, `src/railScenery.js`, F-49): now and then, every 12 km or so, a double track comes out of
   a wood on your left, runs 50 m beside the motorway for about 2 km and bends away into another wood. Every one has
   an intercity that comes past while you are there, at a steady 140, lit from inside after dark. It is planned to
-  meet you only while it is hidden in the wood; after that it never adjusts to you. It is there to look at: no
-  traffic, sign or tool knows about it. `?rail=1` in dev starts you 1.5 km before one, at dusk (`?rail=night`,
-  `?rail=day`).
+  meet you only while it is hidden in the wood; after that it never adjusts to you. At night one in five is a
+  freight train at 95: a locomotive and a long dark row of containers and tank wagons. On the far track trains come
+  the other way by a plain timetable, four an hour. You hear them (`src/audio.js`): a hum, the wheels over the
+  joints and the air, under your own tyres when you drive and clear in a standing queue. It is there to look at and
+  listen to: no traffic, sign or tool knows about it. `?rail=1` in dev starts you 1.5 km before one, at dusk
+  (`?rail=night`, `?rail=day`; `?rail=freight`: at night, before one with a freight train).
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are
@@ -166,7 +169,10 @@ asphalt is unchanged, no steps, flat at junctions, split zones and distribution 
 the ground and clear of the road. It also checks the far landmarks: 4 km or more apart, over open land and off every road.
 `npm run railtest` checks the railways (F-49) over 100 km and three seeds, with and without splits: no bend under 1,000 m, clear
 of every road, viaduct, building and tree, and the train beside you when planned at 80 to 170 km/h, never moved
-while it can be seen and never changing speed.
+while it can be seen and never changing speed; the freight trains at night, the timetable the other way, and never two trains
+close together on one track. `npm run railsound` renders your car and a passing train through the game's own sound and
+measures both in dB(A): the train below your tyres at 80 and 100, clear of the engine in a queue. Name a folder
+(`node tools/railsound.js shots/railsound`) to get each case as a .wav.
 
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may
 reach a future module or read `CONFIG.world`, the guideway spine stops at every bridge and viaduct,

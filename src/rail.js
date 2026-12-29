@@ -29,6 +29,12 @@ export const RAIL = {
   mastM: 60,
 };
 export const TRAIN = { kmh: 140, coaches: 8, pitch: 25, len: 200 };
+// now and then at night: a locomotive and a long row of wagons
+export const FREIGHT = { kmh: 95, wagons: 24, pitch: 16, loco: 20, len: 404 };
+const KIND = { intercity: TRAIN, freight: FREIGHT };
+const FREIGHT_SHARE = 0.2;
+const EVERY_S = 900; // trains the other way: four an hour
+const CLEAR_M = 800; // what two trains on one track keep between them
 const STEP = 10; // m between a stretch's points
 const NEAR = 100; // m from the road: "close"
 
@@ -304,9 +310,17 @@ function even(raw) {
 }
 
 // ---------------------------------------------------------------- the train
-const V = TRAIN.kmh * KMH, HALF = TRAIN.len / 2;
+const speedOf = (t) => (KIND[t.kind] || TRAIN).kmh * KMH;
+const halfOf = (t) => (KIND[t.kind] || TRAIN).len / 2;
+/** Where the middle of a train is when its nose is at the edge of the wood it comes from. */
+const edgeOf = (st, dir, kind) => (dir > 0 ? -halfOf({ kind }) : st.L + halfOf({ kind }));
+const gone = (st, t) => (t.dir > 0 ? t.u - halfOf(t) >= st.L : t.u + halfOf(t) <= 0);
+/** The same number for the same stretch, train and use. */
+const roll = (st, n, salt) => hash01(parseInt(st.id, 10) * 31 + n, salt + ((CONFIG.seed | 0) % 97));
+/** The train that is planned for you on this stretch, the `count`th while you are there. */
+export const plannedKind = (st, count, night) => (night && roll(st, count, 1290) < FREIGHT_SHARE ? 'freight' : 'intercity');
 const LEVEL = 0.45; // it draws level with you this far along the part close to the road
-const PLAN_FROM = 2500; // m before a stretch: from here it is planned for you
+const PLAN_FROM = 3500; // m before a stretch, more than it is drawn from: from here its trains run
 const FIRST_S = 150; // the longest you wait for the first one
 const AGAIN_S = [240, 420]; // and for the next, while you are still there
 
@@ -314,26 +328,30 @@ const AGAIN_S = [240, 420]; // and for the next, while you are still there
  * The trains, on the sim's clock. Until its nose leaves the wood nobody can see a
  * train, and it is planned again every frame so that it will draw level with you
  * where the track is close. From the wood's edge on it runs at its own 140,
- * whatever you do.
+ * whatever you do. The other way trains keep to a timetable that knows nothing of you.
  */
 export class RailTraffic {
   constructor(rails) {
     this.rails = rails;
-    this.on = new Map(); // stretch id -> { st, train, set, meet, due, count }
+    this.on = new Map(); // stretch id -> { st, train, set, meet, due, count, others, slot }
     this.clock = 0;
     this.lastS = null;
   }
 
-  /** p: { s, v, dir, salt }: you along the motorway; v is your speed (m/s), `away` true on an N-road. */
+  /** p: { s, v, dir, salt }: you along the motorway; v is your speed (m/s), `away` true on an N-road, `night` true at night. */
   update(dt, p) {
     if (!(dt > 0)) return;
     this.clock += dt;
     // put down somewhere else (a reset, a jump): every train is planned afresh
     if (this.lastS != null && Math.abs(p.s - this.lastS) > 60 + p.v * dt * 3) this.on.clear();
     this.lastS = p.s;
-    for (const o of this.on.values()) if (o.set) o.train.u += o.train.dir * V * dt;
+    for (const o of this.on.values()) {
+      if (o.set) o.train.u += o.train.dir * speedOf(o.train) * dt;
+      for (const t of o.others) t.u += t.dir * speedOf(t) * dt;
+      o.others = o.others.filter((t) => !gone(o.st, t));
+    }
     for (const st of this.rails.near(p.s - PLAN_FROM, p.s + PLAN_FROM, p.salt)) {
-      if (!this.on.has(st.id)) this.on.set(st.id, { st, train: null, set: false, meet: null, due: null, count: 0 });
+      if (!this.on.has(st.id)) this.on.set(st.id, { st, train: null, set: false, meet: null, due: null, count: 0, others: [], slot: {} });
     }
     for (const [id, o] of this.on) {
       const { st } = o;
@@ -341,27 +359,57 @@ export class RailTraffic {
         this.on.delete(id);
         continue;
       }
+      this.timetable(o, p);
       if (o.set) {
-        const t = o.train;
-        if (t.dir > 0 ? t.u - HALF < st.L : t.u + HALF > 0) continue;
+        if (!gone(st, o.train)) continue;
         // it is in the wood at the far end
         o.train = null;
         o.set = false;
         o.count++;
-        const r = hash01(parseInt(st.id, 10) * 31 + o.count, 760 + (CONFIG.seed | 0) % 97);
-        o.due = this.clock + AGAIN_S[0] + (AGAIN_S[1] - AGAIN_S[0]) * r;
+        o.due = this.clock + AGAIN_S[0] + (AGAIN_S[1] - AGAIN_S[0]) * roll(st, o.count, 760);
       }
       if (!p.away) this.plan(o, p);
     }
+  }
+
+  /** Four an hour each way, by the clock; the ones that go your way make room for the one planned for you. */
+  timetable(o, p) {
+    const { st } = o, yours = p.dir < 0 ? -1 : 1;
+    for (const dir of [1, -1]) {
+      const since = this.clock - roll(st, dir, 1480) * EVERY_S, k = Math.floor(since / EVERY_S);
+      if (o.slot[dir] === k) continue;
+      o.slot[dir] = k;
+      if (dir === yours) continue;
+      // (on a stretch you have only just come near, one can be halfway)
+      const kind = p.night && roll(st, k * 2 + (dir > 0 ? 1 : 0), 1610) < FREIGHT_SHARE ? 'freight' : 'intercity';
+      const t = { u: edgeOf(st, dir, kind), dir, kind, id: `${st.id}:${dir}:${k}` };
+      t.u += dir * speedOf(t) * (since - k * EVERY_S);
+      if (!gone(st, t) && this.free(o, t)) o.others.push(t);
+    }
+  }
+
+  /** Would t keep its distance from every train ahead of it on the same track, all the way? */
+  free(o, t) {
+    const nose = t.dir * t.u + halfOf(t), far = t.dir > 0 ? o.st.L : 0;
+    for (const a of o.set ? [o.train, ...o.others] : o.others) {
+      if (a.dir !== t.dir) continue;
+      const tail = a.dir * a.u - halfOf(a), left = Math.max(0, t.dir * far - tail);
+      if (tail - nose < CLEAR_M || tail + left - (nose + (left / speedOf(a)) * speedOf(t)) < CLEAR_M) return false;
+    }
+    return true;
   }
 
   plan(o, p) {
     const { st } = o, dir = p.dir < 0 ? -1 : 1;
     const there = p.s > st.s0 && p.s < st.s1;
     if (o.due == null && there) o.due = this.clock + FIRST_S;
-    const edge = dir > 0 ? -HALF : st.L + HALF; // its middle, when its nose is at the wood's edge
+    const kind = plannedKind(st, o.count, p.night), V = speedOf({ kind });
+    const edge = edgeOf(st, dir, kind);
     const go = (u) => {
-      o.train = { u, dir };
+      const t = { u, dir, kind };
+      o.train = t;
+      // (after you turned round, one of the timetable can still be on this track: it waits in the wood)
+      if (!this.free(o, t)) return;
       o.set = true;
       o.meet = null;
     };
@@ -390,15 +438,47 @@ export class RailTraffic {
       }
     }
     if (over >= 0) go(edge);
-    else o.train = { u: edge + dir * over, dir };
+    else o.train = { u: edge + dir * over, dir, kind };
   }
 
-  /** The trains anyone could see: [{ st, u, dir }], u its middle. */
+  /** The trains anyone could see: [{ st, u, dir, kind, id }], u its middle. */
   seen() {
     const out = [];
-    for (const o of this.on.values()) if (o.set) out.push({ st: o.st, u: o.train.u, dir: o.train.dir });
+    for (const o of this.on.values()) {
+      for (const t of o.set ? [o.train, ...o.others] : o.others) out.push({ st: o.st, u: t.u, dir: t.dir, kind: t.kind || 'intercity', id: t.id || `${o.st.id}:yours:${o.count}` });
+    }
     return out;
   }
+}
+
+// ---------------------------------------------------------------- what you hear of it
+const PIECE = 12; // m of train that sounds as one point
+const BESIDE = 0.0443; // an intercity right beside you, 48 m off: loudness 1
+/**
+ * A train as heard from (x, z): its front, middle and rear third, each { x, z, k }: which
+ * way it is (from you) and how loud (amplitude); `k` for the whole, `closing` in m/s.
+ * Every piece of it counts, so it swells and dies away over its whole length.
+ */
+export function heard({ st, u, dir, kind }, x, z, vx = 0, vz = 0) {
+  const t = { kind }, len = 2 * halfOf(t), n = Math.round(len / PIECE), v = speedOf(t), q = {};
+  const spots = [0, 1, 2].map(() => ({ x: 0, z: 0, k: 0 }));
+  let all = 0, closing = 0;
+  for (let i = 0; i < n; i++) {
+    st.at(u + dir * (len / 2 - (len * (i + 0.5)) / n), dir * RAIL.half, q);
+    const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz) || 1;
+    // (the air takes some of it on the way)
+    const e = ((len / n) / (d * d)) * Math.exp(-d / 350), o = spots[Math.floor((i * 3) / n)];
+    o.x += dx * e;
+    o.z += dz * e;
+    o.k += e;
+    all += e;
+    closing -= ((dx * (Math.sin(q.h) * dir * v - vx) + dz * (Math.cos(q.h) * dir * v - vz)) / d) * e;
+  }
+  for (const o of spots) {
+    const d = Math.hypot(o.x, o.z) || 1;
+    Object.assign(o, { x: o.x / d, z: o.z / d, k: Math.sqrt(o.k / BESIDE) });
+  }
+  return { kind, spots, k: Math.sqrt(all / BESIDE), closing: closing / all };
 }
 
 const NONE = [];

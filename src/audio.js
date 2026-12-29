@@ -17,18 +17,41 @@ function noiseBuffer(ctx, seconds, brown = false) {
   return buf;
 }
 
+/** One coach or wagon rolling over a rail joint, again and again: its two bogies, two axles each. Axles in m along it. */
+function jointBuffer(ctx, pitch, axles, v) {
+  const sr = ctx.sampleRate, n = Math.floor((sr * pitch) / v), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+  for (const a of axles) {
+    const at = Math.floor((sr * a) / v), len = Math.floor(sr * 0.09);
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      // a dull knock with a little of the rail's ring in it
+      d[(at + i) % n] += Math.min(1, t / 0.002) * (Math.exp(-t / 0.018) * Math.sin(2 * Math.PI * 92 * t) + 0.3 * Math.exp(-t / 0.01) * Math.sin(2 * Math.PI * 610 * t) + 0.25 * Math.exp(-t / 0.006) * (Math.random() * 2 - 1));
+    }
+  }
+  return buf;
+}
+
+// F-49: how each kind of train sounds: its joints, its hum (Hz), and how much of each layer
+const TRAINS = {
+  intercity: { pitch: 25, axles: [2.6, 5.2, 19.8, 22.4], v: 140 / 3.6, hum: 104, k: [0.055, 0.32, 0.2, 0.045] },
+  freight: { pitch: 16, axles: [2.1, 3.9, 12.1, 13.9], v: 95 / 3.6, hum: 58, k: [0.04, 0.33, 0.2, 0.024] },
+};
+const TRAIN_IN = 0.28; // what the closed windows let through
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
     this.voices = [];
+    this.trains = [];
   }
 
-  init() {
+  /** `into`: another context than the speakers' (tools/railsound.js renders to a file). */
+  init(into = null) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const ctx = (this.ctx = new AC());
+    if (!AC && !into) return;
+    const ctx = (this.ctx = into || new AC());
     this.master = ctx.createGain();
     this.master.gain.value = CONFIG.volume;
     const comp = ctx.createDynamicsCompressor();
@@ -91,6 +114,105 @@ export class AudioEngine {
       src.connect(filt).connect(gain).connect(pan).connect(this.master);
       src.start(0, Math.random() * 3);
       this.voices.push({ src, filt, gain, pan, veh: null });
+    }
+    for (let i = 0; i < 2; i++) this.trains.push(this.trainVoice());
+  }
+
+  /** A train: a hum, the wheels over the joints and the air, heard from its front, middle and rear. */
+  trainVoice() {
+    const ctx = this.ctx, v = { kind: null, joints: {}, layers: [], srcs: [] };
+    v.cabin = ctx.createBiquadFilter(); // the car around you
+    v.cabin.type = 'lowpass';
+    v.cabin.frequency.value = 900;
+    const layer = (node) => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      node.connect(g).connect(v.cabin);
+      return g;
+    };
+    const noise = (buffer, type, freq, q) => {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+      src.buffer = buffer;
+      src.loop = true;
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      src.connect(f);
+      src.start(0, Math.random() * 2);
+      v.srcs.push(src);
+      return f;
+    };
+    const tones = ctx.createGain();
+    v.hum = [1, 1.503, 2.01].map((m, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle';
+      g.gain.value = [1, 0.5, 0.3][i];
+      o.connect(g).connect(tones);
+      o.start();
+      return { o, m };
+    });
+    const joint = ctx.createGain();
+    for (const [kind, K] of Object.entries(TRAINS)) {
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = jointBuffer(ctx, K.pitch, K.axles, K.v);
+      src.loop = true;
+      g.gain.value = 0;
+      src.connect(g).connect(joint);
+      src.start();
+      v.srcs.push(src);
+      v.joints[kind] = g;
+    }
+    // hum, rolling, joints, air
+    v.layers = [layer(tones), layer(noise(this.brown, 'lowpass', 260, 0.5)), layer(joint), layer(noise(this.white, 'bandpass', 1100, 0.5))];
+    v.spots = [0, 1, 2].map(() => {
+      const g = ctx.createGain(), pan = ctx.createPanner();
+      g.gain.value = 0;
+      pan.panningModel = 'equalpower';
+      pan.rolloffFactor = 0; // (how loud it is comes from rail.js: only the side it is on, from here)
+      v.cabin.connect(g).connect(pan).connect(this.master);
+      return { g, pan };
+    });
+    return v;
+  }
+
+  /** @param {Array} list the trains near you, as rail.js `heard` gives them; `id` tells them apart */
+  updateTrains(list, inside) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const loud = [...list].sort((a, b) => b.k - a.k).slice(0, this.trains.length);
+    for (const v of this.trains) if (v.id && !loud.some((n) => n.id === v.id)) {
+      v.id = null;
+      v.free = t + 1.5; // (it dies away before another train takes this voice)
+    }
+    for (const n of loud) {
+      if (this.trains.some((v) => v.id === n.id)) continue;
+      const v = this.trains.find((x) => !x.id && !(x.free > t));
+      if (!v) continue;
+      v.id = n.id;
+      v.kind = n.kind;
+      for (const [kind, g] of Object.entries(v.joints)) g.gain.setValueAtTime(kind === n.kind ? 1 : 0, t);
+    }
+    for (const v of this.trains) {
+      const n = v.id && loud.find((x) => x.id === v.id);
+      if (!n) {
+        for (const s of v.spots) s.g.gain.setTargetAtTime(0, t, 0.3);
+        continue;
+      }
+      const K = TRAINS[v.kind], rate = Math.min(1.25, Math.max(0.8, 343 / (343 - n.closing)));
+      for (const h of v.hum) h.o.frequency.setTargetAtTime(K.hum * h.m * rate, t, 0.1);
+      for (const s of v.srcs) s.playbackRate.setTargetAtTime(rate, t, 0.1);
+      // far off only the low part is left: the air comes with it, and goes first
+      const near = Math.min(1, n.k);
+      v.layers.forEach((g, i) => g.gain.setTargetAtTime(K.k[i] * (i === 3 ? near : 1), t, 0.2));
+      v.cabin.frequency.setTargetAtTime(inside ? 850 : 6000, t, 0.1);
+      n.spots.forEach((p, i) => {
+        const { g, pan } = v.spots[i];
+        g.gain.setTargetAtTime(p.k * (inside ? TRAIN_IN : 1), t, 0.25);
+        if (pan.positionX) {
+          pan.positionX.setTargetAtTime(p.x, t, 0.05);
+          pan.positionZ.setTargetAtTime(p.z, t, 0.05);
+        } else pan.setPosition(p.x, 0, p.z);
+      });
     }
   }
 

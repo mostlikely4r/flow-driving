@@ -2,7 +2,9 @@
 // and without splits: no bend under 1,000 m, the track clear of every junction, N-road,
 // viaduct, split, estate and landmark, open land beside it; and the train: it draws
 // level where the track is close at every steady speed, it is only ever moved while the
-// wood hides it, it keeps to 140 after that, and the same drive meets the same train.
+// wood hides it, it keeps its speed after that, and the same drive meets the same train.
+// Freight at night the same way, at 95; the trains the other way by the clock; no two
+// trains into each other, also when you turn round; and how loud a train is where.
 import { CONFIG } from '../src/config.js';
 import { Route } from '../src/route.js';
 import { NroadNet } from '../src/nroad.js';
@@ -11,7 +13,7 @@ import { junction, junctionsNear, overpassS, inJunction, inSplitZone } from '../
 import { estatesNear, enclosedAt, landRow } from '../src/land.js';
 import { landmarksNear } from '../src/landmarks.js';
 import { plantsFor } from '../src/planting.js';
-import { Rails, RailTraffic, RAIL, TRAIN, bindRails } from '../src/rail.js';
+import { Rails, RailTraffic, RAIL, TRAIN, FREIGHT, bindRails, heard, plannedKind } from '../src/rail.js';
 import { KMH } from '../src/util.js';
 
 const KM = 100;
@@ -32,15 +34,16 @@ const span = (x) => `${Math.round(Math.min(...x))}-${Math.round(Math.max(...x))}
  * Drive past one stretch: `speed(s, t)` in km/h. When and where the train is level with
  * you, how long some of it is beside you, and whether the rules held.
  */
-function meet(rails, st, speed, { from = st.s0 - 2000, dir = 1, until = 900 } = {}) {
+function meet(rails, st, speed, { from = st.s0 - 2000, dir = 1, until = 900, night = false } = {}) {
   const tr = new RailTraffic(rails);
-  const dt = 1 / 30, half = TRAIN.len / 2;
+  const K = plannedKind(st, 0, night) === 'freight' ? FREIGHT : TRAIN;
+  const dt = 1 / 30, half = K.len / 2;
   let s = from, was = null, side = null;
   const out = { level: null, beside: 0, trains: 0, log: [], starts: [] };
   for (let t = 0; t < until && s < st.s1 + 1200 && s > st.s0 - 2600; t += dt) {
     const v = speed(s, t) * KMH;
     s += dir * v * dt;
-    tr.update(dt, { s, v, dir, salt: 0 });
+    tr.update(dt, { s, v, dir, salt: 0, night });
     const now = tr.on.get(st.id);
     if (!now || !now.train) { was = side = null; continue; }
     const { u, dir: way } = now.train;
@@ -48,7 +51,7 @@ function meet(rails, st, speed, { from = st.s0 - 2000, dir = 1, until = 900 } = 
     if (!now.set && !hidden) fail('a train in view is still being moved', `${st.id} u ${u.toFixed(0)}`);
     if (now.set && was && was.set) {
       const w = Math.abs(u - was.u) / dt / KMH;
-      if (Math.abs(w - TRAIN.kmh) > 0.01) fail('the train changes speed', `${st.id} ${w.toFixed(1)} km/h`);
+      if (Math.abs(w - K.kmh) > 0.01) fail('the train changes speed', `${st.id} ${w.toFixed(1)} km/h`);
     }
     if (now.set && !(was && was.set)) {
       out.trains++;
@@ -69,7 +72,44 @@ function meet(rails, st, speed, { from = st.s0 - 2000, dir = 1, until = 900 } = 
   return out;
 }
 
-const table = new Map();
+/** Past a stretch with the clock at `clock`, turning round at `turn` (or not): what the timetable's trains did. */
+function pass(rails, st, clock, { turn = null, night = false } = {}) {
+  const tr = new RailTraffic(rails), dt = 1 / 10, v = 100 * KMH;
+  tr.clock = clock;
+  const out = { seen: false, by: false, freight: false };
+  let s = st.s0 - 3400, dir = 1, was = new Map(), first = true;
+  for (let t = 0; t < 900 && s < st.s1 + 100 && s >= st.s0 - 3400; t += dt) {
+    if (turn && s > turn) dir = -1;
+    s += dir * v * dt;
+    tr.update(dt, { s, v, dir, salt: 0, night });
+    const now = new Map(), list = tr.seen().filter((x) => x.st.id === st.id);
+    for (const x of list) {
+      const K = x.kind === 'freight' ? FREIGHT : TRAIN, w = was.get(x.id);
+      now.set(x.id, x);
+      if (w && Math.abs(Math.abs(x.u - w.u) / dt / KMH - K.kmh) > 0.01) fail('a timetable train changes speed', x.id);
+      // new ones come out of the wood, but for the first look at a stretch from 3.4 km
+      if (!w && !first && (x.dir > 0 ? x.u + K.len / 2 : st.L - x.u + K.len / 2) > 5) fail('a train appears in the open', x.id);
+      for (const y of list) if (y !== x && y.dir === x.dir) {
+        const gap = Math.abs(x.u - y.u) - K.len / 2 - (y.kind === 'freight' ? FREIGHT : TRAIN).len / 2;
+        if (gap < 600) fail('two trains too close on one track', `${x.id} ${y.id} ${gap.toFixed(0)} m`);
+      }
+      if (x.id.includes('yours')) continue;
+      if (x.kind === 'freight') out.freight = true;
+      if (s > st.s0) out.seen = true;
+      const me = st.uAt(s);
+      if (w && (w.u - me) * (x.u - me) < 0 && s > st.near[0] && s < st.near[1]) out.by = true;
+    }
+    for (const [id, w] of was) {
+      const K = w.kind === 'freight' ? FREIGHT : TRAIN;
+      if (!now.has(id) && (w.dir > 0 ? st.L - w.u + K.len / 2 : w.u + K.len / 2) > 5) fail('a train vanishes in the open', id);
+    }
+    was = now;
+    first = false;
+  }
+  return out;
+}
+
+const table = new Map(), drives = { n: 0, seen: 0, by: 0, freight: 0, planned: 0, nights: 0 };
 for (const seed of [CONFIG.seed, 3, 77]) for (const splits of [true, false]) {
   CONFIG.seed = seed;
   const route = new Route(seed, { splits });
@@ -139,6 +179,27 @@ for (const seed of [CONFIG.seed, 3, 77]) for (const splits of [true, false]) {
       const want = TRAIN.len / (Math.abs(TRAIN.kmh - kmh) * KMH);
       if (want < 30 && Math.abs(m.beside - want) > 3) fail('beside you for the wrong time', `s ${Math.round(st.s0)} at ${kmh}: ${m.beside.toFixed(0)} s, not ${want.toFixed(0)}`);
     }
+    // a night with a freight train planned: the same place, at its own speed
+    for (let c = 0; c < 20; c++) {
+      drives.nights++;
+      if (plannedKind(st, c, true) === 'freight') drives.planned++;
+      if (plannedKind(st, c, false) !== 'intercity') fail('freight by day', st.id);
+    }
+    if (plannedKind(st, 0, true) === 'freight') for (const kmh of [70, 100, 120, 130]) {
+      const m = meet(rails, st, () => kmh, { night: true });
+      if (!m.level || Math.abs(m.level.s - aim) > 100 || m.level.aside > NEAR_M) fail('no meeting with the freight train', `s ${Math.round(st.s0)} at ${kmh}: ${m.level ? Math.round(m.level.s - aim) : 'never'}`);
+      if (!table.has(`${kmh}, freight`)) table.set(`${kmh}, freight`, []);
+      table.get(`${kmh}, freight`).push(m.beside);
+    }
+    for (let k = 0; k < 9; k++) {
+      const r = pass(rails, st, 5000 + k * 100, { night: k % 2 === 0 });
+      drives.n++;
+      drives.seen += r.seen;
+      drives.by += r.by;
+      drives.freight += r.freight;
+      if (r.freight && k % 2) fail('freight by day', st.id);
+      pass(rails, st, 5000 + k * 100, { turn: st.near[0] + (k / 9) * (st.near[1] - st.near[0]), night: k % 2 === 0 });
+    }
     // the other way, on the other carriageway
     const back = meet(rails, st, () => 100, { from: st.s1 + 1000, dir: -1 });
     if (!back.level || back.level.aside > NEAR_M) fail('no meeting the other way', `s ${Math.round(st.s0)}`);
@@ -204,6 +265,25 @@ for (const seed of [CONFIG.seed, 3, 77]) for (const splits of [true, false]) {
   console.log(`${ways} other motorways: ${tracks} railways within 60 km of where you arrive`);
 }
 bindRails(null);
+{
+  const share = drives.seen / drives.n, f = drives.planned / drives.nights;
+  console.log(`the other way: a train on ${Math.round(share * 100)}% of the stretches, past you where it is close on ${Math.round((drives.by / drives.n) * 100)}%; freight planned on ${Math.round(f * 100)}% of the nights`);
+  if (share < 0.2 || share > 0.5) fail('trains the other way', `on ${Math.round(share * 100)}% of the stretches`);
+  if (f < 0.12 || f > 0.28) fail('the share of freight', `${Math.round(f * 100)}%`);
+}
+// ---- how loud: 1 beside you, less and less further off, front ahead of rear as it draws level
+{
+  const route = new Route(7, { splits: true }), st = new Rails(route, 7).next(0);
+  const s = st.near[0] + (st.near[1] - st.near[0]) * 0.45, me = route.toWorld(s, 0, {}), u = st.uAt(s);
+  const at = (m) => heard({ st, u: u + m, dir: 1, kind: 'intercity' }, me.x, me.z);
+  const k = [-1200, -800, -400, -200, 0].map((m) => at(m).k);
+  console.log(`  heard from 1200, 800, 400, 200 and 0 m behind: ${k.map((x) => x.toFixed(2)).join(', ')}`);
+  if (Math.abs(k[4] - 1) > 0.2) fail('loudness beside you', k[4].toFixed(2));
+  if (k.some((x, i) => i && x <= k[i - 1]) || k[0] > 0.05) fail('it does not swell', k.map((x) => x.toFixed(2)).join(' '));
+  const fwd = (o) => o.x * Math.sin(me.h) + o.z * Math.cos(me.h), here = at(0);
+  if (!(fwd(here.spots[0]) > 0.2 && fwd(here.spots[2]) < -0.2)) fail('its front is not ahead of its rear', '');
+  if (!(at(-600).closing > 30 && at(600).closing < -30)) fail('its pitch', '');
+}
 for (const [kmh, l] of table) console.log(`  at ${kmh}: beside you for ${span(l)} s`);
 console.log(`${bad ? `rail: ${bad} failures` : 'rail: all rules hold'} (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
 process.exit(bad ? 1 : 0);

@@ -931,7 +931,7 @@ water and freight sliding into its tunnel (M5).
 2026-12-28: wedge and other future cars asked for; they go into the Q-38 talk, with the carrier (F-80).
 
 ## F-49 · Rail line beside the motorway
-- status: building
+- status: built
 - priority: P1
 - value: 4
 - effort: M
@@ -959,6 +959,10 @@ Built 2026-12-29, slice 1 (Q-48): a double track with masts and wires comes out 
 and bends away into the next wood, about every 12 km (8 without splits). On each an eight-coach double-decker intercity, yellow and dark
 blue, keeps 140 and passes you there: 18 s beside you at 100, 36 s at 120. It is only ever moved while hidden in the wood.
 Crossing roads go on forever since F-31, so the track stays between them. Looks only. `npm run railtest`, `?rail=1`. To try: P-22.
+
+Built 2026-12-29, slice 2 (Q-49): you hear the train (a hum, the wheels over the joints, air), under your own tyres when you drive and clear
+in a standing queue. Trains come the other way by a plain timetable, four an hour, on about three stretches in ten. At night one train in
+five is freight at 95: a locomotive and 24 dark container and tank wagons. `npm run railsound`, `?rail=freight`. To try: P-25.
 
 ## F-50 · Planes on approach
 - status: parked

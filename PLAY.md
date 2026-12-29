@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-25 · The train: its sound, trains the other way, and freight
+- from: Q-49
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-29
+- demo: train-freight
+
+Sound on. `npm run dev -- --open "/?rail=night"` at 100: do you hear the train come, and does it stay under your own tyres? Then again, and stop
+on the hard shoulder beside the track (km 18 or so): it should be clear, swell and die away, and the next one comes after 4 to 7 minutes. Then
+`/?rail=freight` at 100: a long dark goods train that you slowly overtake. (The clip has no sound.)
+
 ## P-23 · The N-road: cyclists, and onto another motorway
 - from: Q-24
 - plan: docs/specs/F-31-nroad.md

@@ -17,7 +17,7 @@ import { StreakSystem } from './streaks.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
-import { Rails, RailTraffic, bindRails } from './rail.js';
+import { Rails, RailTraffic, bindRails, heard as trainHeard, plannedKind } from './rail.js';
 import { RailView } from './railScenery.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
 import { createVehicleVisual, setLayerRecursive } from './vehicles.js';
@@ -100,9 +100,10 @@ if (REPLAY) {
 // F-24: ?rain=1 drives wet without saving it (like ?scenario=); a replay takes
 // it from its config instead.
 if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '0';
-// F-49: ?rail=1 starts you 1.5 km before the first railway, at dusk (?rail=night: at night)
+// F-49: ?rail=1 starts you 1.5 km before the first railway, at dusk (?rail=night: at night;
+// ?rail=freight: at night, before the first one where a freight train is planned)
 const RAIL_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('rail');
-if (RAIL_START) CONFIG.timeOfDay = ['day', 'grey', 'night'].find((t) => t === PARAMS.get('rail')) || 'dusk';
+if (RAIL_START) CONFIG.timeOfDay = ['day', 'grey', 'night'].find((t) => t === PARAMS.get('rail')) || (PARAMS.get('rail') === 'freight' ? 'night' : 'dusk');
 // The closure rolls are Math.random in free play, but a replay must reproduce:
 // the runner seeds them from the same number.
 const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
@@ -521,7 +522,9 @@ function makeTraffic() {
   oncoming.setWet(CONFIG.rain);
 }
 if (RAIL_START) {
-  player.s = Math.max(0, rails.next(1500).s0 - 1500);
+  let st = rails.next(1500);
+  if (PARAMS.get('rail') === 'freight') for (let x = st; x; x = rails.next(x.s0)) if (plannedKind(x, 0, true) === 'freight') { st = x; break; }
+  player.s = Math.max(0, st.s0 - 1500);
   player.placeInLane(player.lane, 100);
 }
 function startScenario() {
@@ -1212,7 +1215,7 @@ function frame(now) {
         if (h) traffic.honkFrom(player.proxy);
       }
     }
-    trains.update(dt, { s: motorwayS(sim), v: Math.max(0, player.vAlong), dir: player.dir, salt: rails.saltAt(motorwayS(sim)), away: !!(sim.net && sim.net.away) });
+    trains.update(dt, { s: motorwayS(sim), v: Math.max(0, player.vAlong), dir: player.dir, salt: rails.saltAt(motorwayS(sim)), away: !!(sim.net && sim.net.away), night: mode === 'night' });
     holdFlash(sim, input.is('flash'));
     // events from player
     for (const e of drainEvents(sim)) {
@@ -1360,6 +1363,8 @@ function frame(now) {
     near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, 6);
     audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0 }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
+    const vx = Math.sin(player.yaw) * player.v, vz = Math.cos(player.yaw) * player.v;
+    audio.updateTrains(paused ? [] : trains.seen().map((t) => ({ ...trainHeard(t, camWorld.x, camWorld.z, vx, vz), id: t.id })), VIEWS[viewIdx] === 'cockpit');
   }
 
   // HUD

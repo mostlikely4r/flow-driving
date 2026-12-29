@@ -39,7 +39,8 @@
     "splitprobe": "node tools/splitprobe.js",
     "carcheck": "node tools/carcheck.js",
     "landtest": "node tools/landtest.js",
-    "railtest": "node tools/railtest.js"
+    "railtest": "node tools/railtest.js",
+    "railsound": "node tools/railsound.js"
   },
   "dependencies": {
     "three": "^0.170.0"

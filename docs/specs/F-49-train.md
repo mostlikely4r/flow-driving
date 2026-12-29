@@ -1,6 +1,6 @@
 # F-49: the train beside the motorway
 
-Status: slice 1 *built* 2026-12-29 (Q-48), waiting for the user to try it (P-22); slice 2 is Q-49. Specced 2026-12-24. Two slices; stop after slice 1 for the user to try. Build it after the land (F-68, slice 1).
+Status: *built* 2026-12-29: slice 1 (Q-48, tried in P-22) and slice 2 (Q-49, to try in P-25). Specced 2026-12-24. Two slices; stop after slice 1 for the user to try. Build it after the land (F-68, slice 1).
 
 ## Why
 
@@ -135,18 +135,36 @@ there and the far track (`dir` −1 already runs on it). `RailView` has room for
 
 ## Slice 2: sound and the other trains
 
-### Step 5. The sound
+### Step 5. The sound (*built*)
 
 - A low hum that rises, wheels over the joints, and air. Made by code, placed where the train is, along its whole length.
 - In the cockpit it stays below your own tyres. In a standing queue you hear it well.
 - No horn.
 
-### Step 6. Trains the other way, and freight
+### Step 6. Trains the other way, and freight (*built*)
 
 - Oncoming trains follow a plain timetable, four an hour, so you see one on about one stretch in three. They flash past in seconds.
 - At night, now and then, a freight train instead: one locomotive and a long dark row of containers and tank wagons at 95. Going your way at
   100, you slowly overtake it.
 - The arranged train is always the intercity by day; at night one in five is freight, planned with its own speed.
+
+### How slice 2 works, and what changed from the plan
+
+- **Timetable:** `RailTraffic.timetable`, four an hour each way by the sim's clock, each stretch with its own minute. Only the trains against
+  your direction are put on; the ones your way make room for the arranged train. When you turn round, no train goes onto a track within
+  800 m of another: the arranged one waits in its wood, one of the timetable is cancelled. `railtest` holds 600 m.
+- Trains run from 3.5 km before a stretch (was 2.5), further than the track is drawn, so one that is already halfway does not appear in view.
+- **Measured:** a train the other way on 29% of the stretches; it passes you on the near part on 8%.
+- **Freight** is 404 m: a locomotive and 24 wagons. It is longer than its wood; what is still in there is simply not drawn, as with the intercity.
+  Among the trains the other way it is one in five at night too. At 100 it stays beside you for most of the near part (82–126 s), at 120 57 s,
+  at 130 41 s.
+- **Sound:** `heard` in `rail.js` works out how loud and which way, over the whole length, for its front, middle and rear; `audio.js` makes the
+  hum, the rolling, the joints and the air, and shifts the pitch as it passes. Two trains at once at most.
+- **Measured in dB(A)** (`npm run railsound`, new): in the cockpit at 100 your car −42, the train −47 at its loudest; at 80 −44 and −47; standing
+  still −58 and −47. These hold for today's tyre sound: when the recordings of F-69 (Q-44) come in, run it again and set `TRAIN_IN`.
+- **Budgets,** `npm run perf -- railway`, one sitting: 12 more draw calls with the intercity beside you and 16 with the freight train, at most 0.03 M
+  more triangles. Median frame 6.8 ms without a train, 7.2 and 7.1 with one: about the 5% allowed, and separate runs differ by that much.
+- `?rail=freight` starts you at night before the first stretch with a freight train.
 
 ## Edge cases
 
@@ -174,7 +192,7 @@ After each slice:
 **Try it (slice 1):** `npm run dev -- --open "/?rail=1"`, a new switch that starts you 1.5 km before a stretch. Dusk, 100, cruise control on. Look left and in the
 mirror. Then once more at night, at 120. Did it feel like luck, or like something set up for you?
 
-**Try it (slice 2):** the same at night with the sound on, and once standing still beside the track.
+**Try it (slice 2):** the same at night with the sound on, and once standing still beside the track. For the freight train: `/?rail=freight`.
 
 ## Not doing
 

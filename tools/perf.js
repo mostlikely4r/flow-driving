@@ -36,6 +36,7 @@ const CASES = [
   // F-49: standing beside the railway, without its train and with it level with you
   ['railway empty', { trafficDensity: 14, seed: 7, timeOfDay: 'dusk' }, { rail: { s: RAIL_S, train: false } }],
   ['railway train', { trafficDensity: 14, seed: 7, timeOfDay: 'dusk' }, { rail: { s: RAIL_S, train: true } }],
+  ['railway freight', { trafficDensity: 14, seed: 7, timeOfDay: 'night' }, { rail: { s: RAIL_S, train: true, kind: 'freight' } }],
 ];
 const only = process.argv[2];
 
@@ -84,7 +85,8 @@ for (const [label, cfg, opt = {}] of CASES) {
       if (!g.trains) return; // (a build from before the railway)
       const hold = () => {
         for (const t of g.trains.on.values()) {
-          Object.assign(t, { set: true, train: { u: o.train ? t.st.uAt(g.player.s) + 40 : -1e5, dir: 1 } });
+          if (t.others) t.others = [];
+          Object.assign(t, { set: true, train: { u: o.train ? t.st.uAt(g.player.s) + 40 : -1e5, dir: 1, kind: o.kind || 'intercity' } });
         }
         requestAnimationFrame(hold);
       };

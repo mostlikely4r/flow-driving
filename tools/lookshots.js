@@ -22,7 +22,7 @@ import { stretchAt, enclosedAt } from '../src/land.js';
 import { junctionsNear } from '../src/junctions.js';
 import { landmarksNear } from '../src/landmarks.js';
 import { Route } from '../src/route.js';
-import { Rails } from '../src/rail.js';
+import { Rails, TRAIN, FREIGHT } from '../src/rail.js';
 
 const out = process.argv[2] || 'shots/look';
 const only = process.argv[3];
@@ -45,6 +45,8 @@ const LIGHTS = [
   ['rail-dusk', { timeOfDay: 'dusk' }],
   ['rail-night', { timeOfDay: 'night' }],
   ['rail-rain', { timeOfDay: 'night', rain: true }],
+  ['rail-freight', { timeOfDay: 'night' }],
+  ['rail-freight-dusk', { timeOfDay: 'dusk' }], // (never in play: to see what it is made of)
   ['mark-day', { timeOfDay: 'day' }],
   ['mark-dusk', { timeOfDay: 'dusk' }],
   ['mark-night', { timeOfDay: 'night' }],
@@ -126,21 +128,24 @@ async function railShots(page, name) {
   const st = RAILWAY, s = st.near[0] + (st.near[1] - st.near[0]) * 0.45, L = 9.4;
   await page.evaluate((x) => window.__game.teleport(x), s);
   await sleep(1500);
-  const put = (ahead) => page.evaluate((id, m) => {
+  const kind = name.includes('freight') ? 'freight' : 'intercity';
+  const put = (ahead, dir = 1) => page.evaluate((id, m, kind, dir) => {
     const g = window.__game, o = g.trains.on.get(id), s = g.player.s;
-    Object.assign(o, { set: true, train: { u: o.st.uAt(s) + m, dir: 1 } });
+    Object.assign(o, { set: true, others: [], train: { u: o.st.uAt(s) + m, dir, kind } });
     return s;
-  }, st.id, ahead);
+  }, st.id, ahead, kind, dir);
   const VIEWS = [
     ['seat', 40, (x) => ({ eye: [x, L, 1.25], at: [x + 60, -30, 1.8], fov: 62 })],
     ['side', 0, (x) => ({ eye: [x, L, 1.25], at: [x + 3, -50, 2.5], fov: 50 })],
     ['near', 0, (x) => ({ eye: [x + 62, -28, 1.7], at: [x + 95, -48, 2.4], fov: 55 })],
     ['tail', 210, (x) => ({ eye: [x, L, 1.25], at: [x + 100, -40, 2], fov: 45 })],
     ['far', 900, (x) => ({ eye: [x, L, 1.25], at: [x + 900, -300, 2], fov: 30 })],
+    ['nose', 60 - (kind === 'freight' ? FREIGHT : TRAIN).len / 2, (x) => ({ eye: [x + 84, -36, 1.9], at: [x + 48, -49, 2.3], fov: 50 })],
+    ['oncoming', 330, (x) => ({ eye: [x, L, 1.25], at: [x + 100, -30, 2], fov: 45 }), -1],
     ['above', 0, (x) => ({ eye: [x - 260, 60, 90], at: [x + 60, -40, 0], fov: 55 })],
   ];
-  for (const [what, ahead, view] of VIEWS) {
-    const at = await put(ahead);
+  for (const [what, ahead, view, dir] of VIEWS) {
+    const at = await put(ahead, dir);
     await sleep(60);
     const r = await page.evaluate(snap, view(at));
     writeFileSync(`${out}/${name}-${what}.png`, Buffer.from(r.url.split(',')[1], 'base64'));
