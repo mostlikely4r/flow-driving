@@ -111,7 +111,7 @@ Slice 1, then stop for the user to try.
 Tier strong: mixing by measurement only, without being able to listen.
 
 ## Q-47 · Crash, into the game · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-46
 - backlog: F-70
