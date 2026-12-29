@@ -75,7 +75,7 @@ Slice 2: a board over the road and a strip map in the dash that show the jams ah
 Tier strong: a new screen in the cockpit and signs that must stay readable at speed.
 
 ## Q-43 · Sound, step 0: listen and choose the recordings · other
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-69
 - plan: docs/specs/F-69-sound-and-wet-road.md
