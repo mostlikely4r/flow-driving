@@ -926,7 +926,7 @@ water and freight sliding into its tunnel (M5).
 2026-12-28: wedge and other future cars asked for; they go into the Q-38 talk, with the carrier (F-80).
 
 ## F-49 · Rail line beside the motorway
-- status: specced
+- status: building
 - priority: P1
 - value: 4
 - effort: M
@@ -949,6 +949,11 @@ and a train on a short straight, no long track beside the road.
 Specced 2026-12-24 ([docs/specs/F-49-train.md](docs/specs/F-49-train.md)): the stretch alongside, on the left, in about 4 in 10 gaps
 between junctions. Every stretch has a train that comes past while you are there (the user's choice), at its own steady 140.
 Q-48: track and intercity, after the land (Q-39). Q-49: sound, oncoming and freight trains. Crossings stay an idea.
+
+Built 2026-12-29, slice 1 (Q-48): a double track with masts and wires comes out of a wood on the left, runs 50 m beside you for about 2 km
+and bends away into the next wood, about every 12 km (8 without splits). On each an eight-coach double-decker intercity, yellow and dark
+blue, keeps 140 and passes you there: 18 s beside you at 100, 36 s at 120. It is only ever moved while hidden in the wood.
+Crossing roads go on forever since F-31, so the track stays between them. Looks only. `npm run railtest`, `?rail=1`. To try: P-22.
 
 ## F-50 · Planes on approach
 - status: parked
@@ -1690,3 +1695,16 @@ answered before the roundabout's plateau, so it can give field level inside the 
 Found while building F-72 (2026-12-28); your car had already driven off. A lorry turning from the main road into a side road clips
 a lorry waiting in its mouth (`Tee` in `src/nroad.js`). To see it: `node tools/nroads.js seeds=2 keys=1 v=1`, at t 745. Either the turn cuts the
 corner or the waiting lorry stands too far forward. Once fixed, touching cars can fail the keys pass of `nroads` too; it only reports them now.
+
+## F-85 · The roundabout check fails on seed 1
+- status: idea
+- priority: P2
+- value: 2
+- effort: S
+- risk: Low
+- pillar: Quality
+- milestone: M3
+
+Found while building F-49 (2026-12-29), older than it: `node tools/roundabout.js seeds=1` says the window drifted 16% over 5 min, with a limit of
+10%; seeds 2 and 3 pass. The count each minute is 108, 102, 87, 91, and the check compares only the first and the last of them, so it
+may be a chance low rather than a real loss of cars (not proven). Wanted: know which; then fix the inflow, or compare averages.

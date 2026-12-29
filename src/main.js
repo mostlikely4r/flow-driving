@@ -17,6 +17,8 @@ import { StreakSystem } from './streaks.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
+import { Rails, RailTraffic, bindRails } from './rail.js';
+import { RailView } from './railScenery.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
 import { createVehicleVisual, setLayerRecursive } from './vehicles.js';
 import { VARIANTS } from './variants.js';
@@ -98,6 +100,9 @@ if (REPLAY) {
 // F-24: ?rain=1 drives wet without saving it (like ?scenario=); a replay takes
 // it from its config instead.
 if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '0';
+// F-49: ?rail=1 starts you 1.5 km before the first railway, at dusk (?rail=night: at night)
+const RAIL_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('rail');
+if (RAIL_START) CONFIG.timeOfDay = ['day', 'grey', 'night'].find((t) => t === PARAMS.get('rail')) || 'dusk';
 // The closure rolls are Math.random in free play, but a replay must reproduce:
 // the runner seeds them from the same number.
 const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
@@ -112,6 +117,12 @@ if (!REPLAY && !SCENARIO) CONFIG.nroads = true;
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
 const scenery = new Scenery(scene, road, renderer);
+// F-49: the railways beside the road and the trains on them; for the eye only, the sim has neither
+const rails = new Rails(road);
+bindRails(rails);
+scenery.rails = rails;
+const trains = new RailTraffic(rails);
+const railView = new RailView(scene, scenery, rails, trains);
 const glow = new GlowSystem();
 scene.add(glow.points);
 const selfGlow = new GlowSystem(64); // the player's own lamps: hidden from the interior mirror
@@ -508,6 +519,10 @@ function makeTraffic() {
   // F-24: the drivers' wet habits (no rng draws, so the fill above is the dry one)
   traffic.setWet(CONFIG.rain);
   oncoming.setWet(CONFIG.rain);
+}
+if (RAIL_START) {
+  player.s = Math.max(0, rails.next(1500).s0 - 1500);
+  player.placeInLane(player.lane, 100);
 }
 function startScenario() {
   if (SCENARIO.player.s != null) player.s = SCENARIO.player.s; // start at the junction's own place
@@ -1196,6 +1211,7 @@ function frame(now) {
         if (h) traffic.honkFrom(player.proxy);
       }
     }
+    trains.update(dt, { s: motorwayS(sim), v: Math.max(0, player.vAlong), dir: player.dir, salt: rails.saltAt(motorwayS(sim)), away: !!(sim.net && sim.net.away) });
     holdFlash(sim, input.is('flash'));
     // events from player
     for (const e of drainEvents(sim)) {
@@ -1259,6 +1275,8 @@ function frame(now) {
   lastBlink = blink;
 
   glow.begin(camWorld);
+  // (before the wet road's streaks listen in: these lamps are 50 m off it)
+  railView.update({ x: player.x, z: player.z, s: motorwayS(sim), fx: Math.sin(player.yaw), fz: Math.cos(player.yaw), salt: rails.saltAt(motorwayS(sim)) }, glow, mode, CONFIG.rain);
   beams.begin(camWorld);
   wetK = clamp(wetK + (CONFIG.rain ? dt : -dt) * 1.5, 0, 1);
   scenery.setWet(wetK);
@@ -1508,6 +1526,7 @@ if (REPLAY) {
 // debug handle
 window.__game = {
   radio,
+  rails, trains, railView, // F-49
   player, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
   mirrors, // (tools/lookshots.js reads their pictures)
   /** The main camera, so `npm run perf` can tell the main pass from the mirrors. */

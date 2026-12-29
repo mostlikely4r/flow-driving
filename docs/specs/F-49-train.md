@@ -1,6 +1,6 @@
 # F-49: the train beside the motorway
 
-Status: specced 2026-12-24. Two slices; stop after slice 1 for the user to try. Build it after the land (F-68, slice 1).
+Status: slice 1 *built* 2026-12-29 (Q-48), waiting for the user to try it (P-22); slice 2 is Q-49. Specced 2026-12-24. Two slices; stop after slice 1 for the user to try. Build it after the land (F-68, slice 1).
 
 ## Why
 
@@ -54,7 +54,7 @@ There is no railway in the game. Measured 2026-12-24 at `e9d18ee`, three lanes, 
 
 ## Slice 1: the track and the train
 
-### Step 1. Where it runs
+### Step 1. Where it runs (*built*)
 
 New file `src/rail.js`, with no rendering code in it.
 
@@ -66,7 +66,7 @@ New file `src/rail.js`, with no rendering code in it.
   and ends there behind a line of trees.
 - Distances along the track are measured on the track itself, so the train's speed is right in bends too.
 
-### Step 2. The track
+### Step 2. The track (*built*)
 
 - Two tracks on a low ballast bed, about 0.6 m above the field, with a ditch on the field side. Sleepers and ballast are a texture.
 - Masts with an arm over each track every 60 m, and one contact wire per track that you can just see. They make your speed readable.
@@ -74,7 +74,7 @@ New file `src/rail.js`, with no rendering code in it.
   track. The right side may be enclosed. Farms, trees and turbines keep 25 m away from it.
 - No level crossing, station or signal.
 
-### Step 3. The train
+### Step 3. The train (*built*)
 
 - An intercity of eight coaches, about 200 m, our own model: yellow with dark blue, a rounded nose, doors, and a long row of windows.
 - **The windows are the train.** Warm light at dusk, at night and in rain, with seats and a few people as dark shapes, each coach a little
@@ -83,7 +83,7 @@ New file `src/rail.js`, with no rendering code in it.
 - Coaches follow the track's bend. Drawn as one instanced coach and one head.
 - **It runs on the right-hand track in its own direction**, so the one going your way is on the track nearest to you.
 
-### Step 4. The meeting
+### Step 4. The meeting (*built*)
 
 - The train runs at a steady **140**. It is planned to draw level with you at 45% of the gap, where the track is close.
 - It is planned again and again for your speed at that moment **as long as it is out of sight**: over 700 m from you in a straight line. The mirrors
@@ -109,6 +109,29 @@ Tried in a small model of these rules, with a gap of 4.5 km:
 Gaps of 3.1 and 5.9 km gave the same at steady speeds.
 
 **Stop here for the user to try.** The answer changes how often and how close trains run, so do slice 2 after it: the play item blocks.
+
+### What slice 1 changed from the plan
+
+- **The track stays between the crossing roads; it does not pass their ends.** Since F-31 those roads go on forever as N-roads, so a track
+  at 320 m by the bridges would cross every one, and leaving out those gaps would have left none. It comes out of a wood about 900 m out on the
+  left, curves in (1,150 m) to 50 m, runs beside you, and curves out into another wood. It keeps 215 m or more from every N-road.
+- **A stretch every 12 km or so, not 9** (8 without splits), near you for about 2 km, not 2.3. The baseline had not counted the split zones, which touch 40
+  of 60 gaps. So the track takes the longest free part of a gap and may pass behind the end of a viaduct. With the default seed the first
+  one is at km 17.4, about ten minutes' drive; `?rail=1` puts you there.
+- **"Out of sight" means in the wood**, not just over 700 m away: the train is moved only while the trees hide all of it, and is set for good when its
+  nose reaches the edge. `railtest` holds that to 650 m or more from you.
+- **The meeting is at 45% of the near part**, not of the gap: the gap's own 45% can lie where the track is still far out.
+- The headless tools have no railway at all: only the browser makes one, so nothing in the sim can depend on it.
+- No farm road crosses the track: they are left out along it. The crossing N-roads do not touch it.
+- Beside you, as measured by `railtest`: 12 s at 80, 18 at 100, 36 at 120, 74 at 130, 55 at 150 (you pass it), 24 at 170. From 100 to 110 after
+  it is set: 24–27 s, still 50 m aside.
+- **Measured 2026-12-29:** with the train beside you about 19 more draw calls and 0.04 M more triangles a frame than before the railway, mirrors
+  included. Frame time: the train 0.2 ms, the whole railway 0.3 ms, on 7.4 ms (3% and 4%), by switching them on and off within one page;
+  separate `perf` runs differ by more than that. `perf` has the cases `railway empty` and `railway train`.
+- The sim tools print the same as before. `roundabout` fails on seed 1, and did so before this build: F-85.
+
+For slice 2: `RailTraffic.on` holds one planned train per stretch and `seen()` gives the ones to draw; oncoming trains need a second list
+there and the far track (`dir` −1 already runs on it). `RailView` has room for two trains at once.
 
 ## Slice 2: sound and the other trains
 

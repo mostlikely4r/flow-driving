@@ -7,7 +7,15 @@
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { browserPath } from './lib/browser.js';
+import { CONFIG } from '../src/config.js';
+import { Route } from '../src/route.js';
+import { Rails } from '../src/rail.js';
 const repo = process.cwd();
+
+// F-49: level with the middle of seed 7's first railway (worked out here, so DIST= can time an older build there)
+CONFIG.seed = 7;
+const NEAR = new Rails(new Route(7, { splits: true }), 7).next(0).near;
+const RAIL_S = Math.round(NEAR[0] + (NEAR[1] - NEAR[0]) * 0.45);
 
 const CASES = [
   ['base d10 cockpit', {}],
@@ -25,6 +33,9 @@ const CASES = [
   // F-31: coming down from a junction's ring, and up to a roundabout, on an N-road
   ['N-road at the junction', { trafficDensity: 25, oncomingDensity: 20 }, { nroad: { s: 60, dir: -1, kmh: 5 } }],
   ['N-road roundabout', { trafficDensity: 25, oncomingDensity: 20 }, { nroad: { s: -90, kmh: 5 } }],
+  // F-49: standing beside the railway, without its train and with it level with you
+  ['railway empty', { trafficDensity: 14, seed: 7, timeOfDay: 'dusk' }, { rail: { s: RAIL_S, train: false } }],
+  ['railway train', { trafficDensity: 14, seed: 7, timeOfDay: 'dusk' }, { rail: { s: RAIL_S, train: true } }],
 ];
 const only = process.argv[2];
 
@@ -63,6 +74,22 @@ for (const [label, cfg, opt = {}] of CASES) {
       g.player.cc.on = false;
       g.nroad(o);
     }, opt.nroad);
+  }
+  if (opt.rail) {
+    await page.evaluate((o) => {
+      const g = window.__game;
+      g.player.cc.on = false;
+      g.teleport(o.s);
+      g.player.v = 0;
+      if (!g.trains) return; // (a build from before the railway)
+      const hold = () => {
+        for (const t of g.trains.on.values()) {
+          Object.assign(t, { set: true, train: { u: o.train ? t.st.uAt(g.player.s) + 40 : -1e5, dir: 1 } });
+        }
+        requestAnimationFrame(hold);
+      };
+      hold();
+    }, opt.rail);
   }
   await new Promise((r) => setTimeout(r, 6000)); // let streaming and traffic settle
   const res = await page.evaluate(async () => {

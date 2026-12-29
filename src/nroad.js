@@ -129,6 +129,36 @@ function planEdge(rng, cls, want, { lead = 140, firstSign = 0, bend = false } = 
 // ------------------------------------------------------------------ edges and nodes
 let NEXT = 1;
 
+/** The first draws of an edge's own rng: how long it is and where it bends. */
+function edgePlan(rng, cls, root) {
+  const want = cls === 'N-80' ? 2000 + rng() * 2700 : 1050 + rng() * 1700;
+  return planEdge(rng, cls, want, root
+    ? { lead: 340, firstSign: root.firstSign }
+    : { bend: rng() < (cls === 'N-80' ? 0.3 : 0.4) });
+}
+
+/** The N-road that starts at junction j's roundabout on side sg: its seed, its place and its first turn. */
+function rootSpec(road, netSeed, j, sg) {
+  const c = ringOf(j, sg);
+  const p = road.sample(j.sBridge, {});
+  const seed = (Math.imul(netSeed + 101, 0x85ebca6b) ^ Math.imul(j.b * 2 + (sg > 0 ? 1 : 0) + 7, 0xc2b2ae35)) >>> 0;
+  const rng = mulberry32(seed);
+  // away from a distribution centre beside the junction (it lies past the bridge)
+  const back = -sg; // the turn that takes you against the motorway's direction
+  const firstSign = junctionHasEstate(j) ? back : rng() < 0.5 ? back : -back;
+  return {
+    seed, firstSign, num: `N${200 + Math.floor(rng() * 190)}`, lat: Math.abs(c.lat),
+    x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, h: sg > 0 ? p.h - Math.PI / 2 : p.h + Math.PI / 2,
+  };
+}
+
+/** Where that N-road runs, { line, L }, without making the edge (the railway keeps clear of it, F-49). */
+export function rootLine(road, netSeed, j, sg) {
+  const r = rootSpec(road, netSeed >>> 0, j, sg);
+  const plan = edgePlan(mulberry32(r.seed), 'N-80', r);
+  return { line: new NLine(r.x, r.z, r.h, plan.queue), L: plan.L };
+}
+
 /** One road from `from` (its arm `h` outward) to a node made with it. */
 export class NEdge {
   constructor({ from, h, cls, num, seed, root = null }) {
@@ -140,10 +170,7 @@ export class NEdge {
     this.a = from;
     this.root = root; // {j, sg}: it starts at a motorway junction's ring
     const rng = mulberry32(this.seed);
-    const want = cls === 'N-80' ? 2000 + rng() * 2700 : 1050 + rng() * 1700;
-    const plan = planEdge(rng, cls, want, root
-      ? { lead: 340, firstSign: root.firstSign }
-      : { bend: rng() < (cls === 'N-80' ? 0.3 : 0.4) });
+    const plan = edgePlan(rng, cls, root);
     this.L = plan.L;
     this.bends = plan.bends;
     this.line = new NLine(from.x, from.z, h, plan.queue);
@@ -901,19 +928,12 @@ export class NroadNet {
     if (r) return r;
     r = {};
     for (const sg of [1, -1]) {
-      const c = ringOf(j, sg);
-      const p = this.road.sample(j.sBridge, {});
-      const seed = (Math.imul(this.seed + 101, 0x85ebca6b) ^ Math.imul(j.b * 2 + (sg > 0 ? 1 : 0) + 7, 0xc2b2ae35)) >>> 0;
-      const rng = mulberry32(seed);
-      const node = new NNode({ type: 'aansluiting', x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, h: 0, seed });
-      // away from a distribution centre beside the junction (it lies past the bridge)
-      const back = -sg; // the turn that takes you against the motorway's direction
-      const firstSign = junctionHasEstate(j) ? back : rng() < 0.5 ? back : -back;
+      const o = rootSpec(this.road, this.seed, j, sg);
+      const node = new NNode({ type: 'aansluiting', x: o.x, z: o.z, h: 0, seed: o.seed });
       const edge = new NEdge({
-        from: node, h: sg > 0 ? p.h - Math.PI / 2 : p.h + Math.PI / 2, cls: 'N-80',
-        num: `N${200 + Math.floor(rng() * 190)}`, seed, root: { j, sg, lat: Math.abs(c.lat), firstSign },
+        from: node, h: o.h, cls: 'N-80', num: o.num, seed: o.seed, root: { j, sg, lat: o.lat, firstSign: o.firstSign },
       });
-      node._arms = [{ h: sg > 0 ? p.h - Math.PI / 2 : p.h + Math.PI / 2, edge, end: 0, role: 'on' }];
+      node._arms = [{ h: o.h, edge, end: 0, role: 'on' }];
       r[sg] = edge;
     }
     this.roots.set(j.b, r);

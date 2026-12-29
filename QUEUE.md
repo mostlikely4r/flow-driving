@@ -134,18 +134,6 @@ emergency services do it first.
 
 Tier pair: which moments to show, and how much, is the user's choice.
 
-## Q-48 · Train, steps 1–4: the track and the intercity · build
-- state: in progress
-- who: strong
-- after: Q-39
-- backlog: F-49
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-24
-
-Slice 1, then stop for the user to try; the play item gets `blocks: yes`. Not at the same time as Q-23 or Q-45.
-
-Tier strong: a new kind of scenery that has to look right by night, and a meeting nobody may notice was arranged.
-
 ## Q-49 · Train, steps 5–6: sound, oncoming and freight · build
 - state: queued
 - who: strong
@@ -183,6 +171,18 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-48 · Train, steps 1–4: the track and the intercity · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- after: Q-39
+- backlog: F-49
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-24
+
+Built: a double track on the left about every 12 km, from one wood to another, and a lit intercity at 140 that comes past you on each. It
+stays between the N-roads instead of passing their ends (they go on forever now). `npm run railtest`, `?rail=1`. To try: P-22.
 
 ## Q-50 · Slow steering, and turning round on the N-road · build
 - state: done

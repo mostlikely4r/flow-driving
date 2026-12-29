@@ -89,6 +89,12 @@ Everything below is how the simulation works, what to tune, and the tools that c
   another N-road, or a 60 km/h side road that ends at a T-junction. The road is made as you drive, so it
   never stops, and the traffic gives way, goes round and turns off as you do. Turn round and drive back
   and you are on the motorway again. On in free play; `?scenario=nroad` starts before an exit.
+- **The railway** (`src/rail.js`, `src/railScenery.js`, F-49): now and then, every 12 km or so, a double track comes out of
+  a wood on your left, runs 50 m beside the motorway for about 2 km and bends away into another wood. Every one has
+  an intercity that comes past while you are there, at a steady 140, lit from inside after dark. It is planned to
+  meet you only while it is hidden in the wood; after that it never adjusts to you. It is there to look at: no
+  traffic, sign or tool knows about it. `?rail=1` in dev starts you 1.5 km before one, at dusk (`?rail=night`,
+  `?rail=day`).
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are
@@ -116,6 +122,7 @@ npm run bottest
 npm run worldtest
 npm run junction
 npm run landtest
+npm run railtest
 npm run roundabout
 npm run nroads
 npm run turnround
@@ -148,6 +155,9 @@ sides, and both directions stopping for a car across the road (options: `seeds=1
 `npm run landtest` checks the land beside the road (F-68) over 40 km and three seeds: the ground to 16 m past the
 asphalt is unchanged, no steps, flat at junctions, split zones and distribution centres, and every tree stands on
 the ground and clear of the road. It also checks the far landmarks: 4 km or more apart, over open land and off every road.
+`npm run railtest` checks the railways (F-49) over 100 km and three seeds, with and without splits: no bend under 1,000 m, clear
+of every road, viaduct, building and tree, and the train beside you when planned at 80 to 170 km/h, never moved
+while it can be seen and never changing speed.
 
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may
 reach a future module or read `CONFIG.world`, the guideway spine stops at every bridge and viaduct,
@@ -254,7 +264,7 @@ withdrawn after 6 s or more, re-signals within 20 s and who blocked them) for a 
 `npm run jams [plain|queue|closure|wave|onramp] [--json]` (about 2 minutes) measures the near traffic against real motorway numbers (F-22): the plain road's flow and density, a queue letting go (discharge and start-wave speed), a 3 → 2 closure, the brake tap at two reaction times and whether an on-ramp jam clears, each with its target and PASS / FAIL.
 
 `node tools/lineup.js <dir>` (after `npm run build`) parks one car of each archetype next to you (sides, fronts, mirror; day and night), every light signature, then the vans, lorries and the caravan from the side, behind and in front, for look-dev.
-`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, a stopped queue in the rain at dusk (`rain-queue`, F-24), plus the open and enclosed land by day, at dusk and by night, and the far landmarks (F-68). A second argument picks some: `day,mark-night`.
+`node tools/lookshots.js <dir>` (after `npm run build`) shoots day, grey, dusk, night, rain at dusk and rain by day from the cockpit and the chase view (F-67), rain by night, a stopped queue in the rain at dusk (`rain-queue`, F-24), plus the open and enclosed land by day, at dusk and by night, the far landmarks (F-68) and the railway with its train by day, at dusk, at night and in rain (`rail-dusk`, F-49). A second argument picks some: `day,mark-night`.
 `npm run carcheck` holds the F-67 bodies to the sim: each car's, van's and rigid's length and width, a lorry's and a caravan combination's length standing straight, against `src/variants.js` (±2 cm), and each body's triangles (near under 6,000, far under 1,200).
 `node tools/clip.js <scenario> [seconds] [chase|bonnet|cockpit] [off|ar-rel|ar-abs|dev] [out.mp4]` records a video of a scenario, or of free play with `drive` (needs ffmpeg). It loads the game with `?dev`. `--tod=night`, `--rain`, `--density=14` `--at=<metres>` (with `drive`) and `--nroad=<metres>` (with `nroad`: start on the N-road) set the moment, and `--turn` with `--nroad` turns the car round there.
 With `--reel=<name>` the video goes to `runs/reel/` in the main checkout (not in git), where vibeview shows it on the play item that has `- demo: <name>`.

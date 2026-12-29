@@ -61,10 +61,10 @@ function nextAfter(prev, i, salt) {
 /**
  * The landmarks with s in [sa, sb): [{ s, sg, d, lat, r, kind, look }]. d is metres past
  * the asphalt, r the radius of its grounds. None in a split zone (the other road runs
- * there), nor where the road itself bends round to it. (Estates are looked at here, not in
+ * there), nor where the road itself bends round to it, nor on a railway (`rails`, F-49). (Estates are looked at here, not in
  * the chain: they depend on the split zones, so only what is near may be asked.)
  */
-export function landmarksNear(sa, sb, { road, salt = 0, n = nLanes() }) {
+export function landmarksNear(sa, sb, { road, salt = 0, n = nLanes(), rails = null }) {
   const out = [];
   for (const m of chainTo(sb, salt)) {
     if (m.none || m.s < sa || m.s >= sb) continue;
@@ -79,6 +79,7 @@ export function landmarksNear(sa, sb, { road, salt = 0, n = nLanes() }) {
       const q = road.sample(s);
       near = Math.hypot(q.x - x, q.z - z) < CLEAR;
     }
+    if (!near && rails && rails.within(x, z, m.r + 30, m.s, salt)) near = true; // (F-49: a railway runs there)
     if (!near) out.push({ s: m.s, sg, d: m.d, lat, r: m.r, kind: m.kind, look: m.look });
   }
   return out;
