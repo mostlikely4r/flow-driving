@@ -26,11 +26,12 @@ export function onEstate(s, lat, margin = 0) {
  * The plants of [s0, s1]: [{ s, lat, y, kind, scale, rot, shade }].
  * `road` gives the bend; `blocked(s, lat)` says where a split keeps its ground.
  */
-export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefined }) {
+export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefined, rails = null }) {
   const E = pavementEdge(n);
   const out = [];
   const smp = {};
-  const marks = landmarksNear(s0 - 400, s1 + 700, { road, salt, n });
+  const marks = landmarksNear(s0 - 400, s1 + 700, { road, salt, n, rails });
+  const tracks = rails ? rails.near(s0 - 1500, s1 + 1500, salt) : []; // (F-49)
   for (const sg of [1, -1]) {
     const rng = mulberry32((Math.round(s0) * 7919 + (CONFIG.seed | 0) * 131 + salt * 104729 + (sg > 0 ? 17 : 91)) >>> 0);
     const put = (s, d, kind, scale, shade = 1) => {
@@ -39,6 +40,10 @@ export function plantsFor(s0, s1, { road, blocked = null, salt = 0, n = undefine
       if (inJunction(s, lat, kind === 'reed' ? 6 : 25) || onEstate(s, lat, 6)) return;
       if (blocked && blocked(s, lat)) return;
       if (marks.length && onLandmark(marks, s, sg, d)) return; // (a landmark's grounds, and the view of a low one)
+      if (tracks.length && sg < 0) {
+        const w = road.toWorld(s, lat, {});
+        if (tracks.some((st) => st.within(w.x, w.z, kind === 'reed' ? 9 : 25))) return;
+      }
       const y = d > 340 ? FAR_Y : rowH(landRow(s, sg, salt), d);
       out.push({ s, lat, y, kind, scale, rot: rng() * Math.PI * 2, shade });
     };

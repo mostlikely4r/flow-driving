@@ -7,6 +7,8 @@
 // enclosed one, in the change between them, 5 m beside a tree on the bank, and at a crossing road.
 // F-24: `rain-queue` stands at the back of a stopped queue at dusk (the lamps in the wet road).
 // `mark-*` looks at the first landmark of each kind, from the road and from close by.
+// `rail-*` puts a train beside you on the first railway (F-49): from your seat, from close by, from afar, and
+// 160 m behind you in the mirrors.
 // The lights run three at a time, each in its own browser.
 // Usage: npm run build && node tools/lookshots.js [outdir] [only]
 //   [only] is a part of a name, or a list of whole names: day,mark-night
@@ -20,6 +22,7 @@ import { stretchAt, enclosedAt } from '../src/land.js';
 import { junctionsNear } from '../src/junctions.js';
 import { landmarksNear } from '../src/landmarks.js';
 import { Route } from '../src/route.js';
+import { Rails } from '../src/rail.js';
 
 const out = process.argv[2] || 'shots/look';
 const only = process.argv[3];
@@ -38,6 +41,10 @@ const LIGHTS = [
   ['land-day', { timeOfDay: 'day' }],
   ['land-dusk', { timeOfDay: 'dusk' }],
   ['land-night', { timeOfDay: 'night' }],
+  ['rail-day', { timeOfDay: 'day' }],
+  ['rail-dusk', { timeOfDay: 'dusk' }],
+  ['rail-night', { timeOfDay: 'night' }],
+  ['rail-rain', { timeOfDay: 'night', rain: true }],
   ['mark-day', { timeOfDay: 'day' }],
   ['mark-dusk', { timeOfDay: 'dusk' }],
   ['mark-night', { timeOfDay: 'night' }],
@@ -113,6 +120,36 @@ async function landShots(page, name) {
   }
   console.log('  trees', JSON.stringify(await page.evaluate(() => window.__game.scenery.trees.stats())));
 }
+/** The first railway: the train level with you, `ahead` of you, or behind you in the mirrors. */
+const RAILWAY = new Rails(route, 7).next(0);
+async function railShots(page, name) {
+  const st = RAILWAY, s = st.near[0] + (st.near[1] - st.near[0]) * 0.45, L = 9.4;
+  await page.evaluate((x) => window.__game.teleport(x), s);
+  await sleep(1500);
+  const put = (ahead) => page.evaluate((id, m) => {
+    const g = window.__game, o = g.trains.on.get(id), s = g.player.s;
+    Object.assign(o, { set: true, train: { u: o.st.uAt(s) + m, dir: 1 } });
+    return s;
+  }, st.id, ahead);
+  const VIEWS = [
+    ['seat', 40, (x) => ({ eye: [x, L, 1.25], at: [x + 60, -30, 1.8], fov: 62 })],
+    ['side', 0, (x) => ({ eye: [x, L, 1.25], at: [x + 3, -50, 2.5], fov: 50 })],
+    ['near', 0, (x) => ({ eye: [x + 62, -28, 1.7], at: [x + 95, -48, 2.4], fov: 55 })],
+    ['tail', 210, (x) => ({ eye: [x, L, 1.25], at: [x + 100, -40, 2], fov: 45 })],
+    ['far', 900, (x) => ({ eye: [x, L, 1.25], at: [x + 900, -300, 2], fov: 30 })],
+    ['above', 0, (x) => ({ eye: [x - 260, 60, 90], at: [x + 60, -40, 0], fov: 55 })],
+  ];
+  for (const [what, ahead, view] of VIEWS) {
+    const at = await put(ahead);
+    await sleep(60);
+    const r = await page.evaluate(snap, view(at));
+    writeFileSync(`${out}/${name}-${what}.png`, Buffer.from(r.url.split(',')[1], 'base64'));
+    console.log(`  ${name}-${what}: s ${Math.round(at)}, ${r.calls} calls, ${(r.tris / 1e6).toFixed(2)} M triangles`);
+  }
+  await put(-160);
+  await sleep(150);
+  await page.screenshot({ path: `${out}/${name}-mirror.png` });
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', ...(process.env.DIST ? ['--outDir', process.env.DIST] : [])]);
 for (let i = 0; i < 50; i++) {
@@ -176,9 +213,9 @@ async function shoot([name, cfg]) {
     await page.waitForFunction(() => window.__game, { timeout: 30000 });
     await sleep(2000);
     await page.mouse.click(640, 360);
-    if (name.startsWith('land') || name.startsWith('mark')) {
+    if (/^(land|mark|rail)/.test(name)) {
       await sleep(500);
-      await landShots(page, name);
+      await (name.startsWith('rail') ? railShots : landShots)(page, name);
       if (errors.length) console.log(name, errors.slice(0, 5).join('\n  '));
       failed += errors.length ? 1 : 0;
       return;

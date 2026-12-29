@@ -103,6 +103,13 @@ function planOf(b, salt) {
   return { a, z, run: [from, from + want], only: r < 0.17 ? 1 : r < 0.34 ? -1 : 0 };
 }
 
+// F-49: beside a railway the land lies open (rail.js sets this in the browser; the sim's
+// tools have none): (a, z, sg, salt) -> [[from, to], ...] in route metres.
+let clearTest = null;
+export function setLandClear(fn) {
+  clearTest = fn || null;
+}
+
 const gaps = new Map();
 /**
  * The land between junction b − 1 and junction b: { a, z, run: {1, -1}, dyke: {1, -1} }.
@@ -111,15 +118,15 @@ const gaps = new Map();
  */
 function gapOf(b, salt) {
   const { a, z, run, only } = planOf(b, salt);
-  const key = `${b}:${salt}:${CONFIG.seed}:${a}:${z}:${nLanes()}`;
+  const cuts = { 1: clearTest ? clearTest(a, z, 1, salt) : [], [-1]: clearTest ? clearTest(a, z, -1, salt) : [] };
+  const key = `${b}:${salt}:${CONFIG.seed}:${a}:${z}:${nLanes()}:${cuts[1].concat(cuts[-1])}`;
   if (gaps.has(key)) return gaps.get(key);
   const g = { a, z, run: { 1: null, [-1]: null }, dyke: { 1: null, [-1]: null } };
   // the free part on each side: an estate takes its own side
   const free = (sg) => {
     let parts = [[a, z]];
-    for (const e of estatesNear(a - 400, z + 400)) {
-      if (e.sg !== sg) continue;
-      const ea = e.sA - 30, ez = e.sB + 30;
+    const taken = estatesNear(a - 400, z + 400).filter((e) => e.sg === sg).map((e) => [e.sA - 30, e.sB + 30]);
+    for (const [ea, ez] of taken.concat(cuts[sg])) {
       parts = parts.flatMap(([x, y]) => (ez <= x || ea >= y ? [[x, y]] : [[x, ea], [ez, y]])).filter(([x, y]) => y > x);
     }
     return parts.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0] || [a, a];

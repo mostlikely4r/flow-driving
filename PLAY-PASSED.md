@@ -4,6 +4,35 @@
 
 ## Passed
 
+## P-7 · The guideway as drawn: the squeeze at a bridge, a branch over your lanes
+- from: Q-16
+- plan: docs/specs/F-48-toekomstflitsen.md
+- added: 2026-11-28
+- passed: 2026-12-24
+
+`npm run dev`, free play, day, 3 lanes. Press **F9**: a flash, then the grey guideway over the
+middle of the road on Y-pillars, lamp posts on its parapets. Stay in the left lane to the first
+junction (2.5 km): the track sinks gently until you pass under a low, lit ceiling beside the
+bridge, then rises. Nothing clips: no sign or lamp post through the deck, the gantries span the
+whole road, the left lane has no matrix face. Then the right lane: a branch leaves in an S over
+your lanes, runs beside the road and turns, banked, onto the bridge; the join comes back after it.
+F9 again: the bridges are as low in the present world, the traffic unchanged. Repeat at night.
+(The convoys on the deck stay out of sight from your seat: accepted.)
+
+## P-6 · Jams: a queue letting go from the front
+- from: Q-19
+- plan: docs/specs/F-22-calibration.md
+- added: 2026-11-28
+- passed: 2026-12-24
+
+`npm run dev`, scenario menu → a closure (or free play at Traffic 14 with a closure ahead), drive
+into the queue with the lane map open (U, twice for the time-space diagram). The queue should let
+go from the front in a visible band running back towards you, the cars ahead rolling off a beat
+after the ones in front of them; once past the closure you're back near 100 within a few hundred
+metres. Watch the zip at the end of the closed lane: one car each way. The closure itself still
+jams more than a real one (also at Traffic 9): that is Q-25. Free play at Traffic 20+ is busier
+than before, as the spawner now reaches the setting.
+
 ## P-5 · Driver rules: read the audit, then watch a car edge over
 - from: Q-20
 - plan: docs/specs/F-53-driver-rules.md

@@ -623,3 +623,6 @@ nearest 8.1 m from any other road. `nroadsuite` (130 s) and nine hour-long drive
 at once on one PC) meet every target: 0 collisions, no car stands on a ring, at least 2.2 s of indicator, no wait without
 conflicting traffic, no queue still for more than 26 s, no overtakes. `perf` at density 25: 439 draw calls at the junction, 378 at a
 roundabout (budget 1,500).
+
+The railway (F-49) landed meanwhile: it asks which motorway you are on (`Rails.way`), so another motorway gets tracks of its own,
+clear of its own N-roads. `railtest` checks that on four of them. The full check was run again on the merged code.

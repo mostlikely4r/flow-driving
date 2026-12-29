@@ -99,6 +99,7 @@ function wetTracks(mat) {
 export class Scenery {
   constructor(scene, road, renderer) {
     this.scene = scene;
+    this.rails = null; // F-49: the railways, once main.js has them: the land, plants and farms keep off
     this.msiSigns = new Map(); // gantry index -> { ch, mats: [per lane], at: [per lane, world place] } (faces set by main from msi.js)
     this.road = road;
     this.cRoad = road; // the centre line of the chunk being built (F-30: a branch has its own)
@@ -709,6 +710,13 @@ export class Scenery {
     }
 
     // ---- features scheduled per km
+    const tracks = this.rails ? this.rails.near(s0 - 100, s1 + 100, salt) : []; // (F-49)
+    /** Is (s, lat) within r of a railway? */
+    const onRail = (s, lat, r) => {
+      if (!tracks.length || lat > 0) return false;
+      const w = road.toWorld(s, lat, {});
+      return tracks.some((st) => st.within(w.x, w.z, r));
+    };
     const kmA = Math.floor(s0 / 1000), kmB = Math.floor((s1 - 1) / 1000);
     for (let K = kmA; K <= kmB; K++) {
       // (F-30: a split zone has none of these; inSplitZone is false without splits)
@@ -763,6 +771,7 @@ export class Scenery {
       // (F-63: not where a junction's ramps, boards and signs stand: a wall ran
       // through them)
       if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1)) && junc.length === 0 &&
+        !(sg < 0 && tracks.length) && // (F-49: nor between you and a railway)
         !rows.some((R) => landRow(R.s, sg, salt).enc > 0)) { // (F-68: nor in front of a bank and its belt)
         const wl = G + 2.6;
         const prof = sg > 0 ? [[wl, -0.3], [wl, 4.2]] : [[-wl, 4.2], [-wl, -0.3]];
@@ -781,23 +790,24 @@ export class Scenery {
     };
     const addTree = (s, lat, kind, scale) => {
       if (onEstate(s, lat) || inJunction(s, lat, 25)) return;
+      if (onRail(s, lat, 25)) return;
       if (SP && (s < sFrom || SP.blocked(s, lat))) return; // (F-30: not on the other road, its connector or the new lanes)
       addTreeRaw(s, lat, kind, scale);
     };
     // F-68: the belts, the polder's rows and reeds and the far tree lines (planting.js)
     const shut = SP ? (s, lat) => s < sFrom || SP.blocked(s, lat) : null;
-    for (const q of plantsFor(s0, s1, { road, blocked: shut, salt, n })) {
+    for (const q of plantsFor(s0, s1, { road, blocked: shut, salt, n, rails: this.rails })) {
       const p = road.sample(q.s);
       if (this.keepClear && Math.abs(q.lat) > 270 && this.keepClear({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat }, 13)) continue;
       trees.push({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat, y: q.y - SINK, kind: q.kind, scale: q.scale, rot: q.rot, shade: q.shade });
     }
-    this.buildDitches(s0, s1, { bucket, local, E, salt, shut });
+    this.buildDitches(s0, s1, { bucket, local, E, salt, shut, noRoad: tracks.length > 0 });
     for (const sg of [1, -1]) {
       if (rng() < 0.22) {
         const fs = s0 + rng() * CHUNK, fd = 70 + rng() * 160, fl = sg * (E + fd);
         const row = landRow(fs, sg, salt);
         const clear = row.enc === 0 && !(row.dyke > 0 && Math.abs(fd - row.dykeD) < 45); // (F-68: on the flat, not on a dyke)
-        if (clear && !onEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
+        if (clear && !onEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !onRail(fs, fl, 58) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
       }
     }
     // F-31 5.4: a poplar corridor along each end of the crossing road, out past
@@ -845,7 +855,7 @@ export class Scenery {
     this.trees.set(key, trees);
 
     // F-68: a far landmark is built whole by the chunk that holds its place
-    for (const m of landmarksNear(s0, s1, { road, salt, n })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
+    for (const m of landmarksNear(s0, s1, { road, salt, n, rails: this.rails })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
@@ -856,7 +866,8 @@ export class Scenery {
         const lt = latBase + (hash01(Math.round(s), 34) - 0.5) * 60;
         if (SP && SP.blocked(s, lt)) continue;
         if (this.keepClear && this.keepClear(road.toWorld(s, lt, {}), 90)) continue; // (F-31: an N-road runs there)
-        if (landmarksNear(s - 400, s + 400, { road, salt, n }).some((m) => Math.hypot(m.s - s, m.lat - lt) < m.r + 120)) continue; // (F-68)
+        if (onRail(s, lt, 75)) continue; // (F-49: the blades reach 45 m)
+        if (landmarksNear(s - 400, s + 400, { road, salt, n, rails: this.rails }).some((m) => Math.hypot(m.s - s, m.lat - lt) < m.r + 120)) continue; // (F-68)
         const local3 = local(s, lt, -1.7);
         this.turbine(local3, bucket, group, key);
       }
@@ -1591,7 +1602,7 @@ export class Scenery {
   }
 
   /** F-68: the open polder's narrow ditches, square to the road, and a farm road here and there. */
-  buildDitches(s0, s1, { bucket, local, E, salt, shut }) {
+  buildDitches(s0, s1, { bucket, local, E, salt, shut, noRoad = false }) {
     const Z = [0, 0];
     for (const sg of [1, -1]) {
       for (let k = parcelAt(s0, sg, salt); ; k++) {
@@ -1612,7 +1623,7 @@ export class Scenery {
           }
         };
         strip('ditch', s - 0.75, s + 0.75, 16.2, 298, 0.03);
-        if (use >= 0.24 && use < 0.33) strip('yard', s + 7.2, s + 10.4, 24, 298, 0.05);
+        if (use >= 0.24 && use < 0.33 && !(noRoad && sg < 0)) strip('yard', s + 7.2, s + 10.4, 24, 298, 0.05);
       }
     }
   }
