@@ -4,10 +4,10 @@ Does a crash convince, with our own flat sliding model and our own car bodies? P
 `node spikes/crash/build.js` writes `spikes/crash/crash.html`, one self-contained page to open in a browser. Sound on.
 Nine set crashes (keys 1–9), three views (C), dry or wet, again (R). It reads from `src/`; the game never imports from here.
 
-- `body.js`: the sliding model. Flat rigid bodies, tyres with a limit, outlines that give way in strips, two walls. No Three.js.
+- `../../src/crashBody.js` (was `body.js`, now the game's own): the sliding model. Flat rigid bodies, tyres with a limit, outlines that give way in strips, two walls. No Three.js.
 - `drivers.js`: the nine cases, and the stand-ins behind: they brake, stop with a gap and go round one at a time.
-- `deform.js`: bends the car body by the outline `body.js` left, with folds; dead lamps, white glass, a missing bumper.
-- `debris.js`, `seat.js`, `sound.js`: what flies and lies about; the inside of the car, its mirrors and the cracked
+- `../../src/crashDents.js`: bends the car body by the outline `crashBody.js` left, with folds; dead lamps, white glass, a missing bumper.
+- `../../src/crashDebris.js`, `seat.js`, `../../src/crashSound.js`: what flies and lies about; the inside of the car, its mirrors and the cracked
   windscreen; the sound, made by code.
 - `main.js`: puts it on the game's own road and light.
 

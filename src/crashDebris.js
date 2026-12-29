@@ -1,7 +1,7 @@
-// F-70 crash test, step 2: what comes off and what hangs in the air. Dust, steam and tyre smoke (one cloud
+// F-70: what comes off and what hangs in the air. Dust, steam and tyre smoke (one cloud
 // of soft points), bits and loose parts on the road, and the marks of sliding wheels.
 import * as THREE from 'three';
-import { mulberry32 } from '../../src/util.js';
+import { mulberry32 } from './util.js';
 
 const MAX = 700;
 export class Smoke {
@@ -187,7 +187,7 @@ export class Marks {
     this.mesh.renderOrder = 1;
     this.clear();
   }
-  clear() { this.n = 0; this.last = new Map(); this.geo.setDrawRange(0, 0); }
+  clear() { this.n = 0; this.from = Infinity; this.last = new Map(); this.geo.setDrawRange(0, 0); }
   /** One wheel, at (x, z), leaving `a` 0..1 of a mark. */
   wheel(key, x, z, a) {
     const p = this.last.get(key);
@@ -200,11 +200,17 @@ export class Marks {
     this.pos.set([was[0], 0.012, was[1], was[2], 0.012, was[3], now[0], 0.012, now[1], now[2], 0.012, now[3]], i * 12);
     for (let k = 0; k < 4; k++) this.col.set([0.006, 0.006, 0.007, k < 2 ? p.a : a], i * 16 + k * 4);
     this.last.set(key, { x, z, a, l: now });
-    this.dirty = true;
+    this.from = Math.min(this.from, i);
   }
   flush() {
-    if (!this.dirty) return;
-    this.dirty = false;
+    if (this.from >= this.n) return;
+    // (only the new ones go to the graphics card)
+    for (const k of ['position', 'color']) {
+      const a = this.geo.attributes[k], size = a.itemSize * 4;
+      a.clearUpdateRanges();
+      a.addUpdateRange(this.from * size, (this.n - this.from) * size);
+    }
+    this.from = Infinity;
     this.geo.setDrawRange(0, this.n * 6);
     this.geo.attributes.position.needsUpdate = this.geo.attributes.color.needsUpdate = true;
   }

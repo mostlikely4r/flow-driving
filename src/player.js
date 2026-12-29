@@ -63,7 +63,7 @@ export function steerCurvature(steer, v, analog, grip = 1) {
  * box's unit direction, length and width. Null when they are apart, else how deep
  * and which way (from B to A) is the shortest way out. 5 cm of slack across.
  */
-function boxPush(dx, dz, ax, az, lenA, widA, bx, bz, lenB, widB) {
+export function boxPush(dx, dz, ax, az, lenA, widA, bx, bz, lenB, widB) {
   if (Math.hypot(dx, dz) > (lenA + lenB) / 2 + 2) return null;
   const c = Math.abs(ax * bx + az * bz), s = Math.abs(ax * bz - az * bx);
   let pen = Infinity, nx = 0, nz = 0;
@@ -186,6 +186,13 @@ export class Player {
     // the cars you can hit that are not in your own lane's traffic (oncoming, on a ring)
     this.net = null;
     this.bodies = null;
+    // F-70: `onHit(what)` asks whether a contact is a crash (crash.js); true: the crash has the car now, from
+    // where it was at the start of this step (`was`). `wrecks`: what already lies on the road, as boxes.
+    this.onHit = null;
+    this.wrecks = null;
+    this.was = { x: 0, z: 0, yaw: 0, v: 0, vLat: 0, spin: 0, s: 0, lat: 0 };
+    this.wallSlack = 0; // handed back while leaning on a bent rail: how far past its line you may still be
+    this.engineOff = false;
     // proxy seen by the traffic simulation
     this.proxy = { isPlayer: true, u: 0, len: this.len, v: this.v, v0: this.v, T: 1.2, s0: 2, a: 1.5, b: 2.0, lanesOcc: [1], signalLane: -1, lane: 1 };
   }
@@ -267,11 +274,8 @@ export class Player {
   }
 
   // ---------------- update ----------------
-  update(dt, ctl, traffic) {
-    this.clock += dt;
-    const road = this.road;
-    let dir = this.dir; // (the far ramp's foot may flip it below)
-    // ---- steering
+  /** What your hands do with the wheel: returns it (-1..1, right +), and sets the curvature you ask for. */
+  steering(dt, ctl) {
     let steer;
     const slow = slowShare(this.v);
     if (ctl.analog) {
@@ -290,10 +294,27 @@ export class Player {
       }
       steer = keySteer(this.steerIn, slow);
     }
+    this.kappa = steerCurvature(steer, this.v, ctl.analog, this.grip); // right-positive
+    return steer;
+  }
+  /** Off the asphalt the tyres hold far less: the car runs wide. */
+  get grip() {
+    return this.surface === 'asphalt' ? 1 : this.surface === 'water' ? 0.35 : 0.55;
+  }
+
+  update(dt, ctl, traffic) {
+    this.clock += dt;
+    if (this.onHit) {
+      const w = this.was;
+      w.x = this.x; w.z = this.z; w.yaw = this.yaw; w.v = this.v; w.vLat = this.vLat; w.spin = this.spin; w.s = this.s; w.lat = this.lat;
+    }
+    const road = this.road;
+    let dir = this.dir; // (the far ramp's foot may flip it below)
+    // ---- steering
+    const steer = this.steering(dt, ctl);
     const v = Math.max(this.v, 0);
-    // off the asphalt the tyres hold far less: the car runs wide
-    const grip = this.surface === 'asphalt' ? 1 : this.surface === 'water' ? 0.35 : 0.55;
-    const kappa = (this.kappa = steerCurvature(steer, this.v, ctl.analog, grip)); // right-positive
+    const grip = this.grip;
+    const kappa = this.kappa;
 
     const rp = road.project(this.x, this.z, this.s);
     this.roadH = rp.h;
@@ -391,6 +412,7 @@ export class Player {
     // F-30: crossing a gore nose picks the road (and may re-measure lat from the branch)
     const rt = this.onRoute && dir > 0 ? this.onRoute(this, sPrev) : null;
     if (rt) {
+      if (rt.crash) return; // (F-70: into the cushion at the nose)
       pp = road.project(this.x, this.z, this.s);
       if (rt.traffic) traffic = rt.traffic; // (on the branch, the cars around you are the branch's)
     }
@@ -457,13 +479,23 @@ export class Player {
       // (F-30: a split's rails move with its lanes and converge at its nose;
       // driving the other way, the split's rails are not yours)
       const bar = dir > 0 && road.barriersAt ? road.barriersAt(this.s) : null;
-      const minLat = (bar ? bar.lo : 0.32) + hw;
-      const maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
+      let minLat = (bar ? bar.lo : 0.32) + hw;
+      let maxLat = (bar ? bar.hi : guardrailLat() - 0.12) - hw;
+      if (this.wallSlack) {
+        this.wallSlack = Math.min(this.wallSlack, Math.max(0, this.latLocal - maxLat, minLat - this.latLocal));
+        minLat -= this.wallSlack;
+        maxLat += this.wallSlack;
+      }
       // F-65: with the junctions drivable you can leave the motorway on the
       // outer side, but only where the guardrail stops (where a ramp or an exit
       // road leaves): the rail you can see is a rail you hit. The median
       // barrier always holds.
       const offRoad = CONFIG.junctionDrive && this.latLocal > maxLat && !bar && !railAt(this.s, dir);
+      if (this.onHit) {
+        // F-70: a corner at the barrier or the rail, hard enough to be a crash
+        const ext = cs * hw + (sn * this.len) / 2 - hw;
+        if (this.latLocal - ext < minLat ? this.onHit({ wall: 'barrier' }) : !offRoad && this.latLocal + ext > maxLat && this.onHit({ wall: 'rail' })) return;
+      }
       if (this.latLocal < minLat) {
         this.latLocal = minLat;
         this.lat = this.dir * this.latLocal;
@@ -527,9 +559,15 @@ export class Player {
     this.latLocal = dir * this.lat;
 
     // ---- collisions with traffic in our direction
-    this.collide(traffic);
+    if (this.collide(traffic)) return;
     if (this.bodies) this.collideBodies(this.bodies(this));
+    if (this.wrecks && this.collideBodies(this.wrecks(this))) return;
+    this.settle(dt, thr, turned, across, err);
+  }
 
+  /** The end of a step: which lanes you are in, the indicator, the gears, the springs, and what the traffic sees. */
+  settle(dt, thr, turned, across, err) {
+    const { road, dir } = this;
     // ---- lanes (F-30: inside a split zone the lanes −1, −2 on the right are lanes too)
     const lo = road.layoutAt && dir > 0 ? road.layoutAt(this.s).lo : 0;
     // (step 2: near the nose the split lanes have drawn away with the branch; read
@@ -574,7 +612,7 @@ export class Player {
       }
     }
     this.rpm = Math.max(800, rpmIn(this.gear));
-    this.updateBody(dt);
+    if (!this.onHit || !this.sliding) this.updateBody(dt); // (F-70: a crash has springs of its own)
 
     // ---- proxy for the traffic model
     const px = this.proxy;
@@ -713,10 +751,56 @@ export class Player {
       const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
       const hit = boxPush(this.x - o.x, this.z - o.z, Math.sin(this.yaw), Math.cos(this.yaw), this.len, this.width, fx, fz, o.len, o.width);
       if (!hit) continue;
+      if (o.crash && this.onHit && this.onHit({ car: o.crash })) return true;
       this.x += hit.nx * hit.pen;
       this.z += hit.nz * hit.pen;
       this.knock(o.car, massOf(o.car), hit.nx, hit.nz, fx, fz);
     }
+    return false;
+  }
+
+  /** F-70: your hands and feet while your car slides (crash.js moves it). */
+  hands(dt, ctl) {
+    this.steerVis = this.steering(dt, ctl);
+    return { kappa: this.kappa, thr: ctl.throttle, brk: ctl.brake };
+  }
+
+  /**
+   * F-70: the crash has the car. `at`: where it is in the world and along the road, how fast it goes along its
+   * own nose and sideways, and the pedals. Everything the rest of the game reads from the car follows here.
+   */
+  carried(dt, at) {
+    const { road } = this;
+    this.clock += dt;
+    this.x = at.x;
+    this.z = at.z;
+    this.yaw = at.yaw;
+    let s = at.s, lat = at.lat;
+    if (at.other) ({ s, lat } = road.project(at.x, at.z, at.s)); // (past a split's nose, on the branch)
+    this.s = this.u = s;
+    this.lat = this.latLocal = lat;
+    this.roadH = road.sample(s).h;
+    this.v = at.v;
+    this.vLat = at.vLat;
+    this.spin = 0;
+    this.acc = at.acc;
+    this.throttle = at.thr;
+    this.brake = at.brk;
+    this.wheelAngle = at.steer;
+    const turned = (this.headingErr = wrapAngle(this.yaw - this.roadH));
+    this.vAlong = at.v * Math.cos(turned) + at.vLat * Math.sin(turned);
+    const cs = Math.abs(Math.cos(turned)), sn = Math.abs(Math.sin(turned)), across = smooth01((sn - 0.1) / 0.25);
+    this.halfAcross = this.width / 2 + across * ((cs * this.width + sn * this.len) / 2 - this.width / 2);
+    this.alongLen = this.len + across * (cs * this.len + sn * this.width - this.len);
+    const bar = road.barriersAt ? road.barriersAt(s) : null;
+    const dE = lat - pavementEdge() - (bar ? Math.max(0, bar.hi + 0.12 - guardrailLat()) : 0);
+    this.y = landH(s, 1, dE, road.edgeAt ? road.edgeAt(s).salt : 0);
+    this.surface = dE > 0.3 ? (inDitch(dE) ? 'water' : 'grass') : 'asphalt';
+    this.grade = this.cross = 0;
+    this.scrapeT = 0;
+    this.leader = null;
+    this.leaderGap = Infinity;
+    this.settle(dt, at.thr, turned, across, turned);
   }
 
   /** Two bodies that met along (nx, nz), from the other to us; the other drives along (fx, fz). */
@@ -761,7 +845,7 @@ export class Player {
    * Your own direction's traffic, and the arrow-board truck at a closure. They
    * stand along the road; you are where your heading puts you (F-72). Within
    * ALIGNED of the road a touch is a side swipe or a rear-end hit; further round
-   * it is two bodies at an angle, as collideBodies has them.
+   * it is two bodies at an angle, as collideBodies has them. True: it was a crash (F-70).
    */
   collide(traffic) {
     const dir = this.dir;
@@ -784,6 +868,7 @@ export class Player {
     for (const c of dir > 0 ? traffic.closures || [] : []) {
       const hit = meet(c.s0 + 3.25, c.obs.latLocal, 6.5, c.obs.width);
       if (!hit) continue;
+      if (this.onHit && this.onHit({ board: c })) return true;
       if (!aligned()) {
         angled({ v: 0 }, Infinity, hit);
         continue;
@@ -804,6 +889,7 @@ export class Player {
       if (veh.lane >= 0 && this.overhead) continue;
       const hit = meet(veh.u, veh.latLocal, veh.len, veh.width);
       if (!hit) continue;
+      if (this.onHit && this.onHit({ veh })) return true;
       const m2 = massOf(veh);
       if (!aligned()) {
         angled(veh, m2, hit);
@@ -863,5 +949,6 @@ export class Player {
         this.emit('crash', { strength: clamp(impact / 4, 0.3, 3) });
       }
     }
+    return false;
   }
 }

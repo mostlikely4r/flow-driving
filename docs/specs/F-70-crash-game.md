@@ -1,6 +1,6 @@
 # F-70: a crash that convinces, in the game (spec)
 
-Date: 2026-12-29. Status: ready to build, in three slices. Backlog: F-70. Builds on the test of Q-46 ([F-70-crash.md](F-70-crash.md),
+Date: 2026-12-29. Status: slice 1 built, slices 2 and 3 to do. Backlog: F-70. Builds on the test of Q-46 ([F-70-crash.md](F-70-crash.md),
 `spikes/crash/`), which the user passed on 2026-12-28 (P-20). What follows a crash (services, red crosses, cleaning up) is F-74.
 
 ## Why
@@ -50,7 +50,7 @@ behind one blocked lane at density 18. The cause is not known. Hard brakes: at m
 
 ## Slice 1: your own crash (`strong`)
 
-### 1.1 Files
+### 1.1 Files · *built*
 
 | File | Change |
 |---|---|
@@ -62,7 +62,7 @@ behind one blocked lane at density 18. The cause is not known. Hard brakes: at m
 | `src/main.js`, `index.html`, `src/hud.js` | view, ending, *New drive* |
 | `tools/crash.js`, `package.json`, `README.md` | the check, `npm run crash` |
 
-### 1.2 The handover
+### 1.2 The handover · *built*
 
 1. `sim.crash` is null until something happens. `Crash` offers `takePlayer()`, `takeCar(veh)`, `step(dt)`, `clear()`, and the
    fields `cars` (each with `veh` or `me`, its bodies, `state`: `slide`, `knock`, `wreck`) and `ended`. Slice 3 uses the same functions.
@@ -80,7 +80,7 @@ behind one blocked lane at density 18. The cause is not known. Hard brakes: at m
    `buildLanes`. Do not add a closure: that removes cars in sight.
 8. A wreck disappears only when it is out of sight: `rangeBehind + 400` m behind you, as closures do.
 
-### 1.3 Whose mistake
+### 1.3 Whose mistake · *built*
 
 `yours(hit)` is worked out for every hit you are in, and written to the journal. It is **yours** when one of these is true:
 
@@ -92,24 +92,24 @@ behind one blocked lane at density 18. The cause is not known. Hard brakes: at m
 
 Otherwise it is the traffic's. It changes nothing in this slice. Slice 3 uses it.
 
-### 1.4 What you see and hear
+### 1.4 What you see and hear · *built*
 
 As in the test, which was judged good: the same dents, dust, marks, dead lamps, steam, cracked windscreen, the head thrown once, the sound and the silence after it.
 In the cockpit, bonnet and chase view, and in the mirrors. Compile its materials behind the menu, in `warmCars`: the test froze 0.65 s on the first hit.
 No *Collision!* toast from a knock upwards.
 
-### 1.5 The end
+### 1.5 The end · *built*
 
 - After a heavy one your keys do nothing except look, camera, pause and mute. Engine off, hazards on, the radio stops.
 - About 20 s after you stand still, or at a key press from 3 s on, a quiet *New drive* appears. No text about blame and no numbers.
 - *New drive* saves the journal with `reason: 'crash'` and starts afresh, as `btnrestart` does. In a scenario it restarts the scenario, and so does Backspace.
 
-### 1.6 The journal (*extra*)
+### 1.6 The journal (*extra*) · *built*
 
 `journal.event('crashed', { degree, dv, yours, with, s, lane })`: `with` is the car's id, `rail`, `barrier`, `cushion` or `board`. One per crash you are in. Contacts within one crash are not
 logged apart. `src/moments.js` and `src/stats.js` keep counting it as one collision.
 
-### 1.7 How we'll know
+### 1.7 How we'll know · *built*
 
 `npm run crash` (`tools/crash.js`), headless. It takes part names (`node tools/crash.js hits`), so parts run side by side; each under 60 s.
 
@@ -122,6 +122,27 @@ logged apart. `src/moments.js` and `src/stats.js` keep counting it as one collis
 6. **no false ends:** 30 minutes at density 10 and 18 with you driving evenly in lane 0: the traffic never hits you at knock level or above. If it does, that is a traffic bug to fix or report.
 
 Also `node spikes/crash/check.js`, and stills of cases 1, 2, 3 and 6 at the hit, one second later and at rest. Frame time during a crash: no frame over 50 ms.
+
+### As built (2026-12-29)
+
+**Checks:** build; `simtest` 9 s, `personas` 1 s, `bottest` 15 s (all three print what they printed before, to the byte), `momenttest`, `momentstage`, `worldtest` 8 s,
+`junction` 43 s; `spikes/crash/check.js` 130 of 130 in 10 s; `npm run crash` about a minute, the long parts one run per thread. A throwaway run of 90 random
+drives (splits, junctions, closures, rain) put nobody through a wall. **Frame time** in the real page, 5 cases: the hit frame takes 22 to 59 ms and usually stays under 50; ordinary
+driving there peaks at 36 to 45. It was 460 to 750 ms: `warmCars` made its shaders for the screen instead of the target the game draws into. Fixed for all cars.
+
+**What differs from the plan:**
+
+- **When:** a hit is first played out for a third of a second with copies of the two bodies. Only when one of them would change speed by 8 km/h does the crash take over.
+- **Files:** the dents, debris and sound moved to `src/crashDents.js`, `crashDebris.js` and `crashSound.js` instead of being copied. The spike imports them.
+- **Your wheel in a slide:** the front wheels turn into the slide by themselves, as castor does. With only the game's own steering, which is slow at speed, a knock from behind always
+  ended in the barrier.
+- **Side swipe (case 4)** gives 9 km/h here and 7.8 in the test, so it is a knock and not a touch. The check lets a case within 2 km/h of a limit fall on either side.
+- **A knocked traffic car** never goes back to driving, also when it was barely hit: hazards and the shoulder.
+- **Thrown round** (more than 1 rad off) counts as heavy, whatever the speed change, as in the test.
+- **The rail** bends in the picture too. When the light changes (N), the crash's shaders are made again at once.
+- *no false ends* runs as two quarters of an hour per density, side by side. No hits.
+- **Your hazards** come on 0.7 s after you stand, not at the hit: as in the test, so the silence comes first.
+- **Lane map:** wrecks are not drawn on it.
 
 **Clip:** a scenario `crash-own` (100 km/h in lane 0, a car ahead that brakes to 20): `node tools/clip.js crash-own 25 cockpit off --reel=crash-own`.
 

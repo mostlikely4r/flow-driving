@@ -1,7 +1,7 @@
 // F-70 crash test, headless: node spikes/crash/check.js   (about ten seconds, six cases at a time; --brief: only what fails)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { Body, World, Wall, H, KMH } from './body.js';
+import { Body, World, Wall, H, KMH } from '../../src/crashBody.js';
 import { Scene, CASES, RAIL_METAL, run } from './drivers.js';
 
 const kmh = (v) => (v / KMH).toFixed(1);

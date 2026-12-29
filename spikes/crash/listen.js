@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import puppeteer from 'puppeteer-core';
 import { fileURLToPath } from 'node:url';
 import { browserPath } from '../../tools/lib/browser.js';
-const js = await build({ entryPoints: [fileURLToPath(new URL('sound.js', import.meta.url))], bundle: true, format: 'iife', globalName: 'S', write: false });
+const js = await build({ entryPoints: [fileURLToPath(new URL('../../src/crashSound.js', import.meta.url))], bundle: true, format: 'iife', globalName: 'S', write: false });
 const browser = await puppeteer.launch({ executablePath: browserPath(), headless: 'new' });
 const page = await browser.newPage();
 await page.evaluate(js.outputFiles[0].text + ';window.S = S;');

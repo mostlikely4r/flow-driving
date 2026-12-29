@@ -219,7 +219,7 @@ const st = { rolled: 0, bound: 0, taken: 0, missed: 0, stray: 0 };
 for (const n of nodes()) if (n.stats) for (const k of Object.keys(st)) st[k] += n.stats[k] || 0;
 const share = st.rolled ? st.bound / st.rolled : null;
 const missShare = st.taken + st.missed ? st.missed / (st.taken + st.missed) : null;
-const playerCrashes = sim.journal.data.events.filter((e) => e.type === 'crash').length;
+const playerCrashes = sim.journal.data.events.filter((e) => e.type === 'crash' || e.type === 'crashed').length;
 const under4 = braking.filter((a) => a < -4).length;
 const passed = nodes().filter((n) => n.chosen).length;
 

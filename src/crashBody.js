@@ -1,7 +1,7 @@
-// F-70 crash test, step 1: the sliding model. Flat rigid bodies, no Three.js, no randomness.
+// F-70: the sliding model of a crash. Flat rigid bodies, no Three.js, no randomness (crash.js uses it).
 //
 // Axes as in the game: forward is (sin yaw, cos yaw) in (x, z), +yaw turns LEFT, and a body's own
-// frame is a = metres to its left, b = metres forward. The test road runs along +z, so x = -lat.
+// frame is a = metres to its left, b = metres forward. The road runs along +z, so x = -lat.
 //
 // A hit is not an impulse but a force that lasts as long as the metal gives: both outlines are cut in
 // strips along the line of the push, and in each strip the softer body gives way once the push is
@@ -43,7 +43,8 @@ export class Body {
     this.fx = this.fz = this.tq = 0;
     this.ax = this.az = 0; // last step's acceleration, for the eye
     this.jx = this.jz = 0; // contact impulse of this step
-    this.metal = metal === 'car' ? { F: METAL.carEnd, B: METAL.carEnd, L: METAL.carSide, R: METAL.carSide } : { F: METAL.heavy, B: METAL.heavy, L: METAL.heavy, R: METAL.heavy };
+    if (typeof metal === 'object') this.metal = { F: metal, B: metal, L: metal, R: metal };
+    else this.metal = metal === 'car' ? { F: METAL.carEnd, B: METAL.carEnd, L: METAL.carSide, R: METAL.carSide } : { F: METAL.heavy, B: METAL.heavy, L: METAL.heavy, R: METAL.heavy };
     const nE = Math.round(width / BIN) + 1, nS = Math.round(len / BIN) + 1;
     this.crush = { F: new Float64Array(nE), B: new Float64Array(nE), L: new Float64Array(nS), R: new Float64Array(nS) };
     this.scuff = { F: new Float64Array(nE), B: new Float64Array(nE), L: new Float64Array(nS), R: new Float64Array(nS) };
@@ -168,7 +169,10 @@ export class Body {
   }
 }
 
-/** A wall along z at x = `x`; `side` +1 when the road is on its -x side. The rail gives, concrete does not. */
+/**
+ * A wall along z at x = `x`; `side` +1 when the road is on its -x side. The rail gives, concrete does not.
+ * In the game it may have `at(z, x)`, where it stands beside a body there, and `open(z)`: no wall at z.
+ */
 export class Wall {
   constructor({ x, side, y0 = Infinity, k = 0, hard = Infinity, kh = 0, rub = 0.3, name }) {
     Object.assign(this, { x, side, y0, k, hard, kh, rub, name });
@@ -205,18 +209,25 @@ export class World {
     this.bodies = [];
     this.hinges = [];
     this.pairs = new Map();
+    this.ids = 0;
     this.t = 0;
     this.touching = []; // this step's contacts: { a, b | wall, x, z, f, slide, fresh, closing }
     this.ext = [0, 0]; // impulse from outside (tyres and walls): for the check
     this.log = []; // { t, a, b | wall, x, z, dv: expected change of speed for a and b }
   }
   add(b) {
-    b.id = this.bodies.length;
+    b.id = this.ids++;
     b.recent = [];
     b.dv = 0; // change of speed over the last HIT_S
     b.worst = 0;
     this.bodies.push(b);
     return b;
+  }
+  /** Out of the world, with its trailer's hinge; its dents stay on it. */
+  remove(b) {
+    this.bodies = this.bodies.filter((q) => q !== b);
+    this.hinges = this.hinges.filter((g) => g.a !== b && g.b !== b);
+    this.touching = this.touching.filter((c) => c.a !== b && c.b !== b);
   }
   /** `pa` on a and `pb` on b (own frames) stay together. */
   hinge(a, pa, b, pb) {
@@ -254,12 +265,19 @@ export class World {
         const b = B[j];
         if (a.mate === b || (a.asleep && b.asleep)) continue;
         const r = ra + Math.hypot(b.hl, b.hw) + 0.4;
-        if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < r * r) out.push([a, b, i * 1000 + j]);
+        if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < r * r) out.push([a, b, a.id * 1000 + b.id]);
       }
       if (a.asleep) continue;
       const hx = a.half()[0] + 0.3;
       this.walls.forEach((w, k) => {
-        if ((w.x - a.x) * w.side < hx + 0.8) out.push([a, w, -(i * 10 + k + 1)]);
+        if (w.at) w.x = w.at(a.z, a.x);
+        const room = (w.x - a.x) * w.side;
+        // (through the gap where a ramp road leaves: it is behind the rail until it is all the way back)
+        if (w.open) {
+          if (a.past === w) { if (room < hx) return; a.past = null; }
+          else if (room < hx - 0.3 && w.open(a.z)) { a.past = w; return; }
+        }
+        if (room < hx + 0.8) out.push([a, w, -(a.id * 10 + k + 1)]);
       });
     }
     return out;
@@ -344,6 +362,8 @@ export class World {
     p.i = i;
     const S = { f: 0, x: 0, z: 0, slide: 0 };
     this.strips(a, b, nx, nz, h, S);
+    // (what stood there wakes up when it is pushed; a thing that is `fixed` never does)
+    if (S.f > 0) for (const [q, o] of [[a, b], [b, a]]) if (q.asleep && !q.fixed && o.speed > 0.3) q.asleep = false;
     if (last && S.f > 0) this.touching.push({ a, b, x: S.x / S.f, z: S.z / S.f, f: S.f, slide: S.slide / S.f });
   }
   apart(key, p) {
@@ -366,6 +386,7 @@ export class World {
   }
 
   wall(a, w, key, h, last) {
+    if (w.at) w.x = w.at(a.z, a.x);
     const nx = w.side, tx = 0, tz = -nx, dn = (w.x - a.x) * nx, hz = a.half()[1], was = this.pairs.get(key);
     const n = Math.min(40, Math.ceil((2 * hz) / 0.12)), wd = (2 * hz) / n, hits = [];
     for (let i = 0; i < n; i++) {

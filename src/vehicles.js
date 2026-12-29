@@ -96,7 +96,8 @@ export function wheelState(geometry) {
  */
 export function createVehicleVisual(variant, rng, opts = {}) {
   const mats = { head: lampState(), tail: lampState(), indL: lampState(), indR: lampState(), marker: lampState(), drl: lampState() };
-  const v = pickVehicleLook(variant, rng, opts);
+  // (`pick`: what an instanced one already drew, so that it stays the same car: F-70)
+  const v = opts.pick || pickVehicleLook(variant, rng, opts);
   const plate = opts.plate ?? 0;
   const roll = new THREE.Vector3();
   const root = new THREE.Group();

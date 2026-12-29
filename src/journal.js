@@ -265,6 +265,7 @@ export class Journal {
       this.event(on ? 'brake-on' : 'brake-off', { id: veh.id, dl: Math.round(dl) });
     };
     for (const veh of traffic.vehicles || []) scan(veh);
+    for (const veh of traffic.taken || []) scan(veh); // (F-70: cars in a crash are still there)
     for (const c of traffic.closures || []) scan(c.obs);
     for (const id of this.brakeState.keys()) if (!seen.has(id)) this.brakeState.delete(id);
   }
@@ -286,9 +287,11 @@ export class Journal {
   }
 
   event(type, data = {}) {
-    if (!this.active) return;
+    if (!this.active) return null;
     const { type: _t, ...rest } = data;
-    this.data.events.push({ t: r2(this.t), s: r1(this.lastS), type, ...rest });
+    const e = { t: r2(this.t), s: r1(this.lastS), type, ...rest };
+    this.data.events.push(e);
+    return e;
   }
 
   sampleAt(t, player, traffic, limitKmh = null) {
@@ -312,7 +315,7 @@ export class Journal {
     this.fpsSum = 0;
 
     const rows = [];
-    for (const veh of traffic.vehicles || []) {
+    for (const veh of traffic.taken ? [...traffic.vehicles, ...traffic.taken] : traffic.vehicles || []) {
       const dl = veh.u - player.s;
       if (dl < -BACK_M || dl > AHEAD_M) continue;
       let m = d.meta[veh.id];

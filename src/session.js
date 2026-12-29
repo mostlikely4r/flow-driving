@@ -12,7 +12,7 @@ import { CONFIG, speedLimitKmh, isDaylight } from './config.js';
 import { pedalStep } from './input.js';
 import { Route } from './route.js';
 import { setRouteLanes, nLanes, laneLat } from './layout.js';
-import { Player } from './player.js';
+import { Player, boxPush } from './player.js';
 import { Traffic } from './traffic.js';
 import { MSI, gantryIndexAt } from './msi.js';
 import { Journal } from './journal.js';
@@ -22,6 +22,7 @@ import { JunctionRings, bodyBoxes, roundaboutOn } from './roundabout.js';
 import { NroadNet, LIVE } from './nroad.js';
 import { ownCar } from './perceptionWay.js';
 import { bendOf } from './wander.js';
+import { Crash, Watch, cushionBody } from './crash.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
@@ -49,7 +50,19 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
     exits: new Map(), // junction block -> the exit the sim has for it (F-21)
     rings: new Map(), // junction block -> its roundabouts' traffic (F-31 5.4)
     net: null, // the N-roads (F-31), when they are on
+    crash: null, // F-70: null until something happens (crash.js)
+    watch: null, // ...and what you did just before, for whose mistake it was
   };
+  sim.watch = new Watch(sim);
+  let spare = null;
+  player.onHit = (what) => {
+    const c = sim.crash || (spare ||= new Crash(sim));
+    if (!c.contact(what)) return false;
+    sim.crash = c;
+    spare = null;
+    return true;
+  };
+  player.wrecks = (p) => (sim.crash ? sim.crash.boxesNear(p) : []);
   for (const tr of [traffic, oncoming]) if (tr && road) tr.bendAt = bendOf(tr, road); // F-53
   if (CONFIG.nroads && roundaboutOn()) startNroads(sim);
   if (route) {
@@ -157,7 +170,9 @@ export function stepSim(sim, dt, ctl) {
   const h = dt / sub;
   const tr0 = sim.traffic;
   for (let i = 0; i < sub; i++) {
-    p.update(h, ctl, near);
+    // F-70: while your car slides the crash moves it (and from the very step it hits)
+    if (!sim.crash || !sim.crash.me) p.update(h, ctl, near);
+    if (sim.crash) stepCrash(sim, h, ctl);
     // (F-30: onto a branch mid-frame, the rest of the frame is in its traffic and frame)
     if (near === tr0 && sim.traffic !== tr0) near = sim.traffic;
   }
@@ -177,9 +192,20 @@ export function stepSim(sim, dt, ctl) {
   updateJunctionExits(sim);
   if (sim.net) sim.net.step(dt, p, sim.rings);
   updateJunctionRings(sim, dt);
-  if (sim.net && sim.net.tryLeave(p, sim.rings)) leaveMotorway(sim);
+  if (!sim.crash || !sim.crash.me) sim.watch.see(playerLimit(sim), sim.route && p.dir > 0 ? classLimit(sim.route.edgeAt(p.s)) : speedLimitKmh());
+  if (sim.net && !(sim.crash && sim.crash.me) && sim.net.tryLeave(p, sim.rings)) leaveMotorway(sim);
   sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
   sim.time += dt;
+}
+
+/** F-70: the crash's own steps. Sliding past a split's nose picks the road, as driving past it does. */
+function stepCrash(sim, h, ctl) {
+  const { crash, player: p, route } = sim;
+  const before = p.s;
+  crash.step(h, ctl);
+  if (!route || !crash.me) return;
+  const node = route.pendingNode(before - 5, 60);
+  if (node && before < node.g && p.s >= node.g) chooseSplit(sim, node, crash.sideAt(node, p.lat));
 }
 
 /**
@@ -454,6 +480,7 @@ function stepAway(sim, dt, ctl) {
   let back = false;
   for (let i = 0; i < sub && !back; i++) {
     p.update(dt / sub, ctl, net.near(p));
+    if (sim.crash) sim.crash.step(dt / sub); // (what you left lying on the motorway)
     back = net.track(p);
   }
   if (back) sim.traffic = main;
@@ -514,6 +541,7 @@ export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 
 function sleepMotorway(sim) {
   const { net } = sim;
   net.asleep = true;
+  if (sim.crash) sim.crash.clear();
   for (const [b, jt] of sim.rings) {
     jt.dispose();
     net.unbindRings(jt);
@@ -686,6 +714,11 @@ function makeBranchTraffic(sim, node) {
 function crossNose(sim, p, sPrev) {
   const route = sim.route;
   const node = route.pendingNode(sPrev - 5, 60);
+  // F-70: hard into the cushion is a crash, from the bumper on
+  if (node && p.onHit && node.g - p.s < 6 && p.s < node.g + 5) {
+    const b = cushionBody(route, node), e = p.yaw - route.sample(p.s, {}).h;
+    if (boxPush(-p.lat - b.x, p.s - b.z, Math.sin(e), Math.cos(e), p.len, p.width, 0, 1, b.hl * 2, b.hw * 2) && p.onHit({ cushion: node })) return { crash: true };
+  }
   if (!node || !(sPrev < node.g && p.s >= node.g)) return null;
   const c = route.cushion(node);
   const hw = p.width / 2;

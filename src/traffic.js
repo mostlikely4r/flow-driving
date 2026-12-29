@@ -133,6 +133,8 @@ export class Traffic {
     this.onRemove = onRemove || (() => {});
     this.events = []; // lane change events etc. (for debugging/stats)
     this.closures = []; // lane closures: {lane, s0, s1, obs}
+    this.wrecks = null; // F-70: what lies on the road after a crash, as obstacles with their lanes (crash.js)
+    this.taken = null; // ...and the cars themselves, for the journal
     this.ramps = []; // on-ramps (F-20): {s0, s1, sEnd, obs, perMin, spawnT, retryT}
     this.exits = []; // exits (F-21): {b, sStart, sGore, sTop, share, obs, taken, missed}
     this.strip = []; // the acceleration strip, lane -1 (F-20), rebuilt like `lanes`
@@ -697,6 +699,11 @@ export class Traffic {
     }
     if (this.phantoms) this.lanes[0].push(...this.phantoms);
     for (const c of this.closures) if (c.lane < N) this.lanes[c.lane].push(c.obs);
+    if (this.wrecks) for (const o of this.wrecks) {
+      for (const li of o.lanesOcc) this.lanes[li].push(o);
+      const s = this.dir * o.u;
+      if (o.onStrip && (this.ramps.some((r) => s >= r.s0 - 20 && s <= r.sEnd + 20) || this.exits.some((x) => s >= x.sStart - 20 && s <= x.sGore + 20))) this.strip.push(o);
+    }
     for (const r of this.ramps) this.strip.push(r.obs);
     for (const x of this.exits) this.strip.push(x.obs);
     for (const l of this.lanes) l.sort((a, b) => a.u - b.u);

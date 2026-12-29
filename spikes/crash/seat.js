@@ -3,6 +3,7 @@
 // windscreen that can crack. Same frame as a car body: +z forward, +x left.
 import * as THREE from 'three';
 import { createWipers } from '../../src/wipers.js';
+import { crackedScreen } from '../../src/crashView.js';
 
 export function makeSeat(layers) {
   const g = new THREE.Group();
@@ -74,12 +75,7 @@ export function makeSeat(layers) {
   const wipers = createWipers();
   g.add(wipers.group);
 
-  // the cracked windscreen, just inside the glass
-  const A = new THREE.Vector3(0, 1.005, 1.245), B = new THREE.Vector3(0, 1.4, 0.47), up = B.clone().sub(A).normalize(), out = new THREE.Vector3(1, 0, 0).cross(up).normalize();
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.42, A.distanceTo(B)), new THREE.MeshStandardMaterial({ map: cracks(), transparent: true, depthWrite: false, roughness: 0.35, side: THREE.DoubleSide, fog: false }));
-  screen.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), up, out));
-  screen.position.copy(A).add(B).multiplyScalar(0.5).addScaledVector(out, -0.012);
-  screen.renderOrder = 19;
+  const screen = crackedScreen(); // (the cracked windscreen)
   screen.visible = false;
   g.add(screen);
 
@@ -105,29 +101,4 @@ export function makeSeat(layers) {
   add('right', 320, 220, 27, [-1.02, 1.03, 1.12], 0.29, -0.04, [-0.99, 1.01, 1.088], [0, Math.PI - 0.12, 0], [0.17, 0.095], true);
   g.traverse((o) => o.layers.set(layers.seat));
   return { group: g, wheel, wipers, dash, screen, mirrors };
-}
-
-/** Cracks in laminated glass: rays from one spot, joined by short crooked pieces. */
-function cracks() {
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = 640;
-  const g = c.getContext('2d');
-  let s = 91;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const X = 640, Y = 330, rays = [];
-  for (let i = 0; i < 17; i++) {
-    let a = (i / 17) * 6.283 + (r() - 0.5) * 0.3, x = X, y = Y;
-    const p = [[x, y]], far = 160 + r() * r() * 620;
-    for (let q = 0; q < far;) { const d = 14 + r() * 34; q += d; a += (r() - 0.5) * 0.22; x += Math.cos(a) * d; y += Math.sin(a) * d; p.push([x, y]); }
-    rays.push(p);
-  }
-  const line = (a, b, w, al) => { for (const [o, col] of [[1.2, `rgba(20,24,26,${al * 0.7})`], [0, `rgba(226,234,236,${al})`]]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a[0] + o, a[1] + o); g.lineTo(b[0] + o, b[1] + o); g.stroke(); } };
-  for (const p of rays) for (let i = 1; i < p.length; i++) line(p[i - 1], p[i], Math.max(1.1, 3 - i * 0.1), Math.max(0.4, 0.95 - i * 0.03));
-  for (let k = 1; k < 9; k++) for (let i = 0; i < rays.length; i++) { const a = rays[i][k], b = rays[(i + 1) % rays.length][k]; if (a && b && r() < 0.95 - k * 0.09) line(a, b, 1.6, 0.85 - k * 0.06); }
-  const h = g.createRadialGradient(X, Y, 0, X, Y, 46);
-  h.addColorStop(0, 'rgba(232,238,238,.75)'); h.addColorStop(0.5, 'rgba(220,228,228,.28)'); h.addColorStop(1, 'rgba(220,228,228,0)');
-  g.fillStyle = h; g.fillRect(X - 50, Y - 50, 100, 100);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
 }

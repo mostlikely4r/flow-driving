@@ -1470,7 +1470,7 @@ choice) for tyres, passing cars, rain and wipers; engine and small sounds stay m
 together. Q-44: build the sound. The wet road (F-24 slice 2) is Q-45.
 
 ## F-70 · A crash that convinces
-- status: specced
+- status: building
 - priority: P1
 - value: 4
 - effort: L
@@ -1496,6 +1496,8 @@ the cars you hit. Cars that flip are wanted too, as a later slice: the test's mo
 
 Specced for the game 2026-12-29 ([docs/specs/F-70-crash-game.md](docs/specs/F-70-crash-game.md)), in three slices: your own crash (Q-59), the traffic past a wreck (Q-60), a crash
 ahead about once per two hours or by F7 (Q-61). A menu toggle stops crashes caused by the traffic, never those from your own driving.
+Built 2026-12-29 (Q-59), slice 1: your own crash. From 8 km/h a hit throws the cars off line with the test's dents, dust, sound and silence. After a knock you
+drive on with a dent; after a heavy one the drive ends and a quiet *New drive* appears. Traffic sees the wrecks as obstacles. `npm run crash`. To try: P-27.
 
 ## F-71 · Logbook
 - status: idea

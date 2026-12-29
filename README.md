@@ -127,6 +127,7 @@ npm run moments
 npm run bottest
 npm run worldtest
 npm run junction
+npm run crash
 npm run landtest
 npm run railtest
 npm run roundabout
@@ -163,6 +164,9 @@ does so with a stick and with yes/no keys (`keys=0` or `keys=1` for one; two pro
 `npm run turnround` (about 15 seconds) checks slow steering (F-72): the circle at each speed, the old steering
 unchanged from 50 km/h, contact exactly where two cars touch, a turn in the N-road with keys and cars from both
 sides, and both directions stopping for a car across the road (options: `seeds=1,2,3`, `v=1`).
+`npm run crash` (about a minute) checks your own crash (F-70, `src/crash.js`): the test's cases on the game's road, no jump going in or
+coming out, whose mistake each hit was, traffic behind a wreck, and that a drive without a crash is unchanged (`npm run crash -- hits fault`
+runs only those parts; also `handover`, `after`, `quiet`, `ends`). `?scenario=crash-own` shows one: don't brake.
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
 `npm run lateral` (about half a minute) checks where cars sit in their lane (F-53, `src/wander.js`): how far they drift, nobody

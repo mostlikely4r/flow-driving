@@ -173,7 +173,7 @@ export function analyse(j, extra = {}) {
     resume: ccEvents.filter((e) => e.resume).length,
     ccEvents: ccEvents.length,
     minutes: (j.t[j.t.length - 1] || 0) / 60,
-    contacts: count('crash'),
+    contacts: count('crash') + count('crashed'), // (F-70: `crashed` from 8 km/h, `crash` a mere touch)
     scrapes: count('scrape'),
     redCross: count('red-cross'),
     overtakes,
@@ -422,7 +422,7 @@ export function runSeed(o) {
     reason: o.until != null ? 'until' : 'end',
     // count it after the fact: drainEvents() empties player.events every step, so
     // reading it at the end only ever found a crash on the last step
-    contacts: sim.journal.data.events.filter((e) => e.type === 'crash').length,
+    contacts: sim.journal.data.events.filter((e) => e.type === 'crash' || e.type === 'crashed').length,
   });
   const checks = analyse(data, { seed, minGap, minTtc, frames, secs });
   checks.hash = journalHash(data);

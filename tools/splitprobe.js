@@ -80,6 +80,12 @@ function run(seed, group) {
         if (ev.cushion) cushions++;
       }
     }
+    // (F-70: a hit of 8 km/h or more is not a `crash` event any more, but crash.js's)
+    for (const h of sim.crash ? sim.crash.hits.splice(0) : []) {
+      crashes++;
+      if (h.with === 'cushion') cushions++;
+      if (args.v) console.log(`  hit t ${t.toFixed(2)} s ${p.s.toFixed(1)} with ${h.with}, ${(h.dvMine * 3.6).toFixed(0)} km/h`);
+    }
     t += dt;
     // your car: continuous in the world
     const step = Math.hypot(p.x - last.x, p.z - last.z);

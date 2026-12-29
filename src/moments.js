@@ -750,12 +750,13 @@ export function health(j) {
     }
   }
   offRoad = offIds.size;
-  const crashes = (j.events || []).filter((e) => e.type === 'crash');
+  // (F-70: a crash is one `crashed` event, however often metal touched in it; `crash` is a mere contact)
+  const crashes = (j.events || []).filter((e) => e.type === 'crash' || e.type === 'crashed');
   const scrapes = (j.events || []).filter((e) => e.type === 'scrape');
   const fps = j.fps && j.fps.length ? j.fps : null;
   return {
     collisions: crashes.length,
-    crashPeak: crashes.reduce((a, e) => Math.max(a, e.strength || 0), 0),
+    crashPeak: crashes.reduce((a, e) => Math.max(a, e.strength || (e.dv ? Math.min(3, e.dv / 7.2) : 0)), 0),
     scrapes: scrapes.length,
     nan,
     offRoad,

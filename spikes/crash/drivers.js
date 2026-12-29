@@ -3,41 +3,14 @@
 //
 // Every car is a sliding body from the start. A driver only has a wheel, a throttle and a brake, so a
 // car that gets hit needs no change of model: its driver just stops being any use.
-import { Body, World, Wall, DEGREE, KMH, G, H } from './body.js';
-import { VARIANTS } from '../../src/variants.js';
-import { HITCH } from '../../src/workBody.js';
-import { massOf } from '../../src/player.js';
+import { World, Wall, DEGREE, KMH, G, H } from '../../src/crashBody.js';
+import { bodiesOf, RAIL_METAL } from '../../src/crash.js';
 import { laneLat, pavementEdge, guardrailLat } from '../../src/layout.js';
 import { mulberry32, clamp, wrapAngle } from '../../src/util.js';
 
 export const LANE = [laneLat(0), laneLat(1), laneLat(2)]; // right, middle, left
 export const SHOULDER = pavementEdge() - 1.75;
 const BARRIER = 0.3, RAIL = guardrailLat() - 0.08;
-const TRACK = 0.78;
-/** The rail: soft at first, and past 40 cm the posts and the ground behind it hold. */
-export const RAIL_METAL = { y0: 22e3, k: 70e3, hard: 0.4, kh: 4000e3 };
-
-/** The one or two bodies of a vehicle, in the game's own sizes. */
-function bodiesOf(variant) {
-  const V = VARIANTS[variant];
-  if (variant === 'truck') {
-    // tractor 7.5 t, loaded trailer 16.5 t: a third of the trailer rests on the tractor
-    const T = { hitch: HITCH.truck.hitchZ, axle: HITCH.truck.axleDist, mid: -5.6, hl: 6.75 };
-    const rear = (16500 * -T.mid) / T.axle, front = 16500 - rear;
-    const w = [];
-    for (const s of [1, -1]) w.push([s * 1.0, 2.15, 2350 + front * 0.12, true], [s * 1.0, -1.45, 1400 + front * 0.38]);
-    const tractor = new Body({ len: V.frontLen, width: V.width, m: 7500, wheels: w, metal: 'heavy' });
-    const tw = [];
-    for (const s of [1, -1]) for (const d of [-1.3, 0, 1.3]) tw.push([s * 1.0, -T.axle - T.mid + d, rear / 6]);
-    const trailer = new Body({ len: T.hl * 2, width: V.width, m: 16500, wheels: tw, metal: 'heavy' });
-    return { list: [tractor, trailer], hinge: [[0, T.hitch], [0, -T.mid]], trailerMid: T.mid };
-  }
-  const m = massOf({ len: V.len }), heavy = V.type === 'truck';
-  const f = V.len / 2 - 0.82, r = -(V.len / 2 - 0.78);
-  const w = [];
-  for (const s of [1, -1]) w.push([s * TRACK, f, m / 4, true], [s * TRACK, r, m / 4]);
-  return { list: [new Body({ len: V.len, width: V.width, m, wheels: w, metal: heavy ? 'heavy' : 'car' })] };
-}
 
 /** One vehicle: its bodies and whoever is at the wheel. */
 class Car {
@@ -417,4 +390,4 @@ export function run(id, { wet = false, secs = 40, each = null, round = 0 } = {})
   }
   return s;
 }
-export { G, H, KMH };
+export { G, H, KMH, RAIL_METAL };

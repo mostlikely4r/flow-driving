@@ -99,6 +99,7 @@ export class VehicleInstances {
     const vis = {
       variant,
       look,
+      pick,
       instanced: true,
       root: new THREE.Object3D(), // only the visible flag: nothing is in the scene graph
       front,

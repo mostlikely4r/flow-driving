@@ -17,6 +17,7 @@
 // Model space as everywhere in the game: +Z forward, +Y up, +X = LEFT side.
 // A trailer's origin is its king pin (the caravan's: its hitch), as before.
 import * as THREE from 'three';
+import { HITCH } from './variants.js';
 import { curve, canvas2d, plateAtlas, contactShadowGeometry, contactShadowMaterial, setWheelbase, WHEEL_VERT, WHEEL_NORMAL, WHEEL_BEGIN, WHEEL_FRAG } from './carBody.js';
 
 // Parts of the merged geometry (the aPart attribute)
@@ -29,12 +30,8 @@ const P_THIGH_L = 8, P_SHIN_L = 9, P_THIGH_R = 10, P_SHIN_R = 11, P_SKIN = 12, P
  * tractor and its three trailers, the rigid lorry, and the caravan behind its car. */
 export const WORK_KINDS = ['van', 'van:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper'];
 
-/** The articulation, unchanged from the old bodies. */
-export const HITCH = {
-  truck: { hitchZ: -1.4, axleDist: 9.8 },
-  caravan: { hitchZ: -4.7 / 2 - 0.75, axleDist: 4.3 },
-  tractorcart: { hitchZ: -2.1, axleDist: 4.7 },
-};
+/** The articulation (variants.js: the crash bodies use it too, without Three.js). */
+export { HITCH };
 
 /** The kind for a vehicle's front body (cars are not drawn here). */
 export function frontKind(variant, sig) {

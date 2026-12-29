@@ -19,10 +19,10 @@ import { setMaxAnisotropy } from '../../src/textures.js';
 import { mulberry32, clamp, wrapAngle } from '../../src/util.js';
 import { innerEdge, laneLat } from '../../src/layout.js';
 import { Scene, CASES, H, KMH, run } from './drivers.js';
-import { Bent } from './deform.js';
-import { CrashSound } from './sound.js';
+import { Bent } from '../../src/crashDents.js';
+import { CrashSound } from '../../src/crashSound.js';
 import { makeSeat } from './seat.js';
-import { Smoke, Bits, Marks, bumper, plate } from './debris.js';
+import { Smoke, Bits, Marks, bumper, plate } from '../../src/crashDebris.js';
 
 const S0 = -380; // where on the game's road the test starts: straight, no bridge, no junction
 const OZ = S0 + 5000; // (the road's line starts at s = -5000)

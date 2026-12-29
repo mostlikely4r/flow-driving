@@ -14,6 +14,7 @@ import { innerEdge, nLanes } from './layout.js';
 import { Environment } from './environment.js';
 import { GlowSystem, BeamSystem } from './fx.js';
 import { StreakSystem } from './streaks.js';
+import { CrashView } from './crashView.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
@@ -68,6 +69,7 @@ if (SCENARIO) {
   if (SCENARIO.splits) CONFIG.splits = true; // (F-30: so the journal says so)
   if (SCENARIO.junctionDrive) CONFIG.junctionDrive = true; // (F-65)
   if (SCENARIO.nroads) CONFIG.nroads = true; // (F-31)
+  if (SCENARIO.classicCruise) CONFIG.adaptiveCruise = false; // (F-70: nobody brakes for you)
   if (SCENARIO.timeOfDay) CONFIG.timeOfDay = SCENARIO.timeOfDay;
 }
 
@@ -362,6 +364,8 @@ const wipers = createWipers();
 cockpit.add(wipers.group);
 setLayerRecursive(cockpit, LAYER_COCKPIT);
 
+const crashView = new CrashView({ scene, scenery, playerVis, cockpit, layers: { self: LAYER_SELF, cockpit: LAYER_COCKPIT } }); // F-70
+
 // ---------------------------------------------------------------- mirrors
 const mres = CONFIG.mirrorRes;
 function makeMirror(w, h, fov, pos, yaw, pitch, layers) {
@@ -528,12 +532,27 @@ if (RAIL_START) {
   player.placeInLane(player.lane, 100);
 }
 function startScenario() {
+  if (sim) clearCrash();
   if (SCENARIO.player.s != null) player.s = SCENARIO.player.s; // start at the junction's own place
   player.placeInLane(SCENARIO.player.lane, SCENARIO.player.kmh);
   applyScenario(traffic, SCENARIO, player.s);
   player.update(0.001, { steer: 0, throttle: 0, brake: 0, analog: false }, traffic);
 }
 makeTraffic();
+/** F-70: nothing happened: the car whole, the road clean, your keys back. */
+function clearCrash() {
+  sim.watch.list.length = 0;
+  crashView.reset();
+  if (!sim.crash) return;
+  if (sim.crash.ended) {
+    player.hazard = false;
+    radio.setMuted(audio.muted);
+  }
+  sim.crash.clear();
+  sim.crash = null;
+  player.engineOff = false;
+  player.wallSlack = 0;
+}
 
 // ---------------------------------------------------------------- state
 const input = new Input(renderer.domElement);
@@ -590,6 +609,7 @@ const SHOULDER_L = 2.35, SHOULDER_R = -2.2; // rad, about 135° / 125°
 let chaseYaw = player.yaw;
 let time = 0;
 let lastBlink = false;
+let lastRoll = 0;
 let mode = null;
 
 // N walks these in order; 'grey' (F-64) is the dry overcast day, which is the
@@ -612,6 +632,8 @@ function applyTime(m) {
   oncoming.setLimit(oncoming.edge ? classLimit(oncoming.edge, m) : speedLimitKmh());
   bloom.strength = CONFIG.bloom ? env.bloomStrength : 0;
   bloom.enabled = CONFIG.bloom;
+  // (F-70: other lights are other shaders; a crash's are made now, not at the hit)
+  if (crashView.kept) compileFor(crashView.kept, scene);
   glow.mat.uniforms.uFade.value = m === 'night' ? 1 / 2600 : 1 / 900;
   spray.setMode(m);
 }
@@ -826,6 +848,31 @@ async function saveDrive(skip) {
   if (path) console.log(`[proefrit] wrote ${path}`);
 }
 
+// F-70: after a heavy crash the drive is over. When you have sat there for a while (or press a key), a
+// quiet button; it says nothing about what happened.
+const newDriveEl = document.getElementById('newdrive');
+const isOver = () => !!(sim.crash && sim.crash.ended);
+let newDriveAsked = false;
+function offerNewDrive() {
+  const c = sim.crash, since = isOver() && c.restAt != null ? c.t - c.restAt : 0;
+  newDriveEl.classList.toggle('on', since > 20 || (newDriveAsked && since > 3));
+  if (!isOver()) newDriveAsked = false;
+}
+async function newDrive() {
+  if (!newDriveEl.classList.contains('on')) return;
+  newDriveEl.classList.remove('on');
+  newDriveEl.blur();
+  const data = journal.active ? journal.finish({ answers: { skipped: true }, reason: 'crash' }) : null;
+  if (data && DEV) await sendJournal(data);
+  if (!SCENARIO || SCENARIO.splits) {
+    location.reload();
+    return;
+  }
+  startScenario();
+  startJournal();
+}
+newDriveEl.onclick = newDrive;
+
 // A closed tab should not lose the drive: send it quietly to the dev endpoint.
 window.addEventListener('beforeunload', () => {
   if (!journal.active) return;
@@ -924,7 +971,12 @@ function handlePresses(pad) {
       continue;
     }
     if (paused) continue;
-    if (applyDrivePress(sim, p)) continue;
+    if (isOver()) {
+      // F-70: nothing left to drive with: look round, the camera, the sound
+      if (newDriveEl.classList.contains('on') && (c === 'Enter' || c === 'NumpadEnter')) newDrive();
+      else if (sim.crash.restAt != null && sim.crash.t - sim.crash.restAt > 3) newDriveAsked = true;
+      if (!['KeyZ', 'KeyX', 'KeyV', 'KeyM', 'Backspace'].includes(c)) continue;
+    } else if (applyDrivePress(sim, p)) continue;
     switch (c) {
       case 'F8': {
         if (!DEV) break;
@@ -1007,7 +1059,7 @@ function handlePresses(pad) {
       }
       case 'KeyM':
         audio.setMuted(!audio.muted);
-        radio.setMuted(audio.muted);
+        radio.setMuted(audio.muted || isOver());
         hud.toast(audio.muted ? 'Sound off' : 'Sound on');
         break;
       case 'KeyI':
@@ -1031,9 +1083,14 @@ function handlePresses(pad) {
     }
   }
   const w = input.takeWheel();
-  if (w && started && !paused) player.adjustCruise(w);
+  if (w && started && !paused && !isOver()) player.adjustCruise(w);
   if (pad && started && !paused) {
     for (const b of pad.edges) {
+      if (isOver() && b !== 3 && b !== 9) {
+        if (b === 0 && newDriveEl.classList.contains('on')) newDrive();
+        else if (sim.crash.restAt != null && sim.crash.t - sim.crash.restAt > 3) newDriveAsked = true;
+        continue;
+      }
       if (b === 4) player.indicator(-1);
       else if (b === 5) player.indicator(1);
       else if (b === 0) player.toggleCruise();
@@ -1067,7 +1124,7 @@ function drawDash() {
   const cc = player.cc;
   g.font = 'bold 30px Arial';
   g.fillStyle = cc.on ? '#5bea7a' : cc.has ? '#7f8b96' : '#33393f';
-  g.fillText(`${CONFIG.adaptiveCruise ? 'ACC' : 'CC'} ${cc.has ? cc.set : '--'}`, 390, 80);
+  if (!isOver()) g.fillText(`${CONFIG.adaptiveCruise ? 'ACC' : 'CC'} ${cc.has ? cc.set : '--'}`, 390, 80);
   // indicators
   const blink = blinkPhase();
   g.fillStyle = player.ind === -1 && blink ? '#3df06a' : '#14301c';
@@ -1086,8 +1143,20 @@ function drawDash() {
   g.fillStyle = '#1b2228';
   g.fillRect(80, 140, 340, 8);
   g.fillStyle = '#4aa3ff';
-  g.fillRect(80, 140, (340 * Math.min(1, player.rpm / 6500)), 8);
-  if (player.highBeam && player.lightsOn) {
+  if (!isOver()) g.fillRect(80, 140, (340 * Math.min(1, player.rpm / 6500)), 8);
+  if (isOver()) {
+    // (the lamps that come on when the engine is off)
+    g.strokeStyle = g.fillStyle = '#ff5a2a';
+    g.lineWidth = 3;
+    g.font = '700 26px Arial';
+    g.textAlign = 'center';
+    g.fillText('!', 40, 134);
+    g.beginPath();
+    g.arc(40, 133, 17, 0, 7);
+    g.stroke();
+    g.fillText('−  +', 466, 134);
+    g.strokeRect(432, 119, 68, 28);
+  } else if (player.highBeam && player.lightsOn) {
     g.fillStyle = '#3a7bff';
     g.fillText('≡D', 80, 30);
   }
@@ -1137,7 +1206,7 @@ function updateCamera(dt, pad) {
     if (v === 'cockpit') {
       camera.layers.disable(LAYER_SELF); // the body shell would block the view from inside
       // slight head motion with acceleration
-      const lean = clamp(-player.acc * 0.006, -0.03, 0.03);
+      const lean = sim.crash && sim.crash.me ? 0 : clamp(-player.acc * 0.006, -0.03, 0.03);
       // turning the head over the shoulder also moves it: forward and toward
       // the window, so you see past the B-pillar into the blind spot
       const turn = Math.min(1, Math.abs(lookYaw) / 2.3);
@@ -1153,11 +1222,25 @@ function updateCamera(dt, pad) {
       camera.near = 0.3;
     }
     camera.rotation.set(lookPitch - 0.035, Math.PI + lookYaw, 0, 'YXZ');
+    if (v === 'cockpit' && sim.crash && sim.crash.world) {
+      // your head: thrown once, and the belt and the neck bring it back
+      const soft = (x, most) => most * Math.tanh(x / most), hz = soft(sim.crash.head.z, 0.2), hx = soft(sim.crash.head.x, 0.14);
+      camera.position.x += hx;
+      camera.position.y -= hz * hz * 0.9 + Math.abs(hx) * 0.12;
+      camera.position.z += hz;
+      camera.rotation.x -= Math.max(0, hz) * 0.9;
+      camera.rotation.z = hx * 0.55;
+    }
   } else {
     if (camera.parent !== scene) scene.add(camera);
     camera.layers.enable(LAYER_SELF);
     camera.layers.disable(LAYER_COCKPIT);
     let dy = player.yaw - chaseYaw;
+    if (sim.crash && sim.crash.me) {
+      // F-70: it follows where the car goes rather than where it points, so you see it turn
+      const vx = Math.sin(player.yaw) * player.v - Math.cos(player.yaw) * player.vLat, vz = Math.cos(player.yaw) * player.v + Math.sin(player.yaw) * player.vLat;
+      dy = Math.hypot(vx, vz) > 3 && !isOver() ? Math.atan2(vx, vz) - chaseYaw : 0;
+    }
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     chaseYaw += dy * approach(4, dt);
     const yawC = chaseYaw + lookYaw;
@@ -1197,9 +1280,9 @@ function frame(now) {
     // F-30: taking a split's branch hands you to that road's traffic
     traffic = sim.traffic;
     // (the other carriageway is stepped inside stepSim, F-65: it can be yours)
-    stats.update(dt, player, traffic, (t, k) => hud.toast(t, k));
+    if (!isOver()) stats.update(dt, player, traffic, (t, k) => hud.toast(t, k));
     for (const n of sim.notices.splice(0)) {
-      if (n.type === 'red-cross') {
+      if (n.type === 'red-cross' && !isOver()) {
         stats.redCrosses++;
         hud.toast('Red cross: this lane is closed. In real life that is a hefty fine.', 'bad');
       }
@@ -1207,7 +1290,7 @@ function frame(now) {
     closureView.sync(traffic.closures);
     // horn (F-03): sound while held; drivers react once per press
     {
-      const h = input.is('horn');
+      const h = input.is('horn') && !isOver();
       if (h !== hornOn) {
         hornOn = h;
         audio.horn(h);
@@ -1216,7 +1299,16 @@ function frame(now) {
       }
     }
     trains.update(dt, { s: motorwayS(sim), v: Math.max(0, player.vAlong), dir: player.dir, salt: rails.saltAt(motorwayS(sim)), away: !!(sim.net && sim.net.away), night: mode === 'night' });
-    holdFlash(sim, input.is('flash'));
+    holdFlash(sim, input.is('flash') && !isOver());
+    if (sim.crash) for (const e of sim.crash.events) {
+      if (e.kind === 'crashed') stats.collisions++; // (one, however often metal touches in it)
+      else if (e.kind === 'end') {
+        radio.setMuted(true);
+        player.flashT = 0;
+        player.cc.has = false;
+      }
+    }
+    offerNewDrive();
     // events from player
     for (const e of drainEvents(sim)) {
       if (e.type === 'cc') {
@@ -1243,6 +1335,8 @@ function frame(now) {
   // the body on its springs (player.body: pedals, the ground, a knock)
   TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch, player.body.roll, player.y + player.body.heave);
   playerVis.wheels.roll.y = player.wheelAngle;
+  if (sim.crash && sim.crash.me && sim.crash.me.body.lock > 0.5) playerVis.wheels.roll.x = lastRoll; // (blocked wheels do not turn)
+  lastRoll = playerVis.wheels.roll.x;
   steeringWheel.rotation.z = -player.steerVis * 1.6;
   // The real lights stay weak so a white van ahead isn't blown out; the road
   // itself is lit by a ground beam below and the retroreflective lines.
@@ -1260,7 +1354,7 @@ function frame(now) {
     const f = Math.pow(clamp(near / 32, 0.1, 1), 1.3);
     headDim += (f - headDim) * Math.min(1, dt * 5);
   }
-  for (const l of headLows) l.intensity = lights ? 26 * headDim : 0;
+  for (const l of headLows) l.intensity = lights && !crashView.bent.dead(l.position) ? 26 * headDim : 0;
   {
     const bu = scenery.M.marking.userData.beam;
     bu.uBeamPos.value.set(player.x, player.y, player.z);
@@ -1297,10 +1391,11 @@ function frame(now) {
     drawRings(v, sim.rings, sim.net, player, camWorld, night, time);
   });
   spray.update(allTraffic, road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
-  wipers.update(paused ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
+  wipers.update(paused || (isOver() && sim.crash.t > sim.crash.me.hitT + 0.6) ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
   updateStreetLamps(mode === 'night' && !(sim.net && sim.net.asleep), mode === 'dusk' && !(sim.net && sim.net.asleep));
   updateMatrixSigns(time);
   closureView.update(time, glow, mode === 'night');
+  crashView.update(sim.crash, { dt: paused ? 0 : dt, cam: camWorld, mode, wet: !!CONFIG.rain, time, glow, streaks: streaks.on ? streaks : null, sound: audio.boom, inside: VIEWS[viewIdx] === 'cockpit' });
   if (streaks.on) feedStreaks(allTraffic, sMain);
   if (lights && night) {
     // your own dipped beam on the road (ground-only, like the AI cars')
@@ -1323,11 +1418,11 @@ function frame(now) {
   pm.indL.emissiveIntensity = indL ? 6 : 0;
   pm.indR.emissiveIntensity = indR ? 6 : 0;
   if (VIEWS[viewIdx] === 'chase') {
-    TrafficView.glowPart(selfGlow, playerVis.front, playerVis.emFront, camWorld, { night: lights, brake: pBrake, indL, indR, head: true, high: player.highBeam || player.flashT > 0 }, 1, player.y);
+    TrafficView.glowPart(selfGlow, playerVis.front, crashView.alive(playerVis.emFront), camWorld, { night: lights, brake: pBrake, indL, indR, head: true, high: player.highBeam || player.flashT > 0 }, 1, player.y);
   } else {
     selfGlow.sink = null;
     // seen in side mirrors only: tail + indicator glows from mirror position
-    TrafficView.glowPart(selfGlow, playerVis.front, playerVis.emFront.filter((e) => e.kind !== 'head'), mirrors.left.cam.getWorldPosition(_v3), { night: lights, brake: pBrake, indL, indR, head: false }, 0.6, player.y);
+    TrafficView.glowPart(selfGlow, playerVis.front, crashView.alive(playerVis.emFront).filter((e) => e.kind !== 'head'), mirrors.left.cam.getWorldPosition(_v3), { night: lights, brake: pBrake, indL, indR, head: false }, 0.6, player.y);
   }
   selfGlow.end();
   glow.sink = selfGlow.sink = null; // (the cast stage feeds the same glows)
@@ -1361,9 +1456,14 @@ function frame(now) {
         near.push({ veh, x: dx, z: dz, d2, v: veh.v, type: veh.type, rvx: Math.sin(yaw) * veh.v - Math.sin(player.yaw) * player.v, rvz: Math.cos(yaw) * veh.v - Math.cos(player.yaw) * player.v });
       }
     }
+    for (const { car, vis } of crashView.cars.values()) {
+      if (!car.engine) continue; // F-70: it still runs, on its way to the shoulder
+      const dx = vis.front.position.x - camWorld.x, dz = vis.front.position.z - camWorld.z, yaw = vis.front.rotation.y, d2 = dx * dx + dz * dz, v = car.body.along;
+      if (d2 < 200 * 200) near.push({ veh: car.veh, x: dx, z: dz, d2, v, type: car.veh.type, rvx: Math.sin(yaw) * v - Math.sin(player.yaw) * player.v, rvz: Math.cos(yaw) * v - Math.cos(player.yaw) * player.v });
+    }
     near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, 6);
-    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0 }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
+    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, off: player.engineOff }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
     const vx = Math.sin(player.yaw) * player.v, vz = Math.cos(player.yaw) * player.v;
     audio.updateTrains(paused ? [] : trains.seen().map((t) => ({ ...trainHeard(t, camWorld.x, camWorld.z, vx, vz), id: t.id })), VIEWS[viewIdx] === 'cockpit');
   }
@@ -1460,7 +1560,7 @@ async function replayThenStart() {
   const t0 = performance.now();
   advanceDrive(sim, { bot, perception: new Perception(), until: REPLAY.until, laneMap });
   // count contacts after the fact: drainEvents() empties player.events every step
-  const contacts = sim.journal.data.events.filter((e) => e.type === 'crash').length;
+  const contacts = sim.journal.data.events.filter((e) => e.type === 'crash' || e.type === 'crashed').length;
   const data = journal.finish({ reason: 'until', contacts });
   // the other carriageway, for the picture only (bot runs never simulate it)
   oncoming.initialFill(player.s, null);
@@ -1510,13 +1610,23 @@ function warmCars() {
   add(workGeometry('van', 'far'), workMaterial('van'), [['aLamp', 4], ['aRoll', 3], ['aPaint2', 3]]);
   g.add(new THREE.InstancedMesh(contactShadowGeometry(), contactShadowMaterial(), 1));
   g.position.copy(playerVis.front.position);
+  const crashWarm = crashView.warm(g); // F-70: and a crash's
   scene.add(g);
   const done = () => {
+    crashWarm();
     scene.remove(g);
     for (const geo of geos) geo.dispose();
     console.log(`[look] vehicles painted and compiled in ${Math.round(performance.now() - t0)} ms (painted in ${Math.round(painted)} ms, ready at ${Math.round(performance.now())} ms)`);
   };
-  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera))).then(done, done);
+  // (for the target the game draws into: a shader made for the screen itself is another one, and of no use here)
+  compileFor(scene).then(done, done);
+}
+/** Make the shaders of `what` (in the light of `inScene`) while nobody waits for them. */
+function compileFor(what, inScene = null) {
+  renderer.setRenderTarget(composer.renderTarget1);
+  const compiled = renderer.compileAsync ? renderer.compileAsync(what, camera, inScene) : Promise.resolve(renderer.compile(what, camera, inScene));
+  renderer.setRenderTarget(null);
+  return compiled;
 }
 warmCars();
 
@@ -1544,7 +1654,7 @@ window.__game = {
   get vehicleStats() {
     return view.inst ? view.inst.stats() : null;
   },
-  cast: castViewer, castStage,
+  cast: castViewer, castStage, crashView,
   /** Proefrit slice 3: the moment a ?replay= run stopped on, with both hashes. */
   get replay() {
     return replayResult;

@@ -52,15 +52,6 @@ Strong: graphics, judged by eye.
 
 Park on it, look out, and the iron around you turns to glass. Never a black screen or an outside camera; boarding and leaving only while it stands still.
 
-## Q-59 · Crash, slice 1: your own crash · build
-- state: in progress
-- who: strong
-- backlog: F-70
-- plan: docs/specs/F-70-crash-game.md
-- added: 2026-12-29
-
-Strong: the picture, the view and the sound are judged by eye and ear.
-
 ## Q-60 · Crash, slice 2: the traffic past a wreck · build
 - state: queued
 - who: strong
@@ -201,6 +192,16 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-59 · Crash, slice 1: your own crash · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- backlog: F-70
+- plan: docs/specs/F-70-crash-game.md
+- added: 2026-12-29
+
+Built: a hit from 8 km/h throws the cars about; a heavy one ends the drive with silence and a quiet *New drive* ([plan](docs/specs/F-70-crash-game.md)). To try: P-27.
 
 ## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
 - state: done

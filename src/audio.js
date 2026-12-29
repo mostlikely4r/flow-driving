@@ -1,5 +1,6 @@
 // Fully synthesized sound (no assets): engine, tyre/road roar, wind,
 // positional rumble of nearby vehicles, indicator relay, cruise beeps, crashes.
+import { CrashSound } from './crashSound.js';
 import { CONFIG } from './config.js';
 
 function noiseBuffer(ctx, seconds, brown = false) {
@@ -85,6 +86,8 @@ export class AudioEngine {
     this.osc1.start();
     this.osc2.start();
     this.osc3.start();
+
+    this.boom = new CrashSound(ctx, this.master); // F-70: a real crash; `crash()` below is a mere touch
 
     // road / tyre roar
     this.road = this.loop(this.brown, 'lowpass', 520, 0.7);
@@ -246,7 +249,7 @@ export class AudioEngine {
   }
 
   /**
-   * @param {object} st player state {rpm, throttle, speed (m/s), interior (bool), scrape (bool)}
+   * @param {object} st player state {rpm, throttle, speed (m/s), interior (bool), scrape (bool), off (bool: the engine stalled)}
    * @param {Array} near list of {x,y,z, vx,vz, v, type} relative positions (listener space)
    */
   update(dt, st, listener, near) {
@@ -261,7 +264,7 @@ export class AudioEngine {
     this.osc3.frequency.setTargetAtTime(fire * 0.25, t, 0.05);
     const load = 0.25 + st.throttle * 0.75;
     this.engFilter.frequency.setTargetAtTime(180 + st.rpm * 0.09 * load + st.throttle * 300, t, 0.08);
-    this.engGain.gain.setTargetAtTime((inside ? 0.045 : 0.075) * (0.45 + load * 0.8), t, 0.08);
+    this.engGain.gain.setTargetAtTime(st.off ? 0 : (inside ? 0.045 : 0.075) * (0.45 + load * 0.8), t, 0.08);
     // road + wind
     const v = sp / 36; // ~1 at 130 km/h
     this.road.g.gain.setTargetAtTime((inside ? 0.16 : 0.22) * Math.min(1.4, v), t, 0.1);

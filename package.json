@@ -30,6 +30,7 @@
     "rain": "node tools/rain.js",
     "jams": "node tools/jams.js",
     "junction": "node tools/junction.js",
+    "crash": "node tools/crash.js",
     "roundabout": "node tools/roundabout.js",
     "nroads": "node tools/nroads.js",
     "nroadsuite": "node tools/nroadsuite.js",

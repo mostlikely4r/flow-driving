@@ -154,6 +154,29 @@ export const SCENARIOS = {
     })(),
   },
 
+  // F-70: your own crash. The car ahead brakes hard, and if you do nothing you run into it.
+  'crash-own': {
+    title: 'Your own crash',
+    about: '100 km/h in the right lane; the car ahead of you brakes to 20 km/h after a few seconds. Do nothing and you hit it',
+    lanes: 3,
+    timeOfDay: 'day',
+    seed: 4,
+    classicCruise: true,
+    player: { lane: 0, kmh: 100 },
+    vehicles: [
+      { tag: 'braker', type: 'car', variant: 'sedan', lane: 0, ds: 48, kmh: 100, want: 100, params: { brakeEvent: { at: 6, kmh: 20, decel: 6.5, hold: 12 }, cooldown: 1e9 } },
+      { tag: '', type: 'car', variant: 'hatch', lane: 1, ds: 95, kmh: 106, want: 106 },
+      { tag: '', type: 'car', variant: 'suv', lane: 1, ds: -70, kmh: 104, want: 104 },
+      { tag: '', type: 'truck', variant: 'truck', lane: 0, ds: -140, kmh: 86 },
+      { tag: '', type: 'car', variant: 'estate', lane: 0, ds: -95, kmh: 98, want: 98 },
+      { tag: '', type: 'car', variant: 'sedan', lane: 2, ds: -160, kmh: 116, want: 116 },
+      { tag: '', type: 'car', variant: 'hatch', lane: 1, ds: -230, kmh: 103, want: 103 },
+      { tag: '', type: 'car', variant: 'suv', lane: 0, ds: -260, kmh: 97, want: 97 },
+      { tag: '', type: 'car', variant: 'estate', lane: 2, ds: 170, kmh: 112, want: 112 },
+      { tag: '', type: 'car', variant: 'hatch', lane: 0, ds: 160, kmh: 96, want: 96 },
+    ],
+  },
+
   closure: {
     title: 'Red cross',
     about:

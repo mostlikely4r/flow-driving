@@ -16,6 +16,13 @@ export const VARIANTS = {
   tractorcart: { type: 'tractor', len: 10.9, width: 2.4, frontLen: 4.4 },
 };
 
+// Where a trailer hangs on its front body (hitchZ, behind its middle) and how far its axles are behind that.
+export const HITCH = {
+  truck: { hitchZ: -1.4, axleDist: 9.8 },
+  caravan: { hitchZ: -4.7 / 2 - 0.75, axleDist: 4.3 },
+  tractorcart: { hitchZ: -2.1, axleDist: 4.7 },
+};
+
 export const TYPE_VARIANTS = {
   car: [
     ['hatch', 0.3],

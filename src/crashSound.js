@@ -1,4 +1,4 @@
-// F-70 crash test, step 3: the sound, made by code. Layers: a thud you feel, the crunch of metal, glass, then
+// F-70: the sound of a crash, made by code. Layers: a thud you feel, the crunch of metal, glass, then
 // tyres. After that, nothing: only the hazard relay (the game's own `tick`).
 function noise(ctx, secs) {
   const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * secs), ctx.sampleRate), d = b.getChannelData(0);

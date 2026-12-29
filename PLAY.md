@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-27 · Your own crash
+- from: Q-59
+- plan: docs/specs/F-70-crash-game.md
+- added: 2026-12-29
+- blocks: yes
+- demo: crash-own
+
+`npm run dev -- --open "/?scenario=crash-own"`, sound on. Don't brake. Is it as good as the test? Sit still afterwards: does the silence work, and does *New drive*
+come at the right moment? Backspace, and now only clip the car: can you drive on with a dent?
+
 ## Passed
 
 ## P-26 · Cars that drift in their lane

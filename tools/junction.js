@@ -192,6 +192,7 @@ function run(seed, keys) {
       crashes++;
       if (args.v) console.log(`  crash t ${t.toFixed(1)} s ${p.s.toFixed(0)} lat ${p.lat.toFixed(1)} dir ${p.dir} v ${(p.v * 3.6).toFixed(0)} drive ${p.drive ? p.drive.kind + ':' + (p.drive.ribbon || '') : 'none'} ${JSON.stringify(ev)}`);
     }
+    crashes += sim.crash ? sim.crash.hits.splice(0).length : 0; // (F-70: from 8 km/h a hit is crash.js's)
     t += dt;
     yMin = Math.min(yMin, p.y);
     yMax = Math.max(yMax, p.y);

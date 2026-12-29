@@ -1,10 +1,10 @@
-// F-70 crash test, step 2: bent metal on the game's own smooth car bodies.
+// F-70: bent metal on the game's own smooth car bodies.
 //
-// The outline that gave way in body.js (`crush`, `scuff`, per 10 cm of front, back and flanks) moves
+// The outline that gave way in crashBody.js (`crush`, `scuff`, per 10 cm of front, back and flanks) moves
 // the points of the nearest body. The paint shader keeps looking at where a point was, so windows,
 // lamps and plates bend along with the metal they are painted on.
 import * as THREE from 'three';
-import { fitType, bodyType } from '../../src/carBody.js';
+import { fitType, bodyType } from './carBody.js';
 
 const BODY = 0, WHEEL = 1, DARK = 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -13,8 +13,13 @@ const tri = (x) => 1 - 4 * Math.abs(x - Math.floor(x) - 0.5); // -1..1 with shar
 /** What you see of a dent: nothing under 2 cm (the bumper springs back), and past 35 cm it hardly grows. */
 const seen = (d) => { d = Math.max(0, d - 0.018); return d < 0.34 ? d : 0.34 + (d - 0.34) * 0.35; };
 
+const refined = new Map(); // (per shape: every car that crashes gets a copy)
 /** Split every body triangle in four, so there are points enough to fold. */
 function refine(g) {
+  if (!refined.has(g)) refined.set(g, split(g));
+  return refined.get(g).clone();
+}
+function split(g) {
   const P = g.attributes.position.array, N = g.attributes.normal.array, part = g.attributes.aPart.array, U = g.attributes.aWUV.array, ix = g.index.array;
   const pos = Array.from(P), nrm = Array.from(N), prt = Array.from(part), wuv = Array.from(U), idx = [], mid = new Map();
   const half = (a, b) => {

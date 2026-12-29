@@ -594,7 +594,7 @@ function runKey({ j, moments, tagOf }) {
 // ------------------------------------------------------------------ health
 function healthLines({ j }) {
   const problems = [];
-  const crashes = (j.events || []).filter((e) => e.type === 'crash' || e.type === 'scrape');
+  const crashes = (j.events || []).filter((e) => e.type === 'crash' || e.type === 'crashed' || e.type === 'scrape');
   if (crashes.length) problems.push(`${crashes.length} crash/scrape event(s): ${crashes.map((e) => `${e.type} at ${e.t.toFixed(1)} s`).join(', ')}`);
   const cols = ['t', 's', 'lane', 'lat', 'v', 'a', 'thr', 'brk', 'steer', 'ind', 'ccSet', 'ccOn', 'limit'];
   const nan = cols.filter((k) => j[k].some((x) => !Number.isFinite(x)));
