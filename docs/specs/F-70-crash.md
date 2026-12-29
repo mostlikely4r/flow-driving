@@ -1,6 +1,6 @@
 # F-70: a crash that convinces
 
-Status: test built 2026-12-28 (Q-46), waiting for the user's verdict (P-20). Specced 2026-12-24. This plan builds **a throwaway test only**. The game build gets its own steps after the user
+Status: test built 2026-12-28 (Q-46), passed by the user the same day (P-20). The game build: [F-70-crash-game.md](F-70-crash-game.md). Specced 2026-12-24. This plan builds **a throwaway test only**. The game build gets its own steps after the user
 has judged the test.
 
 ## Why

@@ -2,6 +2,35 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-59 · Crash, slice 1: your own crash · build
+- state: queued
+- who: strong
+- backlog: F-70
+- plan: docs/specs/F-70-crash-game.md
+- added: 2026-12-29
+
+Strong: the picture, the view and the sound are judged by eye and ear.
+
+## Q-60 · Crash, slice 2: the traffic past a wreck · build
+- state: queued
+- who: strong
+- after: Q-59
+- backlog: F-70
+- plan: docs/specs/F-70-crash-game.md
+- added: 2026-12-29
+
+Strong: why cars get stuck behind a wreck is still unknown.
+
+## Q-61 · Crash, slice 3: the crash ahead, the key and the toggle · build
+- state: queued
+- who: cheap
+- after: Q-60
+- backlog: F-70
+- plan: docs/specs/F-70-crash-game.md
+- added: 2026-12-29
+
+Cheap: fully specified, with a mockup, and headless checks prove it.
+
 ## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
 - state: queued
 - who: strong
@@ -110,19 +139,6 @@ Slice 1, then stop for the user to try.
 
 Tier strong: mixing by measurement only, without being able to listen.
 
-## Q-47 · Crash, into the game · spec
-- state: in progress
-- who: pair
-- after: Q-46
-- backlog: F-70
-- added: 2026-12-24
-
-From what the user said about the test: your car and the cars you hit leave the traffic for the crash, the traffic
-behind stops and zips past, and the drive ends.
-Added 2026-12-28: crashes between other cars ahead of you too, by a button or a low chance (F-70). What follows a crash is Q-54.
-
-Tier pair: it depends on the user's verdict.
-
 ## Q-54 · Crash, the story after: the phases you come across · spec
 - state: queued
 - who: pair
@@ -159,6 +175,17 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-47 · Crash, into the game · spec
+- state: done
+- done: 2026-12-29
+- who: pair
+- after: Q-46
+- backlog: F-70
+- plan: docs/specs/F-70-crash-game.md
+- added: 2026-12-24
+
+Specced: your own crash, the traffic past a wreck, then a crash ahead with a key and a menu toggle (Q-59, Q-60, Q-61).
 
 ## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
 - state: done

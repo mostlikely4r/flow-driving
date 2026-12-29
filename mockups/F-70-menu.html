@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>F-70: the toggle and the messages</title>
+<!-- Styles copied from index.html (.mrow, #menu). Slice 3 of docs/specs/F-70-crash-game.md. -->
+<style>
+body { margin: 0; padding: 24px; background: #59636b; color: #e8edf2; font: 14px system-ui, sans-serif; }
+h4 { margin: 24px 0 8px; font-weight: 500; }
+.panel { width: min(560px, 90vw); box-sizing: border-box; padding: 18px 22px; border-radius: 12px; background: #12171cf0; }
+.mrow { display: grid; grid-template-columns: 1fr 160px 44px; align-items: center; gap: 10px; padding: 5px 0; color: #c7d0d8; }
+.mrow input[type=checkbox] { grid-column: 2 / span 2; justify-self: start; }
+.mrow em { font-style: normal; font-size: 13px; color: #8a96a1; }
+.toast { display: inline-block; padding: 8px 14px; border-radius: 8px; background: #12171cd0; }
+</style>
+<h4>Menu: on by default, right under the closures (the game's own row style; add no CSS)</h4>
+<div class="panel">
+<label class="mrow"><span>Lane closures (per 10 km)</span><input type="range"><em>0.5</em></label>
+<label class="mrow"><span>Traffic can crash</span><input type="checkbox" checked></label>
+<label class="mrow"><span>Driver reaction time (× normal; higher = waves grow)</span><input type="range"><em>1</em></label>
+</div>
+<h4>Switched off</h4>
+<div class="panel"><label class="mrow"><span>Traffic can crash</span><input type="checkbox"></label></div>
+<h4>F7 with it off, and F7 when no pair was found (the game's own toast)</h4>
+<div class="toast">Traffic crashes are off (menu)</div> <div class="toast">No crash this time: too quiet ahead</div>
+</html>

@@ -1460,14 +1460,14 @@ choice) for tyres, passing cars, rain and wipers; engine and small sounds stay m
 together. Q-44: build the sound. The wet road (F-24 slice 2) is Q-45.
 
 ## F-70 · A crash that convinces
-- status: building
+- status: specced
 - priority: P1
 - value: 4
 - effort: L
 - risk: High
 - pillar: Present
 - milestone: M4
-- plan: docs/specs/F-70-crash.md
+- plan: docs/specs/F-70-crash-game.md
 
 Rare, short and heavy: the sound, the car thrown off line, bent metal, then silence and hazard lights.
 The struck car becomes a real body too, and the cars behind brake and steer round it. No score, no slow
@@ -1483,6 +1483,9 @@ unchanged. To try: P-20.
 P-20 passed 2026-12-28. From the drive of the same day: crashes between other cars, seen ahead of you, belong in the
 game too, by a button or a low chance, so you can practise reacting to one. Q-47 has to cover those, not only your car and
 the cars you hit. Cars that flip are wanted too, as a later slice: the test's model is flat. What follows a crash is F-74.
+
+Specced for the game 2026-12-29 ([docs/specs/F-70-crash-game.md](docs/specs/F-70-crash-game.md)), in three slices: your own crash (Q-59), the traffic past a wreck (Q-60), a crash
+ahead about once per two hours or by F7 (Q-61). A menu toggle stops crashes caused by the traffic, never those from your own driving.
 
 ## F-71 · Logbook
 - status: idea
