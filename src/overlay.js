@@ -68,7 +68,7 @@ export class Overlay {
       while (i < list.length && traffic.dir * list[i].u < sPlayer) i++;
       for (let k = i, n = 0; k < list.length && n < ahead; k++) {
         const veh = list[k];
-        if (veh.isPlayer || !veh.vis) continue;
+        if (veh.isPlayer || !veh.vis || !veh.vis.root.visible) continue; // (F-48: nor one past a tunnel)
         const ds = traffic.dir * veh.u - sPlayer;
         if (ds > rangeA) break;
         out.push(veh);
@@ -76,7 +76,7 @@ export class Overlay {
       }
       for (let k = i - 1, n = 0; k >= 0 && n < behind; k--) {
         const veh = list[k];
-        if (veh.isPlayer || !veh.vis) continue;
+        if (veh.isPlayer || !veh.vis || !veh.vis.root.visible) continue; // (F-48: nor one past a tunnel)
         const ds = sPlayer - traffic.dir * veh.u;
         if (ds > rangeB) break;
         out.push(veh);

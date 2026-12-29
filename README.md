@@ -100,6 +100,11 @@ Everything below is how the simulation works, what to tune, and the tools that c
   joints and the air, under your own tyres when you drive and clear in a standing queue. It is there to look at and
   listen to: no traffic, sign or tool knows about it. `?rail=1` in dev starts you 1.5 km before one, at dusk
   (`?rail=night`, `?rail=day`; `?rail=freight`: at night, before one with a freight train).
+- **The tunnel to the future** (F-48): 7 km down the road you start on it goes in under a river and comes out of a hill people live on,
+  in the other world, always on a dry sunny day; 5 km on a second tunnel brings you back to your own hour and weather. A swell of
+  light covers the change, laid behind the cars so you never lose the one ahead. **Start before the tunnel** in the menu takes you there
+  (in dev also `?tunnel=1`, and `?tunnel=back` for the way home). Where it is: `src/tunnel.js`; its light and what you can see:
+  `src/tunnelView.js`; the tubes, dyke, ship and hill: `src/tunnelScenery.js`. `CONFIG.tunnels` is on in free play only.
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are
@@ -125,6 +130,7 @@ npm run personas
 npm run moments
 npm run bottest
 npm run worldtest
+npm run tunneltest
 npm run junction
 npm run landtest
 npm run railtest
@@ -177,6 +183,12 @@ measures both in dB(A): the train below your tyres at 80 and 100, clear of the e
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may
 reach a future module or read `CONFIG.world`, the guideway spine stops at every bridge and viaduct,
 and nothing below 4.6 m stands outside the median barrier.
+`npm run tunneltest` checks the tunnel to the future (F-48) over five seeds: the stretch from 5.9 to 14.5 km clear of junctions,
+viaducts, railways, landmarks and splits; which world lies where; the verge unchanged and the land rising to the dyke without a step; no
+plant in the way; the guideway in the far land; your car between the tube's walls; ten minutes of traffic each way without a contact.
+`npm run tunnelshots -- <dir>` takes stills of the way through and back, with a braking car 25 m ahead, by day, at dusk in rain and at night
+(`--only=`, `--light=`, `--view=`, `--at=<m>`); with `--drive` it drives through both tunnels at 100 instead and reports the longest
+frames, the shaders made on the way, draw calls and triangles.
 `node tools/shot.js <dir> [day|dusk|night]` takes screenshots in headless Chrome or Edge (run `npm run build` first).
 `npm run perf` (after `npm run build`) times the frame in headless Edge per setting and prints
 draw calls a frame for the main pass and the mirrors; it fails when density 25 goes over the

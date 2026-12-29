@@ -221,7 +221,7 @@ export class TrafficView {
         if (!vis) continue;
         const s = dir * veh.u;
         const ds = s - sPlayer;
-        if (ds > 1700 || ds < -1100) {
+        if (ds > 1700 || ds < -1100 || (this.shows && !this.shows(s))) { // (F-48: past a tunnel's portal)
           vis.root.visible = false;
           continue;
         }

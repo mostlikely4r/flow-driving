@@ -43,6 +43,8 @@ import { ringsOf, RING, ARM_END } from './junctionDrive.js';
 import { landRow, rowH, landH, estatesNear, ditchS, parcelAt, parcelHash } from './land.js';
 import { plantsFor, onEstate } from './planting.js';
 import { TreeField } from './trees.js';
+import { partAt, worldAt, tunnelAt, nearTunnel, toPortal, railLatAt } from './tunnel.js';
+import { tunnelMaterials, buildTube, buildApproach, TUNNEL_RECEIVE, TUNNEL_CAST } from './tunnelScenery.js';
 import { landmarksNear } from './landmarks.js';
 import { landmarkMaterials, landmarkNight, buildLandmark } from './landmarkScenery.js';
 
@@ -109,7 +111,9 @@ export class Scenery {
     this.rotors = [];
     this.night = false;
     this.mode = null;
-    this.world = CONFIG.world;
+    this.world = CONFIG.world; // yours, at home; F-48: a place's own is worldAt(s, this.world)
+    this.look = CONFIG.world; // the world you are in: the tints and lamps follow it
+    this.shown = null; // F-48: the parts of the road you can see from here (tunnel.js partAt; null: all)
     this.sPlayer = 0;
     this.time = 0;
     this.makeMaterials();
@@ -238,6 +242,7 @@ export class Scenery {
     landmarkMaterials(M); // F-68: the far landmarks' glass and lights
     // the promised world's pieces (F-48), so a bucket name is also a material
     futureMaterials(M, conc);
+    if (CONFIG.tunnels) tunnelMaterials(M);
     // colours the world switch tints (the tint is a multiply on the material)
     this.baseTint = { grass: M.grass.color.getHex(), land: M.land.color.getHex(), lamp: M.lampHead.emissive.getHex() };
   }
@@ -253,8 +258,8 @@ export class Scenery {
   }
 
   /** F-48: the promised world's guideway is over the median here (3+ lanes). */
-  promisedTrack() {
-    return this.world === 'promised' && trackOn();
+  promisedTrack(s) {
+    return worldAt(s, this.world) === 'promised' && trackOn();
   }
 
   /**
@@ -262,12 +267,13 @@ export class Scenery {
    * world the posts stand on the guideway's parapets, so none at a bridge deck.
    */
   lampAt(s, salt = this.saltAt(s)) {
+    if (tunnelAt(s) || (this.shown && !this.shown.has(partAt(s)))) return false; // (F-48)
     if (salt && this.route && this.route.splits) {
       // (a branch has no lamps before its oncoming carriageway joins)
       const sp = chunkSplit(this.route, this.route.edgeAt(s), s - 1, s + 1);
       if (sp && sp.noLamp(s)) return false;
     }
-    return this.litAt(s, salt) && !(this.promisedTrack() && nearBridge(s, 4));
+    return this.litAt(s, salt) && !(this.promisedTrack(s) && nearBridge(s, 4));
   }
 
   /** F-48 slice 1b: the convoys, written into the traffic view's batches. */
@@ -309,7 +315,7 @@ export class Scenery {
     M.poolWhite.opacity = night ? 0.18 : 0.06;
     // the promised world lights with cool white instead of sodium
     this.applyWorldTint();
-    futureNight(M, mode, this.world === 'promised');
+    futureNight(M, mode, this.look === 'promised');
     landmarkNight(M, mode);
     for (const ch of this.chunks.values()) for (const m of ch.signMats) m.emissiveIntensity = night ? m.userData.nightE : 0;
     this.signNightFactor = night;
@@ -322,12 +328,26 @@ export class Scenery {
    * one replaced only once its new version exists, so no stretch of road goes
    * bare behind the flash.
    */
-  setWorld(w, sPlayer = null) {
+  setWorld(w, sPlayer = null, look = w) {
     if (w === this.world) return;
     this.world = w;
+    this.look = look;
     this.convoys.setWorld(w);
     if (this.mode) this.setNight(this.mode);
     if (sPlayer != null) this.rebuild(sPlayer);
+  }
+
+  /** F-48: which parts of the road can be seen from here: chunks and plants past a portal go dark. */
+  setShown(parts) {
+    if (this.shown === parts) return;
+    this.shown = parts;
+    for (const ch of this.chunks.values()) this.showChunk(ch);
+  }
+
+  showChunk(ch) {
+    const on = !this.shown || this.shown.has(ch.part);
+    ch.group.visible = on;
+    this.trees.hide(ch.key, !on);
   }
 
   rebuild(sPlayer) {
@@ -363,12 +383,15 @@ export class Scenery {
     this.chunks.delete(key);
     if (old) this.dispose(old);
     this.stale.delete(key);
-    this.chunks.set(key, this.buildChunk(w.i, w.R, key));
+    const ch = this.buildChunk(w.i, w.R, key);
+    ch.part = partAt((w.i + 0.5) * CHUNK);
+    this.chunks.set(key, ch);
+    this.showChunk(ch);
   }
 
   /** Grass and fields take the promised world's colour; lamps turn cool white. */
   applyWorldTint() {
-    const promised = this.world === 'promised';
+    const promised = this.look === 'promised';
     const M = this.M;
     M.grass.color.set(promised ? 0xd4e3a9 : this.baseTint.grass);
     M.land.color.set(promised ? 0xd6f4bc : this.baseTint.land);
@@ -465,6 +488,15 @@ export class Scenery {
       this.scene.add(group);
       return ch;
     }
+    if (tunnelAt(s0 + CHUNK / 2)) { // F-48: a stretch of the two tubes, and nothing else
+      buildTube({ s0, s1, bucket, local, n });
+      this.trees.set(key, []);
+      this.addMeshes(B, group);
+      this.scene.add(group);
+      return ch;
+    }
+    const world = worldAt(s0 + CHUNK / 2, this.world);
+    const byTunnel = nearTunnel(s0, s1), closeIn = (s) => byTunnel && toPortal(s) < 190; // F-48: where the walls take the verge
 
     const E = pavementEdge(n);
     const G = guardrailLat(n);
@@ -609,7 +641,7 @@ export class Scenery {
 
     // ---- the promised world (F-48): the guideway over the median and the left
     // lanes, on Y-pillars in the barrier. Same chunk group, same buckets.
-    if (this.world === 'promised' && !inSplitZone(s0, s1)) buildTrack({ s0, s1, bucket, mat, road, ox, oz });
+    if (world === 'promised' && (byTunnel || !inSplitZone(s0, s1))) buildTrack({ s0, s1, bucket, mat, road, ox, oz });
 
     // ---- verges, ditches, fields, guardrails on both sides
     // (F-68: the verge to 16 m past the asphalt is as it was; beyond it lies land.js's
@@ -617,8 +649,9 @@ export class Scenery {
     // row's asphalt edge and stop at the separator between the two roads.)
     for (const sg of [1, -1]) this.buildLand(sg, { rows, bucket, ox, oz, salt, edgeOf: sg > 0 ? bR : (R) => -bL(R), clipOf: sg > 0 ? (R) => cR(R, Infinity) : (R) => -cL(R, -Infinity) });
     if (!SP) {
-      sweep(bucket('water'), [[E + 7.6, -0.98], [E + 12, -0.98]], () => [0, 0]);
-      sweep(bucket('water'), [[-E - 12, -0.98], [-E - 7.6, -0.98]], () => [0, 0]);
+      const wet = byTunnel ? rows.filter((R) => toPortal(clamp(R.s, s0 + 0.01, s1 - 0.01)) > 165) : rows;
+      sweep(bucket('water'), [[E + 7.6, -0.98], [E + 12, -0.98]], () => [0, 0], wet);
+      sweep(bucket('water'), [[-E - 12, -0.98], [-E - 7.6, -0.98]], () => [0, 0], wet);
     } else {
       sweep(bucket('water'), [[(R) => cR(R, bR(R) + 7.6), -0.98], [(R) => cR(R, bR(R) + 12), -0.98]], () => [0, 0]);
       sweep(bucket('water'), [[(R) => cL(R, bL(R) - 12), -0.98], [(R) => cL(R, bL(R) - 7.6), -0.98]], () => [0, 0]);
@@ -630,6 +663,14 @@ export class Scenery {
     const RAIL = [[0, 0.45], [-0.08, 0.51], [-0.03, 0.6], [-0.08, 0.69], [0, 0.76]];
     const railR = SP ? RAIL.map(([l, y]) => [(R) => gR(R) + l, y]) : RAIL.map(([l, y]) => [G + l, y]);
     const railL = SP ? RAIL.map(([l, y]) => [(R) => gL(R) - l, y]).reverse() : railR.map(([l, y]) => [-l, y]).reverse();
+    const gIn = (s) => railLatAt(clamp(s, s0 + 0.01, s1 - 0.01), G, oe); // F-48: towards a tunnel it moves in to the tube's wall
+    if (byTunnel) {
+      buildApproach({ s0, s1, bucket, local, n, salt });
+      RAIL.forEach(([l, y], i) => {
+        railR[i] = [(R) => gIn(R.s) + l, y];
+        railL[RAIL.length - 1 - i] = [(R) => -gIn(R.s) - l, y];
+      });
+    }
     // the right-hand guardrail stops where a ramp road leaves or joins the
     // motorway: the junction road's own rail takes over there
     const railGap = (sg) => {
@@ -662,8 +703,8 @@ export class Scenery {
     for (let s = Math.ceil(Math.max(s0, sFrom) / 4) * 4; s < s1; s += 4) {
       const p = road.sample(s);
       const m = SP ? SP.mods(s) : null;
-      const gr = m ? Math.min(G + m.xr, m.rR) : G;
-      const gl = m ? G + m.xl : G;
+      const gr = m ? Math.min(G + m.xr, m.rR) : byTunnel ? gIn(s) : G;
+      const gl = m ? G + m.xl : byTunnel ? gIn(s) : G;
       const leftOk = !m || m.railL;
       for (const sg of [1, -1]) {
         if (sg > 0 && inGap(s, railGapsR)) continue;
@@ -690,7 +731,7 @@ export class Scenery {
       if (sm && sm.rR < G - 0.01) continue; // (just past a split's nose: no verge for a board)
       // (F-63: where a ramp road runs beside the rail its verge is the ramp's;
       // a second post stood there behind the ramp's own)
-      if (inGap(s, railGapsR)) continue;
+      if (inGap(s, railGapsR) || closeIn(s)) continue;
       const p = road.sample(s, {});
       const hm = Math.round(s / 100) + 600;
       const text = `${Math.floor(hm / 10)},${hm % 10}`;
@@ -723,7 +764,7 @@ export class Scenery {
       const inChunk = (s) => s >= s0 && s < s1 && s >= sFrom && !inSplitZone(s, s);
       const sOver = overpassS(K);
       // a junction brings its own bridge; no random viaduct on top of it
-      if (sOver != null && inChunk(sOver)) this.overpass(sOver, local, bucket, ox, oz, K, { noMedian: this.promisedTrack() });
+      if (sOver != null && inChunk(sOver)) this.overpass(sOver, local, bucket, ox, oz, K, { noMedian: this.promisedTrack(sOver) });
       // matrix signs every 500 m (see msi.js for what they show)
       for (const sMatrix of [K * 1000 + 160, K * 1000 + 660]) if (inChunk(sMatrix)) this.matrixGantry(sMatrix, group, ch, ox, oz, bucket, K, n);
       const sAnwb = K * 1000 + 860;
@@ -736,15 +777,15 @@ export class Scenery {
     // markings and signs. Each piece is built in the chunk that holds its s.
     for (const j of junc) this.junctionPieces(j, s0, s1, { local, bucket, group, ch, ox, oz, road, rows, sweep });
     // the promised world's branches off the guideway at some junctions
-    if (this.world === 'promised') for (const j of junc) buildBranches(j, s0, s1, { bucket, mat, road, ox, oz });
+    if (world === 'promised') for (const j of junc) buildBranches(j, s0, s1, { bucket, mat, road, ox, oz });
 
     // ---- lighting (lit stretches)
     if (this.litAt(s0, salt)) {
       const pool = bucket('pool');
       const lamps = bucket('lampHead');
-      const onParapet = this.promisedTrack();
+      const onParapet = this.promisedTrack(s0 + CHUNK / 2);
       for (let s = Math.ceil(Math.max(s0, sFrom) / LAMP_EVERY) * LAMP_EVERY; s < s1; s += LAMP_EVERY) {
-        if (!this.litAt(s, salt) || (this.promisedTrack() && nearBridge(s, 4)) || (SP && SP.noLamp(s))) continue;
+        if (!this.litAt(s, salt) || (onParapet && nearBridge(s, 4)) || (SP && SP.noLamp(s))) continue;
         const p = road.sample(s, {});
         const x = p.x - ox, z = p.z - oz;
         if (onParapet) parapetLamp(posts, lamps, mat, p, x, z, s);
@@ -770,7 +811,7 @@ export class Scenery {
     for (const sg of [1, -1]) {
       // (F-63: not where a junction's ramps, boards and signs stand: a wall ran
       // through them)
-      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !(SP && inSplitZone(s0, s1)) && junc.length === 0 &&
+      if (hs(Math.floor(s0 / 1200), sg > 0 ? 5 : 6) < 0.16 && !((SP || byTunnel) && inSplitZone(s0, s1)) && junc.length === 0 &&
         !(sg < 0 && tracks.length) && // (F-49: nor between you and a railway)
         !rows.some((R) => landRow(R.s, sg, salt).enc > 0)) { // (F-68: nor in front of a bank and its belt)
         const wl = G + 2.6;
@@ -803,7 +844,7 @@ export class Scenery {
     }
     this.buildDitches(s0, s1, { bucket, local, E, salt, shut, noRoad: tracks.length > 0 });
     for (const sg of [1, -1]) {
-      if (rng() < 0.22) {
+      if (rng() < 0.22 && !byTunnel) {
         const fs = s0 + rng() * CHUNK, fd = 70 + rng() * 160, fl = sg * (E + fd);
         const row = landRow(fs, sg, salt);
         const clear = row.enc === 0 && !(row.dyke > 0 && Math.abs(fd - row.dykeD) < 45); // (F-68: on the flat, not on a dyke)
@@ -859,7 +900,7 @@ export class Scenery {
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
-    if (hs(tb, 31) < 0.4) {
+    if (hs(tb, 31) < 0.4 && !byTunnel) { // (F-48: the hills and the dykes have the skyline there)
       const sg = hs(tb, 32) < 0.5 ? 1 : -1;
       const latBase = sg * (380 + hs(tb, 33) * 450);
       for (let s = Math.ceil(Math.max(s0, sFrom) / 420) * 420; s < s1; s += 420) {
@@ -874,17 +915,22 @@ export class Scenery {
     }
 
     // ---- assemble meshes
-    for (const [name, b] of Object.entries(B)) {
-      if (b.empty) continue;
-      const mesh = new THREE.Mesh(b.build(), this.M[name]);
-      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'land', 'concrete', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE].includes(name);
-      mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', ...FUTURE_CAST].includes(name);
-      if (name === 'pool' || name === 'poolWhite') mesh.renderOrder = 4;
-      group.add(mesh);
-    }
+    this.addMeshes(B, group);
     for (const m of ch.signMats) m.emissiveIntensity = this.night ? m.userData.nightE : 0;
     this.scene.add(group);
     return ch;
+  }
+
+  /** One mesh per material of what a chunk collected. */
+  addMeshes(B, group) {
+    for (const [name, b] of Object.entries(B)) {
+      if (b.empty) continue;
+      const mesh = new THREE.Mesh(b.build(), this.M[name]);
+      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'land', 'concrete', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE, ...TUNNEL_RECEIVE].includes(name);
+      mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', ...FUTURE_CAST, ...TUNNEL_CAST].includes(name);
+      if (name === 'pool' || name === 'poolWhite') mesh.renderOrder = 4;
+      group.add(mesh);
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1553,7 +1599,8 @@ export class Scenery {
     const b = bucket('land', true);
     const LR = rows.map((R) => landRow(R.s, sg, salt));
     const D = [0, 1.5, 5, 8.5, 11, 14.5, 16, 17];
-    if (LR.some((r) => r.enc > 0)) D.push(18.5, 20.5, 23, 26, 29, 31, 33, 35, 38, 43, 50, 58, 67, 78, 92);
+    if (LR.some((r) => r.river)) D.push(18.5, 21, 24, 28, 33, 40, 50, 62, 76, 92, 110, 128, 145, 200, 250);
+    else if (LR.some((r) => r.enc > 0)) D.push(18.5, 20.5, 23, 26, 29, 31, 33, 35, 38, 43, 50, 58, 67, 78, 92);
     else D.push(50, 92);
     if (LR.some((r) => r.dyke > 0)) for (let d = 145; d <= 250; d += 3.5) D.push(d);
     D.push(300, 308, 315, 322, 332);

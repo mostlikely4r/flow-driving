@@ -138,10 +138,10 @@ export function playerLimit(sim) {
   const p = sim.player;
   if (sim.net && sim.net.away) return sim.net.limit(); // F-31: 80, or 60 on a small road
   // F-65: on the other carriageway there are no matrix signs of yours: the road's own limit
-  if (p.dir < 0) return speedLimitKmh();
+  if (p.dir < 0) return sim.hour ? classLimit(sim.route.edgeAt(p.s), sim.hour) : speedLimitKmh();
   const lim = sim.msi ? sim.msi.limitAt(p.s, p.lane) : null;
   // F-30: the class of the road you are on sets the limit (the narrow class: 100 at all hours)
-  const base = sim.route ? classLimit(sim.route.edgeAt(p.s)) : speedLimitKmh();
+  const base = sim.route ? classLimit(sim.route.edgeAt(p.s), sim.hour || CONFIG.timeOfDay) : speedLimitKmh();
   return lim != null ? Math.min(lim, base) : base;
 }
 

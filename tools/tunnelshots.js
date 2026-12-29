@@ -1,0 +1,139 @@
+// F-48: stills of the tunnel to the future, and the frames of one drive through it.
+// Usage: node tools/tunnelshots.js [out=shots/tunnel] [--only=<part of a name>] [--light=day|dusk-rain|night|...] [--density=14] [--drive]
+//   the stills: on the way in, in the tube, before and after the opening, the hill in the mirror, and the same going home;
+//   each with a car 25 m ahead that brakes, so its lamps can be judged against the light
+//   --view=chase|bonnet  from another place than the seat;  --at=<metres>,... your own places (in the far land from there)
+//   --world=promised  that one at home;  --set='{"lanes":2}'  any other setting
+//   --drive  no stills: drive through both tunnels at 100 and report the frames, draw calls and triangles
+// Builds the working tree in a temp folder first. Needs Edge or Chrome.
+import puppeteer from 'puppeteer-core';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build, preview } from 'vite';
+import { browserPath } from './lib/browser.js';
+import { TUNNEL as T } from '../src/tunnel.js';
+
+const args = process.argv.slice(2);
+const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
+const out = args.find((a) => !a.startsWith('--')) ?? 'shots/tunnel';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+mkdirSync(out, { recursive: true });
+// [name, where, where you came from]
+const SHOTS = [
+  ['01-dyke-900', T.a - 900], ['02-dyke-200', T.a - 200], ['03-dyke-60', T.a - 60], ['04-in-40', T.a + 40], ['05-mid', T.a + 200], ['06-rings', T.b - 180],
+  ['07-end-150', T.b - 150], ['08-end-60', T.b - 60], ['09-end-10', T.b - 10], ['10-out-50', T.b + 50, T.b - 1], ['11-out-500', T.b + 500, T.b - 1],
+  ['12-far', T.b + 2500, T.b - 1], ['13-hill-900', T.c - 900, T.b - 1], ['14-hill-200', T.c - 200, T.b - 1], ['15-back-mid', T.c + 250, T.b - 1],
+  ['16-home-150', T.d - 150, T.b - 1], ['17-home-60', T.d - 60, T.b - 1], ['18-home-10', T.d - 10, T.b - 1], ['19-home-out-50', T.d + 50, T.d - 1], ['20-home-out-500', T.d + 500, T.d - 1],
+].filter(([n]) => !flags.only || String(flags.only).split(',').some((o) => n.includes(o)));
+if (flags.at) SHOTS.splice(0, 99, ...String(flags.at).split(',').map((s) => [`at-${s}`, +s, +s > T.b && +s < T.d ? T.b - 1 : null]));
+const LIGHTS = String(flags.light || 'day,dusk-rain,night').split(',');
+
+const temp = mkdtempSync(join(tmpdir(), 'flow-tunnel-'));
+let server, browser, failed = 0;
+try {
+  await build({ logLevel: 'error', build: { outDir: join(temp, 'dist') } });
+  server = await preview({ logLevel: 'error', build: { outDir: join(temp, 'dist') }, preview: { port: 4811, strictPort: false, host: '127.0.0.1' } });
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
+  browser = await puppeteer.launch({
+    executablePath: browserPath(), headless: 'new',
+    args: ['--use-angle=d3d11', '--enable-webgl', '--ignore-gpu-blocklist', '--window-size=1280,720'],
+    defaultViewport: { width: 1280, height: 720 },
+  });
+  for (const light of LIGHTS) {
+    const ctx = await browser.createBrowserContext();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push('error: ' + m.text()));
+    const cfg = { seed: 7, overlay: 'off', laneMap: 0, trafficDensity: +(flags.density || (flags.drive ? 25 : 14)), timeOfDay: light.split('-')[0], rain: light.includes('rain'), ...(flags.world && { world: flags.world }), ...(flags.set && JSON.parse(flags.set)) };
+    await page.evaluateOnNewDocument((c) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(c)), cfg);
+    await page.goto(`${url}?dev&tunnel=${flags.drive === 'back' ? 'back' : 1}`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForFunction(() => window.__game, { timeout: 60000 });
+    await sleep(2500);
+    await page.mouse.click(640, 360);
+    await sleep(500);
+    if (flags.drive) await drive(page, light);
+    if (flags.view) await page.evaluate((v) => window.__game.setView(v), flags.view);
+    if (!flags.drive) for (const [name, s, from] of SHOTS) {
+      await page.evaluate((x, from, T) => {
+        const g = window.__game;
+        // (the look is that of the land you last came out in)
+        g.tunnelView.lastS = null;
+        g.teleport(from == null ? T.a - 300 : from < T.c ? T.b + 1 : T.c - 300);
+        return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (from != null && from > T.c) { g.tunnelView.lastS = null; g.teleport(T.d + 1); requestAnimationFrame(() => { g.teleport(x); r(); }); } else { g.teleport(x); r(); }
+        })));
+      }, s, from ?? null, T);
+      // hold the picture: nobody moves, one car ahead brakes in your lane and one beside it signals
+      await page.evaluate(() => {
+        const g = window.__game, p = g.player, t = g.traffic;
+        t.step = () => {}; g.oncoming.step = () => {};
+        const keep = t.vehicles.filter((v) => v.lane >= 0 && v.u > p.u + 60);
+        const cars = t.vehicles.filter((v) => v.type === 'car' && v.lane >= 0);
+        for (const v of t.vehicles) if (!keep.includes(v) && Math.abs(v.u - p.u) < 60) v.u = p.u - 400 - Math.random() * 50;
+        const [a, b] = cars;
+        if (a) Object.assign(a, { u: p.u + 25, lane: p.lane, latLocal: p.latLocal, brake: true, v: 0 });
+        if (b) Object.assign(b, { u: p.u + 52, latLocal: p.latLocal + 3.5, indicator: -1, brake: false, v: 0 });
+        p.v = 0; p.cc.on = false;
+      });
+      await sleep(900);
+      await page.screenshot({ path: `${out}/${light}-${name}.png` });
+      const info = await page.evaluate(() => { const v = window.__game.tunnelView; return { white: +v.white.toFixed(2), inside: +v.inside.toFixed(2), far: v.far }; });
+      console.log(light.padEnd(10), name.padEnd(16), JSON.stringify(info));
+    }
+    if (errors.length) console.log(light, errors.slice(0, 6).join('\n  '));
+    failed += errors.length ? 1 : 0;
+    await ctx.close();
+  }
+} finally {
+  if (browser) await browser.close();
+  if (server) await new Promise((r) => server.httpServer.close(r));
+  rmSync(temp, { recursive: true, force: true });
+}
+process.exit(failed ? 1 : 0);
+
+/** Both tunnels at 100, the far land skipped: the longest frames and where, the most calls and triangles. */
+async function drive(page, light) {
+  for (const [name, from, to] of [['tunnel 1', T.a - 150, T.b + 250], ['tunnel 2', T.c - 150, T.d + 250]].slice(flags.drive === 'back' ? 1 : 0)) {
+    const r = await page.evaluate(async (from, to) => {
+      const g = window.__game, p = g.player, info = g.renderer.info;
+      if (Math.abs(p.s - from) > 400) g.teleport(from);
+      p.placeInLane(1, 100);
+      info.autoReset = false;
+      let last = performance.now(), top = { calls: 0, tris: 0 };
+      const slow = [], all = [], made = [];
+      let known = new Set(info.programs.map((q) => q.cacheKey));
+      const white = [];
+      await new Promise((done) => {
+        const tick = () => {
+          const now = performance.now(), ms = now - last;
+          last = now;
+          if (p.s > from + 40) {
+            all.push(ms);
+            // (a shader made on the way is a hitch: which, and where)
+            for (const q of info.programs) if (!known.has(q.cacheKey)) {
+              known.add(q.cacheKey);
+              made.push(`${Math.round(p.s)} ${q.type || q.name}`);
+            }
+            if (ms > 40) slow.push([Math.round(ms), Math.round(p.s)]);
+            if (info.render.calls > top.calls) top = { ...top, calls: info.render.calls, callsAt: Math.round(p.s) };
+            if (info.render.triangles > top.tris) top = { ...top, tris: info.render.triangles, trisAt: Math.round(p.s) };
+            white.push([+p.s.toFixed(1), +g.tunnelView.white.toFixed(3)]);
+          }
+          info.reset();
+          if (p.s < to && all.length < 9000) requestAnimationFrame(tick);
+          else done();
+        };
+        requestAnimationFrame(tick);
+      });
+      info.autoReset = true;
+      let ups = 0, was = 0;
+      for (const [, w] of white) { if (w > 0.02 && was <= 0.02) ups++; was = w; }
+      slow.sort((a, b) => b[0] - a[0]);
+      all.sort((a, b) => a - b);
+      return { frames: all.length, median: +all[all.length >> 1].toFixed(1), slow: slow.slice(0, 8), made, top, ups, limit: document.body.innerText.match(/\b(100|130)\b/)?.[0], kmh: Math.round(p.v * 3.6) };
+    }, from, to);
+    console.log(light, name, JSON.stringify(r));
+  }
+}

@@ -861,7 +861,7 @@ Gentle "driving style" feedback through other drivers' reactions, such as being 
 hogging a lane, instead of a score. (From the old parking lot.)
 
 ## F-48 · Toekomstflitsen: the promised now
-- status: specced
+- status: building
 - priority: P3
 - effort: XL
 - plan: docs/specs/F-48-tunnel.md
@@ -941,6 +941,12 @@ come out of a terraced hill; a swell of white light covers the change, and then 
 airliner that is one thick wing overhead, a new speed for everybody. The other way, everything is the past again. A few old things stay
 in the future. Specced in four slices (Q-62 to Q-65). After it a car train through the same tunnel (F-80); driving up the guideway
 comes later still. The guideway's own plan is [F-48-toekomstflitsen.md](docs/specs/F-48-toekomstflitsen.md).
+
+Built 2026-12-29, slice 1 (Q-62): the tunnel, both ways. At 7 km the land rises to a river dyke with a barge on it, and the road goes in
+under it: a tiled tube with lamps and green exits, then pale concrete rings, and out of a hill of overgrown terraces with laundry and
+bicycles, in the other world on a sunny day. At 12.8 km a second hill takes you back to your own hour and weather. The opening grows into a
+swell of white that follows your distance and lies behind the cars; the world changes in the one frame at its top. Sound closes in inside the tube.
+"Start before the tunnel" in the menu. New `npm run tunneltest` and `npm run tunnelshots`. The cars are still today's (slice 2).
 
 ## F-49 · Rail line beside the motorway
 - status: built

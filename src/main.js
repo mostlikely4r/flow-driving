@@ -40,6 +40,8 @@ import { CastViewer } from './castViewer.js';
 import { Journal, clock as clockText, sendJournal, journalHash } from './journal.js';
 import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
+import { TUNNEL, tunnelAt, otherWorld } from './tunnel.js';
+import { TunnelView } from './tunnelView.js';
 import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, classLimit } from './session.js';
 
 // ---------------------------------------------------------------- renderer
@@ -115,6 +117,21 @@ if (!REPLAY && !SCENARIO) CONFIG.splits = true;
 if (!REPLAY && !SCENARIO) CONFIG.junctionDrive = true;
 // F-31: ...and an N-road starts at each of their roundabouts
 if (!REPLAY && !SCENARIO) CONFIG.nroads = true;
+// F-48: ...and the tunnel to the future lies 7 km down the road you start on
+if (!REPLAY && !SCENARIO) CONFIG.tunnels = true;
+// The menu's "Start before the tunnel" leaves a note for the reload; ?tunnel=1 does the same,
+// ?tunnel=back starts in the far land, before the tunnel home.
+const TUNNEL_START = (() => {
+  if (!CONFIG.tunnels) return null;
+  let asked = PARAMS.get('tunnel');
+  try {
+    if (sessionStorage.getItem('flow.tunnel')) asked = '1';
+    sessionStorage.removeItem('flow.tunnel');
+  } catch {
+    /* no storage, no note */
+  }
+  return asked == null || asked === '0' ? null : asked === 'back' ? TUNNEL.c - 1200 : TUNNEL.clearA;
+})();
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
 const scenery = new Scenery(scene, road, renderer);
@@ -218,7 +235,7 @@ function updateStreetLamps(night, dusk) {
   if (!on) return;
   // glowing lamp heads, both carriageways, receding into the distance
   const k = night ? 1 : 0.4;
-  const lampCol = CONFIG.world === 'promised' ? COOL : SODIUM;
+  const lampCol = scenery.look === 'promised' ? COOL : SODIUM;
   for (let sl = base - 4 * LAMP_EVERY; sl < s + 1600; sl += LAMP_EVERY) {
     if (!scenery.lampAt(sl)) continue;
     const p = road.sample(sl);
@@ -527,6 +544,10 @@ if (RAIL_START) {
   player.s = Math.max(0, st.s0 - 1500);
   player.placeInLane(player.lane, 100);
 }
+if (TUNNEL_START != null) {
+  player.s = TUNNEL_START;
+  player.placeInLane(1, 100);
+}
 function startScenario() {
   if (SCENARIO.player.s != null) player.s = SCENARIO.player.s; // start at the junction's own place
   player.placeInLane(SCENARIO.player.lane, SCENARIO.player.kmh);
@@ -601,9 +622,20 @@ const TIME_TOAST = {
   night: 'Night · limit 130',
 };
 
-function applyTime(m) {
-  mode = m;
-  env.setMode(m, CONFIG.world);
+// F-48: in the far land it is always a dry day in the other world, whatever you chose at home;
+// your own choices stay in CONFIG and are back when you are.
+const inFar = () => !!(tunnelView && tunnelView.far);
+const lookWorld = () => (inFar() ? otherWorld(CONFIG.world) : CONFIG.world);
+const lookRain = () => CONFIG.rain && !inFar();
+let homeMode = null;
+
+function applyTime(home = homeMode) {
+  homeMode = home;
+  const m = (mode = inFar() ? 'day' : home);
+  sim.hour = inFar() ? m : null;
+  env.setMode(m, lookWorld(), lookRain());
+  // (F-48: the light past the next opening is made ready now, not in the frame you come out)
+  if (CONFIG.tunnels) inFar() ? env.envFor(home, CONFIG.world, !!CONFIG.rain) : env.envFor('day', otherWorld(CONFIG.world), false);
   scenery.setNight(m);
   applyTimeSim(sim, m);
   // the other carriageway: visuals only here, it never touches your lane
@@ -615,16 +647,27 @@ function applyTime(m) {
   glow.mat.uniforms.uFade.value = m === 'night' ? 1 / 2600 : 1 / 900;
   spray.setMode(m);
 }
+let tunnelView = null; // (made below, once there is a world to look at)
 applyTime(CONFIG.timeOfDay);
 
 /** F-24: rain on or off: the drivers (both carriageways), the sky, the spray, the wipers. */
 function applyWeather(v) {
   CONFIG.rain = !!v;
-  applyWeatherSim(sim, CONFIG.rain);
-  oncoming.setWet(CONFIG.rain);
-  env.setRain(CONFIG.rain);
-  spray.mesh.visible = CONFIG.rain;
-  applyTime(mode);
+  const wet = lookRain();
+  applyWeatherSim(sim, wet);
+  oncoming.setWet(wet);
+  spray.mesh.visible = wet;
+  applyTime();
+}
+
+/** F-48: out of a tunnel in the other land: its world, its hour and its weather, in this one frame. */
+function applyLook() {
+  scenery.look = lookWorld();
+  applyWeather(CONFIG.rain);
+  wetK = lookRain() ? 1 : 0;
+  hud.setWorld(CONFIG.world);
+  tintGround(lookWorld());
+  streetLampColor(lookWorld());
 }
 applyWeather(CONFIG.rain);
 hud.setView(VIEW_NAMES[VIEWS[viewIdx]]);
@@ -638,21 +681,21 @@ let swapping = false;
 function applyWorld(w) {
   CONFIG.world = w;
   saveSetting('world', w);
-  env.setWorld(w);
   // the nearby chunks are rebuilt now (the flits covers the hitch), the rest stream in
-  scenery.setWorld(w, motorwayS(sim));
-  applyTime(mode);
+  scenery.setWorld(w, motorwayS(sim), lookWorld());
+  applyTime();
   hud.setWorld(w);
-  tintGround(w);
-  streetLampColor(w);
+  tintGround(lookWorld());
+  streetLampColor(lookWorld());
 }
 
 /** The flits: a short white flash, so the swap and the rebuild happen out of sight. */
 function swapWorld(w) {
   if (w === CONFIG.world || swapping) return;
+  if (!(sim.net && sim.net.away) && tunnelAt(player.s)) return; // F-48: a tube is in neither world
   const done = () => {
     applyWorld(w);
-    hud.toast(w === 'promised' ? 'De beloofde wereld' : 'De wereld zoals hij werd');
+    hud.toast(lookWorld() === 'promised' ? 'De beloofde wereld' : 'De wereld zoals hij werd');
   };
   if (paused) {
     done();
@@ -673,10 +716,23 @@ function swapWorld(w) {
 
 // prebuild nearby scenery
 scenery.update(player.s, 999);
+if (CONFIG.tunnels) {
+  tunnelView = new TunnelView({
+    scene, renderer, road, scenery, env, bloom, cockpit, own: [playerVis.root],
+    vehicles: () => (view.inst ? view.inst.mainMeshes() : []),
+  });
+  scenery.convoys.shows = view.shows = tunnelView.shows;
+  if (tunnelView.place(player.s)) applyLook();
+}
 
 hud.buildMenu((key, v) => {
-  if (key === 'timeOfDay') applyTime(v);
-  else if (key === 'rain') applyWeather(v);
+  if (key === 'timeOfDay') {
+    applyTime(v);
+    if (inFar()) hud.toast(`Back home: ${TIME_TOAST[v]}`);
+  } else if (key === 'rain') {
+    applyWeather(v);
+    if (inFar()) hud.toast(`Back home: ${v ? 'rain' : 'dry'}`);
+  }
   else if (key === 'world') swapWorld(v);
   else if (key === 'trafficDensity') traffic.density = v;
   else if (key === 'oncomingDensity') oncoming.density = v;
@@ -690,7 +746,7 @@ hud.buildMenu((key, v) => {
   else if (key === 'fov') {
     camera.fov = v;
     camera.updateProjectionMatrix();
-  } else if (key === 'bloom') applyTime(mode);
+  } else if (key === 'bloom') applyTime();
   else if (key === 'speeders' || key === 'middleLaneHoggers' || key === 'truckOvertakeEagerness' || key === 'politeness' || key === 'anticipation' || key === 'speedSpreadKmh')
     hud.toast('Applies to newly spawned traffic');
 });
@@ -724,6 +780,18 @@ startEl.addEventListener('click', () => {
   startJournal();
 });
 document.getElementById('btnresume').onclick = () => setPaused(false);
+if (CONFIG.tunnels) {
+  const b = document.getElementById('btntunnel');
+  b.classList.remove('hidden');
+  b.onclick = () => {
+    try {
+      sessionStorage.setItem('flow.tunnel', '1');
+    } catch {
+      /* then it is a plain restart */
+    }
+    location.reload();
+  };
+}
 document.getElementById('btnend').onclick = () => openDebrief();
 document.getElementById('btnsavejournal').onclick = () => saveDrive(false);
 document.getElementById('btnskipjournal').onclick = () => saveDrive(true);
@@ -740,7 +808,7 @@ function startJournal() {
     profile: null,
     seed: CONFIG.seed,
     scenario: SCENARIO_NAME || null,
-    timeOfDay: mode,
+    timeOfDay: homeMode,
     limitKmh: traffic.limitKmh,
     playerLen: player.len,
     player,
@@ -945,10 +1013,10 @@ function handlePresses(pad) {
         break;
       case 'KeyN': {
         const order = ['day', 'grey', 'dusk', 'night'];
-        const next = order[(order.indexOf(mode) + 1) % order.length];
+        const next = order[(order.indexOf(homeMode) + 1) % order.length];
         saveSetting('timeOfDay', next);
         applyTime(next);
-        hud.toast(TIME_TOAST[next]);
+        hud.toast(inFar() ? `Back home: ${TIME_TOAST[next]}` : TIME_TOAST[next]);
         break;
       }
       case 'F9':
@@ -1171,6 +1239,8 @@ function updateCamera(dt, pad) {
 
 // ---------------------------------------------------------------- per-frame
 let last = performance.now();
+const _t = {};
+const _tan = (r, s) => r.sample(s, _t);
 const camWorld = new THREE.Vector3();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1238,8 +1308,12 @@ function frame(now) {
   }
 
   // ----- visuals
-  const night = mode !== 'day';
-  const lights = player.lightsOn;
+  // F-48: out of a tunnel the look of everything changes in this one frame, by the car's place
+  const away = !!(sim.net && sim.net.away);
+  if (tunnelView && !away && tunnelView.place(player.s)) applyLook();
+  const inTube = !!tunnelView && !away && !!tunnelAt(player.s);
+  const night = mode !== 'day' || inTube; // (lamps on)
+  const lights = player.lightsOn || inTube;
   // the body on its springs (player.body: pedals, the ground, a knock)
   TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch, player.body.roll, player.y + player.body.heave);
   playerVis.wheels.roll.y = player.wheelAngle;
@@ -1260,7 +1334,8 @@ function frame(now) {
     const f = Math.pow(clamp(near / 32, 0.1, 1), 1.3);
     headDim += (f - headDim) * Math.min(1, dt * 5);
   }
-  for (const l of headLows) l.intensity = lights ? 26 * headDim : 0;
+  const dark = tunnelView ? 1 - tunnelView.white : 1; // (F-48: against the white the cars ahead are dark shapes)
+  for (const l of headLows) l.intensity = lights ? 26 * headDim * dark : 0;
   {
     const bu = scenery.M.marking.userData.beam;
     bu.uBeamPos.value.set(player.x, player.y, player.z);
@@ -1274,6 +1349,11 @@ function frame(now) {
   updateCamera(dt, ctl.pad);
   playerVis.root.updateMatrixWorld(true);
   camera.getWorldPosition(camWorld);
+  // (F-48: spray and wipers stop at the portal; the wet land behind you stays wet as long as you can see it)
+  if (tunnelView) tunnelView.look(camWorld, motorwayS(sim), away);
+  const under = tunnelView && !tunnelView.away ? tunnelView : null;
+  const rainHere = lookRain() && !under?.tube, wetSeen = lookRain() && !under?.dry;
+  spray.mesh.visible = rainHere;
 
   const blink = blinkPhase();
   if (blink !== lastBlink && (player.ind !== 0 || player.hazard)) audio.tick(blink);
@@ -1281,9 +1361,9 @@ function frame(now) {
 
   glow.begin(camWorld);
   // (before the wet road's streaks listen in: these lamps are 50 m off it)
-  railView.update({ x: player.x, z: player.z, s: motorwayS(sim), fx: Math.sin(player.yaw), fz: Math.cos(player.yaw), salt: rails.saltAt(motorwayS(sim)) }, glow, mode, CONFIG.rain);
+  railView.update({ x: player.x, z: player.z, s: motorwayS(sim), fx: Math.sin(player.yaw), fz: Math.cos(player.yaw), salt: rails.saltAt(motorwayS(sim)) }, glow, mode, lookRain());
   beams.begin(camWorld);
-  wetK = clamp(wetK + (CONFIG.rain ? dt : -dt) * 1.5, 0, 1);
+  wetK = clamp(wetK + (wetSeen ? dt : -dt) * 1.5, 0, 1);
   scenery.setWet(wetK);
   streaks.begin(camWorld, camera.getWorldDirection(_v3), player.y, { wet: wetK, mode, dt, v: paused ? 0 : player.v });
   glow.sink = selfGlow.sink = streaks.on ? streaks : null;
@@ -1297,7 +1377,7 @@ function frame(now) {
     drawRings(v, sim.rings, sim.net, player, camWorld, night, time);
   });
   spray.update(allTraffic, road, camWorld, time, { x: player.x, z: player.z, yaw: player.yaw, lights });
-  wipers.update(paused ? 0 : dt, CONFIG.rain && VIEWS[viewIdx] === 'cockpit');
+  wipers.update(paused ? 0 : dt, rainHere && VIEWS[viewIdx] === 'cockpit');
   updateStreetLamps(mode === 'night' && !(sim.net && sim.net.asleep), mode === 'dusk' && !(sim.net && sim.net.asleep));
   updateMatrixSigns(time);
   closureView.update(time, glow, mode === 'night');
@@ -1307,7 +1387,7 @@ function frame(now) {
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
     const high = player.highBeam || player.flashT > 0;
     const hx = player.x + fx * 2.4, hz = player.z + fz * 2.4;
-    beams.add(hx, hz, fx, fz, 0.3, 46, 3.0, 15, 0.035, 0.55);
+    beams.add(hx, hz, fx, fz, 0.3, 46, 3.0, 15, 0.035, 0.55 * (inTube ? 0.3 * dark : 1));
     if (high) beams.add(hx, hz, fx, fz, 6, 110, 4, 22, 0.036, 0.35, 0.95, 0.97, 1);
   }
   glow.end();
@@ -1334,6 +1414,12 @@ function frame(now) {
   if (streaks.on) streaks.end();
 
   env.update(playerVis.front.position, time, sMain);
+  if (tunnelView) {
+    tunnelView.warmUp(camera);
+    if (!paused) tunnelView.sail(dt, sMain);
+    tunnelView.update(paused ? 0 : dt, camera, mode);
+    tunnelView.warmNext();
+  }
   ground.position.x = Math.round(player.x / 400) * 400;
   ground.position.z = Math.round(player.z / 400) * 400;
   updateScenery(1);
@@ -1363,7 +1449,7 @@ function frame(now) {
     }
     near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, 6);
-    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0 }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
+    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, tube: inTube ? 1 : 0, rain: lookRain() && !inTube }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
     const vx = Math.sin(player.yaw) * player.v, vz = Math.cos(player.yaw) * player.v;
     audio.updateTrains(paused ? [] : trains.seen().map((t) => ({ ...trainHeard(t, camWorld.x, camWorld.z, vx, vz), id: t.id })), VIEWS[viewIdx] === 'cockpit');
   }
@@ -1399,8 +1485,16 @@ function frame(now) {
   }
   renderer.shadowMap.needsUpdate = false;
   const prevBg = scene.background;
+  const way = tunnelView ? (Math.sin(player.yaw) * _tan(road, sMain).tx + Math.cos(player.yaw) * _t.tz < 0 ? -1 : 1) : 1;
+  if (tunnelView) tunnelView.fog(-way, false);
+  // (F-48: the hill you came out of, or the dyke, stays in the mirrors for a while)
+  const back = tunnelView && tunnelView.touchedLand() ? 1500 : 650;
   for (const [k, m] of Object.entries(mirrors)) {
     if (k !== 'rear' && !needSide) continue;
+    if (m.cam.far !== back) {
+      m.cam.far = back;
+      m.cam.updateProjectionMatrix();
+    }
     renderer.setRenderTarget(m.rt);
     renderer.render(scene, m.cam);
   }
@@ -1410,6 +1504,10 @@ function frame(now) {
   // F-24: with your eye in a lorry's spray the fog closes in on the main view
   // (the mirrors, drawn above, look back out of it)
   const eye = spray.eyeIn(traffic, player, dt);
+  if (tunnelView) {
+    camera.getWorldDirection(_v3);
+    tunnelView.fog(_v3.x * _tan(road, sMain).tx + _v3.z * _t.tz < 0 ? -1 : 1, true);
+  }
   const fog = scene.fog;
   const fogNear = fog.near, fogFar = fog.far, fogCol = _fogCol.copy(fog.color);
   if (eye > 0.01) {
@@ -1450,7 +1548,7 @@ async function replayThenStart() {
     profile: REPLAY.driver,
     seed: REPLAY.seed,
     scenario: SCENARIO_NAME || null,
-    timeOfDay: mode,
+    timeOfDay: homeMode,
     limitKmh: playerLimit(sim),
     playerLen: player.len,
     player,
@@ -1534,6 +1632,9 @@ if (REPLAY) {
 window.__game = {
   radio,
   rails, trains, railView, // F-49
+  get tunnelView() {
+    return tunnelView; // F-48
+  },
   player, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
   mirrors, // (tools/lookshots.js reads their pictures)
   /** The main camera, so `npm run perf` can tell the main pass from the mirrors. */
@@ -1584,6 +1685,7 @@ window.__game = {
       sim.time = prev.time;
       sim.closureDist = prev.closureDist;
       sim.lastGantry = prev.lastGantry;
+      sim.hour = prev.hour;
     }
     Object.assign(window.__game, { traffic, oncoming, sim });
     updateScenery(999);

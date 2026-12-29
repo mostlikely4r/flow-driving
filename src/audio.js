@@ -38,6 +38,17 @@ const TRAINS = {
 };
 const TRAIN_IN = 0.28; // what the closed windows let through
 
+/** F-48: what a concrete tube answers: 1.6 s of dying noise with a few early slaps. */
+function tubeEcho(ctx) {
+  const n = Math.round(ctx.sampleRate * 1.6), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6) * 0.5;
+    for (const [at, k] of [[0.011, 0.9], [0.023, 0.7], [0.041, 0.5]]) d[Math.round((at + c * 0.003) * ctx.sampleRate)] += k;
+  }
+  return b;
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -91,6 +102,16 @@ export class AudioEngine {
     this.road2 = this.loop(this.white, 'bandpass', 900, 0.6);
     // wind
     this.wind = this.loop(this.white, 'bandpass', 1500, 0.5);
+    // F-48: a tunnel gives it all back: longer, darker, louder. And the rain on the roof, which stops in one
+    this.wet = ctx.createGain();
+    this.wet.gain.value = 0;
+    const hall = ctx.createConvolver(), dark = ctx.createBiquadFilter();
+    hall.buffer = tubeEcho(ctx);
+    dark.type = 'lowpass';
+    dark.frequency.value = 900;
+    this.wet.connect(hall).connect(dark).connect(this.master);
+    for (const g of [this.road.g, this.road2.g, this.engGain]) g.connect(this.wet);
+    this.rain = this.loop(this.white, 'highpass', 2400, 0.4);
     // scrape
     this.scrape = this.loop(this.white, 'bandpass', 2600, 3);
 
@@ -112,6 +133,7 @@ export class AudioEngine {
       pan.rolloffFactor = 1.4;
       pan.maxDistance = 400;
       src.connect(filt).connect(gain).connect(pan).connect(this.master);
+      pan.connect(this.wet);
       src.start(0, Math.random() * 3);
       this.voices.push({ src, filt, gain, pan, veh: null });
     }
@@ -264,10 +286,13 @@ export class AudioEngine {
     this.engGain.gain.setTargetAtTime((inside ? 0.045 : 0.075) * (0.45 + load * 0.8), t, 0.08);
     // road + wind
     const v = sp / 36; // ~1 at 130 km/h
-    this.road.g.gain.setTargetAtTime((inside ? 0.16 : 0.22) * Math.min(1.4, v), t, 0.1);
+    const tube = st.tube || 0; // F-48: 1 inside a tunnel
+    this.wet.gain.setTargetAtTime(tube * 0.9, t, 0.05);
+    this.rain.g.gain.setTargetAtTime(st.rain ? (inside ? 0.014 : 0.008) : 0, t, 0.04);
+    this.road.g.gain.setTargetAtTime((inside ? 0.16 : 0.22) * Math.min(1.4, v) * (1 + 0.5 * tube), t, 0.1);
     this.road.f.frequency.setTargetAtTime(300 + sp * 6, t, 0.1);
     this.road2.g.gain.setTargetAtTime((inside ? 0.012 : 0.03) * Math.min(1.4, v * v), t, 0.1);
-    this.wind.g.gain.setTargetAtTime((inside ? 0.025 : 0.06) * Math.min(2, v * v), t, 0.1);
+    this.wind.g.gain.setTargetAtTime((inside ? 0.025 : 0.06) * Math.min(2, v * v) * (1 - 0.6 * tube), t, 0.1);
     this.wind.f.frequency.setTargetAtTime(700 + sp * 18, t, 0.2);
     this.scrape.g.gain.setTargetAtTime(st.scrape ? 0.18 : 0, t, 0.03);
 

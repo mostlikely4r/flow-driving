@@ -496,6 +496,7 @@ export class TreeField {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.sets = new Map(); // chunk key -> plants in world coordinates
+    this.hidden = new Set(); // F-48: chunk keys out of sight past a tunnel's portal
     this.dirty = false;
     this.list = [];
     this.map = leafTexture();
@@ -547,7 +548,16 @@ export class TreeField {
     this.dirty = true;
   }
   remove(key) {
+    this.hidden.delete(key);
     if (this.sets.delete(key)) this.dirty = true;
+  }
+
+  /** F-48: a chunk's plants are there but not drawn (the land past a portal). */
+  hide(key, on) {
+    if (on === this.hidden.has(key)) return;
+    if (on) this.hidden.add(key);
+    else this.hidden.delete(key);
+    if (this.sets.has(key)) this.dirty = true;
   }
 
   rebuild(cam) {
@@ -557,12 +567,13 @@ export class TreeField {
     this.group.position.set(ox, 0, oz);
     this.group.updateMatrixWorld(true);
     let n = 0;
-    for (const s of this.sets.values()) n += s.length;
+    const shown = [...this.sets].filter(([k]) => !this.hidden.has(k)).map(([, s]) => s);
+    for (const s of shown) n += s.length;
     if (n > this.room) this.grow(Math.ceil(n * 1.25));
     const at = this.farGeo.attributes.aAt, how = this.farGeo.attributes.aHow, tint = this.farGeo.attributes.aTint;
     this.list.length = 0;
     let i = 0;
-    for (const s of this.sets.values()) for (const p of s) {
+    for (const s of shown) for (const p of s) {
       // its own shape, height and a small shift of colour, all from its turn
       if (p.shape === undefined) {
         const a = (p.rot * 137.31) % 1, b = (p.rot * 71.17) % 1, c = (p.rot * 311.7) % 1;

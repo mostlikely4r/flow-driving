@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-62 · The tunnel to the future, slice 1: in under the river, out of the hill · build
-- state: in progress
-- who: strong
-- backlog: F-48
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-29
-
-Up to "Stop here for the user to try". Its play item gets `blocks: yes`: the answer changes what comes next.
-
-Strong: the light, the tube and the hill are judged by eye.
-
 ## Q-63 · The tunnel to the future, slice 2: wedges, yours too · build
 - state: queued
 - who: strong
@@ -212,6 +201,17 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-62 · The tunnel to the future, slice 1: in under the river, out of the hill · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Built: both tunnels, the dyke with its barge, the hill, the light, the far land's own hour and weather, the sound, and "Start before the tunnel"
+(docs/specs/F-48-tunnel.md, slice 1). Waits for a try: P-26.
 
 ## Q-38 · The first piece of future · spec
 - state: done

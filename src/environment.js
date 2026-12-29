@@ -145,7 +145,7 @@ export class Environment {
     scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
-    this.sun.castShadow = CONFIG.shadows;
+    this.shadows = this.sun.castShadow = CONFIG.shadows;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = -70;
@@ -270,7 +270,7 @@ export class Environment {
     this.mode = mode;
     this.world = world;
     this.rain = !!rain;
-    const m = this.modeTable(mode, world, this.rain);
+    const m = (this.base = this.modeTable(mode, world, this.rain));
     const night = mode === 'night';
     // F-64: no sun disc when it is grey, and the fog colour is the whole sky
     const overcast = this.rain || mode === 'grey';

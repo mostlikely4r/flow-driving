@@ -11,6 +11,9 @@ export const DEFAULTS = {
   // F-30: the road splits (wegsplitsing) every 15-25 km. On in free play in the
   // browser (main.js), off for every tool and scenario that doesn't ask for it.
   splits: false,
+  // F-48: the tunnel to the future, on the road you start on (tunnel.js). On in
+  // free play in the browser (main.js), off here so every headless tool stays as it is.
+  tunnels: false,
   // F-30 step 2: the share of AI drivers taking the branch at a split (rolled
   // once per split, 3500..2000 m before the gore); lorries a little less often.
   splitShare: 0.3,

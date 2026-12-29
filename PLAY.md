@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-26 · The tunnel to the future
+- from: Q-62
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+- blocks: yes
+- demo: tunnel
+
+`npm run dev`, menu, rain on, "Start before the tunnel". Drive through at 100, look round, drive on to the second tunnel and out again. Does the
+light carry you over, or do you see a trick? Does the hill hold up? Sound on: does it close in and open up again? The cars are still today's in
+this slice, yours too: the wedges come next, and your answer decides how.
+
 ## P-25 · The train: its sound, trains the other way, and freight
 - from: Q-49
 - plan: docs/specs/F-49-train.md

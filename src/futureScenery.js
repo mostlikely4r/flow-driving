@@ -27,6 +27,7 @@ import {
   BRIDGE_UNDER,
   DECK_Y,
 } from './junctions.js';
+import { hasTunnels, nearTunnel, trackLift, worldAt } from './tunnel.js';
 import { VARIANTS } from './variants.js';
 
 // ------------------------------------------------------------------ the cross-section
@@ -115,7 +116,7 @@ export function underFrom(spans, s) {
     const y = d <= 0 ? lo : d < L / 2 ? lo + (d * d) / (2 * R) : hi - ((L - d) * (L - d)) / (2 * R);
     if (y < u) u = y;
   }
-  return u;
+  return u + trackLift(s); // (F-48: up to its own mouth at a tunnel; 0 anywhere else)
 }
 
 /** Underside of the deck slab at s (m). */
@@ -737,7 +738,7 @@ function branchJunctionBefore(s, side, limit = 60) {
 // zone (scenery.js); the convoys stop where the track does.
 const zoneChunk = (s) => {
   const a = Math.floor(s / 200) * 200;
-  return inSplitZone(a, a + 200);
+  return inSplitZone(a, a + 200) && !nearTunnel(a, a + 200); // (F-48: the tunnels' clear stretch has its track)
 };
 
 const tailOf = (e, k, plan, side) => hash01(e.i * 1009 + (k | 0) * 7919 + 3, plan.j.b * 2 + (side > 0 ? 0 : 1) + 500) < TAIL_SHARE;
@@ -861,13 +862,15 @@ export function convoyCars(road, t, sMin, sMax) {
 export class Convoys {
   constructor(road) {
     this.road = road;
-    this.promised = false;
+    this.world = 'now';
+    this.shows = null; // F-48: (s) => can it be seen from here (tunnelView.js)
     this.vis = new Map(); // variant -> a pose-only visual, written once per car
     this.st = { night: false, brake: false, indL: false, indR: false, head: true, lights: 'std' };
   }
 
+  /** Your own world, at home: the convoys ride wherever the place's world is the promised one. */
   setWorld(w) {
-    this.promised = w === 'promised';
+    this.world = w;
   }
 
   visFor(view, variant) {
@@ -881,8 +884,8 @@ export class Convoys {
 
   /** Called by TrafficView.update between its batch begin and end. */
   draw(view, t, sPlayer, night, cam, poseFn, glowFn, mirrorFn) {
-    if (!this.promised || !view.inst) return;
-    const cars = convoyCars(this.road, t, sPlayer - 600, sPlayer + 1600);
+    if (!view.inst || (this.world !== 'promised' && !hasTunnels())) return;
+    const cars = convoyCars(this.road, t, sPlayer - 600, sPlayer + 1600).filter((c) => worldAt(c.s, this.world) === 'promised' && (!this.shows || this.shows(c.s)));
     this.drawn = cars.length; // for a check or a profile
     this.st.night = night;
     for (const c of cars) {
