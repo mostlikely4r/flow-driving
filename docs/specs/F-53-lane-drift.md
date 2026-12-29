@@ -54,7 +54,7 @@ quiet drive is a proposal the user saw and did not change.
 
 ## Slice 1: drift, lean, looking past (steps 1.1–1.8)
 
-### 1.1 A module `src/wander.js`
+### 1.1 A module `src/wander.js` · *built*
 
 Pure logic, no three.js. State per car in `veh.sw`: the offset, its lateral speed, the phase, and a private stream
 `mulberry32((veh.seed ^ 0x5bd1e995) >>> 0)`. **Never draw from `traffic.rng`.** `sway(veh)` returns the offset plus `latShift` and the
@@ -63,7 +63,7 @@ Pure logic, no three.js. State per car in `veh.sw`: the offset, its lateral spee
 All parts add up to one **target**; the offset follows it as `veh.drift` does now, with a limited lateral speed and acceleration. So nothing ever
 jumps. The total is held to `room - 0.10 m` in slice 1: nobody touches a line yet.
 
-### 1.2 Drift and correct
+### 1.2 Drift and correct · *built*
 
 Three phases, in turn, with random lengths:
 
@@ -78,14 +78,14 @@ Three phases, in turn, with random lengths:
 - The lateral speed is multiplied by `clamp(v / 30 km/h, 0, 1)`: **a standing car does not move sideways.**
 - N-road: tolerance × 0.5. On a 60 road cars × 0.4, lorries × 0.2 (two that meet have 20 cm between them).
 
-### 1.3 The lean before a move
+### 1.3 The lean before a move · *built*
 
 - With `veh.intent` on another lane, or `state` `signal` or `move`, the wander target goes to 0 and is there within about 2 s.
 - The lean must stand out from the wander: scale what `driftMax` gives by 1.3 as a start, held to `room - 0.10 m`. Personas keep their
   differences: the patser still gives no warning, the leasebak leans most. `driftSpeed`, `driftRampS`, `driftHoldS` stay.
 - Correct the `driftSide` comment.
 
-### 1.4 Looking past
+### 1.4 Looking past · *built*
 
 A car or van (no lorries, no caravans) looks past when all of this holds:
 
@@ -97,25 +97,25 @@ Then: 0.6 m to the left of the middle of the lane (never past `room - 0.10 m`), 
 8–25 s later. On an N-road the same: with these limits it stays in its own lane, and there it looks only with nothing oncoming within 60 m
 if the edge can tell you that cheaply; otherwise go to 0.3 m. Whether it then pulls out is up to the lane-change logic, unchanged.
 
-### 1.5 Curves (*extra*)
+### 1.5 Curves (*extra*) · *built*
 
 A hook `traffic.bendAt = (s) => k`, the road's curvature (`road.sample(s).k`, positive turns left as the road drives, so flip it for `dir < 0`). Null in
 the headless tools: then no effect. Set it in `src/session.js`, `src/main.js` (oncoming) and `src/nroad.js`. Do not use `traffic.road` for it: that
 means something else. Most drivers cut the inside, some run wide: a trait from -0.4 to 1, times `min(0.25 m, 400 × |k|)` toward the inside; lorries at most
 0.10 m.
 
-### 1.6 Wind (*extra*)
+### 1.6 Wind (*extra*) · *built*
 
 Lorries and vans, above 60 km/h: a small quick correction, up to 0.06 m with a period of 1.8 s, times a smooth noise along the road `gustAt(s)` that
 is 0 for about half of it, in stretches of 300–600 m. Both directions feel the same gust in the same place. It is a sine on top of the follower.
 
-### 1.7 The bot and the detectors
+### 1.7 The bot and the detectors · *built*
 
 - Fix the sign in the bot's yield test (see Baseline).
 - Start with `driftEps` 0.30 and `unannouncedDrift` 0.35, and settle them with `bottest` and `moments`. A driver's honest misreading is fine; a bot
   that lifts off for ordinary wander is not. Old journals carry positions from the old sine: `moments` must still pass on its fixtures.
 
-### 1.8 The scenario and the tool
+### 1.8 The scenario and the tool · *built*
 
 - **`?scenario=drift`** (*extra*), day, three lanes, density 0, you in lane 1 at 100. In lane 0: a lorry at +110 m at 82; a car behind it at +80 m that wants 100
   and may not change lane (`params: { cooldown: 1e9 }`), so it looks past within 15 s; a sloppy car and an ordinary one further on.
@@ -135,6 +135,21 @@ is 0 for about half of it, in stretches of 300–600 m. Both directions feel the
 
 **Try it:** `?scenario=drift`, then 5 minutes of free play at your usual density. Do the cars look steered? Is the drift too much, too little or too
 regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
+
+### As built (2026-12-29)
+
+- **Numbers changed to reach check 2** (as specced it gave p50 5.5 cm, p90 19 cm): tolerance 0.25–0.45 m, sloppy 0.50–0.65, lorries and
+  caravans 0.15–0.28; run off at 0.04–0.08 m/s; hold 1–4 s. Now p50 10.5 cm, p90 27.5 cm. All in `CONFIG.wander`.
+- The per-driver tolerance is `veh.wanderTol` (0: a car on rails, for staged tests); the state is `veh.sw`.
+- When a wish starts on the side the car is already on, the offset passes into the lean, so it goes on from there and does not dip back first.
+- A look also needs two seconds of room for whoever is closing in on the left, and is called off when somebody comes.
+- Cars are back on the middle 60 m before an N-road node or an exit road takes them over (`atSeam`).
+- `driftEps` 0.30: ordinary wander reads as a drift 3% of the time (27% at the old 0.12). `unannouncedDrift` 0.35.
+- `npm run lateral -- hash` gives **`247a7272`**, before and after slice 1. Slice 2's "off is off" compares with it (`expect=247a7272`),
+  as long as nothing else has changed the traffic since: if so, take the hash of the commit before.
+- `splitsuite` (not in the full check) now fails one target by a hair: 6 of 118 cars miss the branch at density 8, limit 5%; it was 4 of 117. The bot
+  drives a little differently (1.7), the traffic does not. On twelve other seeds it is 7 before and 7 after, so it is chance.
+- Bends are checked with a made-up road in `lateral`; in the game the curvature comes through `traffic.bendAt`.
 
 **Stop here for the user to try.** The answer changes what comes next: slice 2 builds on these numbers. Its play item gets `blocks: yes`.
 
@@ -219,8 +234,9 @@ After the vluchtstrook: for 60 s its tolerance (1.2) is × 0.3, its reaction is 
 
 ### 2.7 The scenario
 
-Add to `?scenario=drift`, in lane 0: a car at +150 m at 97 with a scripted episode at 40 s, 0.25 m over the line to the left; one at +190 m at 97 that takes the vluchtstrook at 80 s,
-0.9 of its width. A script is `params: { attentionEvent: { at, kind: 'over' | 'shoulder', side, depth } }`: it skips the chance of 2.2 and the *quiet* test, and keeps the safety tests of 2.4
+The scenario already has the two cars: `sloppy` at +150 m at 94 and `ordinary` at +190 m at 95. Give `sloppy` a scripted episode at 40 s, 0.25 m over the
+line to the left, and `ordinary` the vluchtstrook at 80 s, 0.9 of its width. (Slower than first specced, so you are near enough to see it: at 100
+you are about 80 m behind each at its moment, and the 60 m of 2.4 still holds.) A script is `params: { attentionEvent: { at, kind: 'over' | 'shoulder', side, depth } }`: it skips the chance of 2.2 and the *quiet* test, and keeps the safety tests of 2.4
 and 2.6. Backspace restarts it, so keep the state on the car and never write to the spec (as `brakeEvent` does).
 
 ### How we'll know

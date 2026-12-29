@@ -1060,6 +1060,10 @@ Drift, distraction and looking past specced 2026-12-29 ([docs/specs/F-53-lane-dr
 (everyone drifts and corrects, a steady lean before a move, looking past a lorry) and Q-58 (distraction, over the line, and up to a
 full car onto the vluchtstrook when it is quiet).
 
+Slice 1 built 2026-12-29 (Q-57): every car slides off, is steered back and held a while (`src/wander.js`), one in ten more than the
+rest; it stops doing that and leans clearly before a lane change; cars and vans look past a lorry; bends pull cars in or push them out, and
+gusts nudge lorries and vans. The traffic itself is unchanged (`npm run lateral`). `?scenario=drift`.
+
 ## F-54 · Draw calls: one mesh per vehicle
 - status: built
 - priority: P0

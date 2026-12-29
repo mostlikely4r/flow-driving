@@ -117,6 +117,45 @@ export const DEFAULTS = {
   driftSpeed: 0.15, // m/s cap on the pre-move drift toward the lane line (F-53 slice B)
   driftRampS: 1.0, // s the drift's lateral speed takes to ramp from rest to that cap (no nose snap)
   driftHoldS: 3.0, // s a wish's drift stays out at least, before it may ease back (no quick out-and-back)
+  // F-53: where a driver holds the car in the lane (src/wander.js). Metres, m/s and seconds.
+  wander: {
+    tol: [0.25, 0.45], // how far a driver lets the car slide off the middle
+    tolSloppy: [0.5, 0.65], // ...a sloppy one
+    sloppyShare: 0.1,
+    tolHeavy: [0.15, 0.28], // ...a lorry's or caravan's
+    runTo: [0.6, 1], // share of that where it is steered back
+    runOff: [0.04, 0.08], // speed it slides off with
+    correct: [0.1, 0.2], // speed it is steered back with
+    correctTo: 0.25, // ...to within this share of the tolerance from the middle
+    holdS: [1, 4], // and held there
+    otherSide: 0.6, // chance the next slide is to the other side
+    acc: 0.2, // m/s², sideways, while wandering
+    marginM: 0.1, // always this far inside the line
+    nroad: 0.5, // the tolerance on an 80 road
+    minorCar: 0.4, // ...on a 60 road
+    minorHeavy: 0.2,
+    seamM: 60, // back on the middle this far before a junction takes the car over
+    steadySpeed: 0.45, // a driver who wants another lane stops wandering, in about 2 s
+    steadyAcc: 0.6,
+    lean: 1.3, // × driftMax: the lean before a move has to stand out from the wander
+    lookM: 0.6, // looking past the lorry ahead: this far to the left
+    lookBlindM: 0.3, // ...on an N-road that can't tell what is coming
+    lookSpeed: 0.45,
+    lookS: [1, 2],
+    lookEveryS: [8, 25],
+    lookAfterS: 4, // after this long behind it
+    lookGapS: 1.8, // closer than this
+    lookMinKmh: 40,
+    lookWantKmh: 5, // wants to go this much faster than the one ahead
+    lookClearM: 15, // nobody this close in the lane on the left
+    bendCut: [-0.4, 1], // bends: 1 cuts the inside, below 0 runs wide
+    bendM: 0.25,
+    bendHeavyM: 0.1,
+    bendGain: 400, // m per 1/m of curvature
+    gustM: 0.06, // wind: lorries and vans
+    gustPeriodS: 1.8,
+    gustEveryM: 900,
+  },
   signalHorizonS: 2, // a driver may signal if the move is safe now, or in this many seconds with the gaps projected at current speeds
   signalHoldS: 3, // longest wait past tSignal before an indicator that leads nowhere is withdrawn
   resignalS: 12, // after a withdrawal, no new signal toward that side for this long (lining up is still allowed)
@@ -200,7 +239,7 @@ export const DEFAULTS = {
     behindM: 120,
     farM: 80,
     histS: 1.5,
-    driftEps: 0.12,
+    driftEps: 0.3, // (over what most cars wander, F-53)
     // Slice 3: a tall vehicle between you and a car hides it (2D line of sight
     // on the straightened road). `eyeM` is where you sit in your own car.
     occludeTypes: ['truck', 'van', 'caravan'],
@@ -216,7 +255,7 @@ export const DEFAULTS = {
     cutOffChaseM: 40, // ...while this close when it crosses the line
     unannouncedM: 60, // a lane change this close with little warning
     unannouncedSignal: 1, // s of visible signal that counts as announced
-    unannouncedDrift: 0.25, // m of visible drift toward the line that counts
+    unannouncedDrift: 0.35, // m of visible drift toward the line that counts
     phantomBrake: 2, // m/s² braking by the car ahead with nothing in front of it
     phantomLook: 40, // m ahead of it that would explain the braking
     popInM: 150, // appears/vanishes inside this distance

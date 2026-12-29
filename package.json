@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --open",
     "simtest": "node tools/simtest.js",
+    "lateral": "node tools/lateral.js",
     "worldtest": "node tools/worldtest.js",
     "tunneltest": "node tools/tunneltest.js",
     "tunnelshots": "node tools/tunnelshots.js",

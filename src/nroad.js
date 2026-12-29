@@ -15,6 +15,7 @@ import { Road, ROAD_STEP } from './road.js';
 import { Traffic } from './traffic.js';
 import { laneLat, guardrailLat } from './layout.js';
 import { ringOf, flare, RING, SPLITTER, ARM_END } from './junctionDrive.js';
+import { bendOf } from './wander.js';
 import { crossRoadY, junction, junctionHasEstate, ESTATE_BLOCK, ESTATE_SHARE } from './junctions.js';
 import { parallelOf, SideLive } from './parallelRoad.js';
 import { Ring, arcFor, bodyBoxes, brakeTo, gapFor, wrap } from './roundabout.js';
@@ -736,6 +737,13 @@ class LiveEdge {
       tr.narrow = edge.cls === 'N-minor' ? edge.L : 0;
       tr.road = edge.line;
       tr.nroad = edge;
+      // F-53: the lane's width, the bends, and who is coming the other way within 60 m
+      tr.laneW = edge.C.lane;
+      tr.bendAt = bendOf(tr, edge.line);
+      tr.oncomingNear = (s) => {
+        const near = (o) => o && (-dir * o.u - s) * dir > 0 && Math.abs(-dir * o.u - s) < 60;
+        return near(this.proxyOn(-dir)) || this.tr[-dir].vehicles.some(near);
+      };
       tr.phantoms = [];
       tr.control = (veh) => this.control(tr, veh);
       tr.due = [0, 0]; // cars that should have come in at lo and at hi, and how many make the next one

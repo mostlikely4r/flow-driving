@@ -322,6 +322,24 @@ export const SCENARIOS = {
     vehicles: [],
   },
 
+  drift: {
+    title: 'Drivers who steer',
+    about:
+      'You are in the middle lane at 100. In the right lane a car is stuck behind a lorry and leans out to look past it. ' +
+      'Further on one driver lets the car wander and has to steer it back, and another holds it straighter.',
+    lanes: 3,
+    timeOfDay: 'day',
+    seed: 53,
+    player: { lane: 1, kmh: 100, want: 100 },
+    vehicles: [
+      { tag: 'lorry', type: 'truck', variant: 'truck', lane: 0, ds: 110, kmh: 82, want: 82 },
+      { tag: 'looker', type: 'car', variant: 'hatch', lane: 0, ds: 80, kmh: 82, want: 100, params: { cooldown: 1e9 } },
+      // (F-53 slice 2 gives these two their moment: over the line, and across the vluchtstrook)
+      { tag: 'sloppy', type: 'car', variant: 'estate', lane: 0, ds: 150, kmh: 94, want: 94, params: { wanderTol: 0.6, cooldown: 1e9 } },
+      { tag: 'ordinary', type: 'car', variant: 'sedan', lane: 0, ds: 190, kmh: 95, want: 95, params: { wanderTol: 0.35, cooldown: 1e9 } },
+    ],
+  },
+
   slot: {
     title: 'Lining up for the slot',
     about:

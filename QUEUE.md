@@ -42,7 +42,7 @@ Strong: graphics, judged by eye.
 Park on it, look out, and the iron around you turns to glass. Never a black screen or an outside camera; boarding and leaving only while it stands still.
 
 ## Q-59 · Crash, slice 1: your own crash · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-70
 - plan: docs/specs/F-70-crash-game.md
@@ -69,17 +69,6 @@ Strong: why cars get stuck behind a wreck is still unknown.
 - added: 2026-12-29
 
 Cheap: fully specified, with a mockup, and headless checks prove it.
-
-## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
-- state: queued
-- who: strong
-- backlog: F-53
-- plan: docs/specs/F-53-lane-drift.md
-- added: 2026-12-29
-
-Steps 1.1–1.8, up to "Stop here for the user to try". Its play item gets `blocks: yes`: the answer changes slice 2.
-
-Tier strong: whether it looks like a person steering is judged by eye while building.
 
 ## Q-58 · Lane drift, slice 2: distraction, over the line, the vluchtstrook · build
 - state: queued
@@ -211,7 +200,17 @@ Tier pair: this sets the shape of a whole drive.
 - added: 2026-12-29
 
 Built: both tunnels, the dyke with its barge, the hill, the light, the far land's own hour and weather, the sound, and "Start before the tunnel"
-(docs/specs/F-48-tunnel.md, slice 1). Waits for a try: P-26.
+(docs/specs/F-48-tunnel.md, slice 1). Waits for a try: P-27.
+
+## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- backlog: F-53
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-29
+
+Built: cars drift and are steered back, hold steady and lean before a move, look past lorries, and feel bends and wind ([plan](docs/specs/F-53-lane-drift.md)). To try: P-26.
 
 ## Q-38 · The first piece of future · spec
 - state: done
