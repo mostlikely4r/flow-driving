@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-26 · Cars that drift in their lane
 - from: Q-57
 - plan: docs/specs/F-53-lane-drift.md
 - added: 2026-12-29
 - blocks: yes
 - demo: lane-drift
+- passed: 2026-12-29
 
 `?scenario=drift`, then 5 minutes of free play at your usual density. Do the cars look steered? Is the drift too much, too little or too
 regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
-
-## Passed
 
 ## P-24 · Wheels that turn
 - from: Q-53
@@ -116,14 +117,3 @@ popping?
 at the trees beside you, not only ahead. Watch where one kind of land becomes the other, and look in the mirrors:
 they show sky again. Then the same at Dusk with **Rain**. Does it feel faster between the trees, and does anything
 jar? One thing no tool could check: do the leaves crawl or shimmer at speed?
-
-## P-17 · The night horizon and the far landmarks
-- from: Q-40
-- plan: docs/specs/F-68-land.md
-- added: 2026-12-25
-- passed: 2026-12-25
-
-Night, without rain. Drive until the street lamps stop. The horizon should glow faintly with black trees against it,
-while the land beside you stays dark. Now and then something stands far out over the open land: a village with a church
-tower, lit greenhouses or a pumping station. Is the glow too weak or too strong on your screen, and do the far
-lights flicker at speed?

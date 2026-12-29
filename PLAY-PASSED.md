@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-17 · The night horizon and the far landmarks
+- from: Q-40
+- plan: docs/specs/F-68-land.md
+- added: 2026-12-25
+- passed: 2026-12-25
+
+Night, without rain. Drive until the street lamps stop. The horizon should glow faintly with black trees against it,
+while the land beside you stays dark. Now and then something stands far out over the open land: a village with a church
+tower, lit greenhouses or a pumping station. Is the glow too weak or too strong on your screen, and do the far
+lights flicker at speed?
+
 ## P-15 · Own cars and sky: behind a lorry, next to a van
 - from: Q-32
 - plan: docs/specs/F-67-own-cars-and-sky.md
