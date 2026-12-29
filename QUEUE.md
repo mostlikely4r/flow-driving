@@ -26,7 +26,7 @@ Slice 2 of the plan. Read the user's verdict on slice 1 first: the seconds may h
 Tier cheap: the path and the gaps are calculated in the plan, and the check measures the room, the oncoming cars and the order.
 
 ## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-53
 - added: 2026-12-28
