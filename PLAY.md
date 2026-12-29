@@ -3,16 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-25 · The train: its sound, trains the other way, and freight
-- from: Q-49
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-29
-- demo: train-freight
-
-Sound on. `npm run dev -- --open "/?rail=night"` at 100: do you hear the train come, and does it stay under your own tyres? Then again, and stop
-on the hard shoulder beside the track (km 18 or so): it should be clear, swell and die away, and the next one comes after 4 to 7 minutes. Then
-`/?rail=freight` at 100: a long dark goods train that you slowly overtake. (The clip has no sound.)
-
 ## P-23 · The N-road: cyclists, and onto another motorway
 - from: Q-24
 - plan: docs/specs/F-31-nroad.md
@@ -44,6 +34,17 @@ front wheels steer too, but the chase view hides them behind the car.)
 regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
 
 ## Passed
+
+## P-25 · The train: its sound, trains the other way, and freight
+- from: Q-49
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-29
+- demo: train-freight
+- passed: 2026-12-29
+
+Sound on. `npm run dev -- --open "/?rail=night"` at 100: do you hear the train come, and does it stay under your own tyres? Then again, and stop
+on the hard shoulder beside the track (km 18 or so): it should be clear, swell and die away, and the next one comes after 4 to 7 minutes. Then
+`/?rail=freight` at 100: a long dark goods train that you slowly overtake. (The clip has no sound.)
 
 ## P-22 · The train beside the motorway
 - from: Q-48
@@ -147,18 +148,3 @@ out and back over a second or more, never a twitch; a car that wants the lane bu
 stays leaning for at least 3 s before it eases back; after you flash a car that is not already
 wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
 clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
-
-## P-11 · The roundabout with traffic on it
-- from: Q-29
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-12-06
-- passed: 2026-12-24
-
-`npm run dev` and take the first exit (or `?scenario=junction`), or just stand on the motorway and
-watch the on-ramp. The roundabouts carry cars now: they come up the exit road behind you, out of the
-local road, and over the bridge, wait at the shark's teeth for a gap, go round at about 28, put the
-right indicator on from the arm before theirs, and leave onto the on-ramp, the bridge or the local
-road. On the on-ramp the cars now come round the roundabout first instead of appearing at the top.
-Is the gap they take the one you would take? Does anyone pull out in front of a car already on the
-ring? Does a car that misses the on-ramp going round again read right? And does the local road's
-traffic fade out of sight behind the poplars, or can you see it appear and vanish at the barrier?
