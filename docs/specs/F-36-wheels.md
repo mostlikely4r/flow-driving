@@ -34,8 +34,8 @@ wheel rolls but does not steer (its fork and handlebar are part of the frame). T
 4. **Checks.** The full check, `npm run perf` before and after, stills, a clip and a play item.
 
 **Try it:** `?scenario=nroad`: look at the wheels beside you in slow traffic and at the roundabouts, by day.
-Do they roll believably, does the blur come in at the right moment, and do the front wheels follow the ring? In
-the chase view, steer your own car at walking pace.
+Do they roll believably, does the blur come in at the right moment, and do the front wheels follow the ring? (Your own
+front wheels steer too, but the chase view hides them behind the car.)
 
 ## 4. As built (2026-12-29)
 

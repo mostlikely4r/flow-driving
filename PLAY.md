@@ -20,7 +20,8 @@ arriving somewhere else? Do lorries that pull onto a roundabout leave you enough
 - demo: wheels
 
 `?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
-come in at the right moment, and do the front wheels follow the ring? In the chase view, steer your own car at walking pace.
+come in at the right moment, and do the front wheels follow the ring? (Your own
+front wheels steer too, but the chase view hides them behind the car.)
 
 ## Passed
 
