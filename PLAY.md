@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-23 · The N-road: cyclists, and onto another motorway
+- from: Q-24
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-12-29
+- demo: nroad-cyclists
+
+`?scenario=nroad`. Up the exit, round the roundabout and along the N-road: do the cyclists and tractors beside it look at home, by day and
+at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
+arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
+
 ## P-21 · Slow steering, and turning round on the N-road
 - from: Q-50
 - added: 2026-12-28

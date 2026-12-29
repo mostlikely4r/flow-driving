@@ -40,6 +40,10 @@ const TRUCK_CAB = [[0xf2f2f2, 30], [0xa51c1c, 10], [0x1f3d7a, 10], [0x1a1a1a, 8]
 const TRAILER = [[0xeeeeee, 35], [0x9aa0a6, 12], [0x1f4f9a, 8], [0x8f1f1f, 6], [0x2f6b3a, 5], [0xe8b020, 4], [0x333538, 6], [0xd06a1a, 3]];
 const CARAVAN = [[0xf2efe6, 6], [0xe8e4d8, 3], [0xdcd8cc, 2]];
 const VAN_STRIPE = [[0x1f5fbf, 3], [0xe0661a, 2], [0x2f8a3c, 2], [0xb3202a, 2], [0x1a1b1d, 1]];
+// (F-31, the parallel road's) jackets, tractors and what they pull
+const JACKET = [[0x24364f, 5], [0x1c1d20, 5], [0x8c2f28, 2], [0x3f5a3c, 3], [0xc7a13a, 2], [0xb8bcbf, 2], [0x6a4a6e, 1]];
+const TRACTOR = [[0x2a6b2c, 5], [0xa3211c, 3], [0x1d4f96, 3], [0x4d5a31, 1]];
+const TIPPER = [[0x7a2a1c, 3], [0x2f5a33, 3], [0x8a8c86, 2]];
 const TRUCK_TRAILERS = [['box', 4], ['curtain', 4], ['reefer', 2]];
 
 /**
@@ -52,7 +56,8 @@ export function pickVehicleLook(variant, rng, opts = {}) {
   // always draw the body colour, even when a look overrides it: that keeps the
   // rng stream per vehicle exactly what it was before the look was applied
   const rolled = pickWeighted(rng, variant === 'truck' || variant === 'rigid' ? TRUCK_CAB : CAR_COLORS);
-  const color = opts.color ?? rolled;
+  const farm = variant === 'tractor' || variant === 'tractorcart';
+  const color = opts.color ?? (farm ? pickWeighted(rng, TRACTOR) : rolled);
   const flatPaint = variant === 'truck' || variant === 'rigid' || variant === 'van';
   let paint2 = null;
   let trailerKind = null;
@@ -67,6 +72,10 @@ export function pickVehicleLook(variant, rng, opts = {}) {
   } else if (variant === 'caravan') {
     trailerKind = 'caravan';
     paint2 = pickWeighted(rng, CARAVAN);
+  } else if (variant === 'bike') paint2 = pickWeighted(rng, JACKET);
+  else if (farm) {
+    paint2 = variant === 'tractorcart' ? pickWeighted(rng, TIPPER) : 0xd8d8d2;
+    if (variant === 'tractorcart') trailerKind = 'tipper';
   }
   return { color, paint2, trailerKind, flatPaint };
 }
@@ -107,7 +116,7 @@ export function createVehicleVisual(variant, rng, opts = {}) {
     trailer.rotation.order = 'YXZ';
     root.add(trailer);
     emTrailer = workEmitters(kind);
-    hitch = HITCH[variant === 'caravan' ? 'caravan' : 'truck'];
+    hitch = HITCH[variant] || HITCH.truck;
   }
   return {
     variant,

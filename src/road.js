@@ -73,6 +73,23 @@ export class Road {
     while (this.sEnd < s + ROAD_STEP * 2) this.extend();
   }
 
+  /** Move the whole road so that s lies at (x, z) with heading h (F-31: a motorway made to meet an N-road). */
+  place(s, x, z, h) {
+    const p = this.sample(s, {});
+    const turn = h - p.h, c = Math.cos(turn), n = Math.sin(turn);
+    // (a heading grows from z toward x)
+    const mx = (a, b) => x + (a - p.x) * c + (b - p.z) * n;
+    const mz = (a, b) => z - (a - p.x) * n + (b - p.z) * c;
+    for (let i = 0; i < this.px.length; i++) {
+      const a = this.px[i], b = this.pz[i];
+      this.px[i] = mx(a, b);
+      this.pz[i] = mz(a, b);
+      this.ph[i] += turn;
+    }
+    [this.cx, this.cz] = [mx(this.cx, this.cz), mz(this.cx, this.cz)];
+    this.heading += turn;
+  }
+
   /** Sample the centre line at s. Returns a reused object unless out given. */
   sample(s, out = this._tmp) {
     this.ensure(s);

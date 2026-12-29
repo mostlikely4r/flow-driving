@@ -13,11 +13,12 @@
 import { CONFIG } from './config.js';
 import { Road, ROAD_STEP } from './road.js';
 import { Traffic } from './traffic.js';
-import { laneLat } from './layout.js';
+import { laneLat, guardrailLat } from './layout.js';
 import { ringOf, flare, RING, SPLITTER, ARM_END } from './junctionDrive.js';
-import { crossRoadY, junctionHasEstate } from './junctions.js';
+import { crossRoadY, junction, junctionHasEstate, ESTATE_BLOCK, ESTATE_SHARE } from './junctions.js';
+import { parallelOf, SideLive } from './parallelRoad.js';
 import { Ring, arcFor, bodyBoxes, brakeTo, gapFor, wrap } from './roundabout.js';
-import { mulberry32, clamp, wrapAngle, smooth01, KMH } from './util.js';
+import { mulberry32, clamp, wrapAngle, smooth01, hash01, KMH } from './util.js';
 
 // ------------------------------------------------------------------ classes
 /**
@@ -44,8 +45,10 @@ export const LIVE = { ahead: 1200, behind: 700, arm: 500, sleep: 1200, wake: 100
 export const COVER = [250, 560];
 
 /** Is there a row of trees along the edge at s (hiding a cut)? */
-export const covered = (edge, s) => [edge.root ? -1e9 : s, edge.L - s].some((d) => d > COVER[0] && d < COVER[1])
-  || (!!edge.root && s > COVER[0] + 60 && s < COVER[1]);
+export const covered = (edge, s) => [0, 1].some((end) => {
+  const d = end ? edge.L - s : s;
+  return d > COVER[0] + (edge.rootAt(end) ? 60 : 0) && d < COVER[1];
+});
 
 // Made-up villages (no real ones).
 export const VILLAGES = [
@@ -82,7 +85,7 @@ export class NLine extends Road {
  * The curves of an edge of about `want` metres, which is planned to the last
  * metre: straight, curve, straight, ... and 200 m straight into the next node.
  */
-function planEdge(rng, cls, want, { lead = 140, firstSign = 0, bend = false } = {}) {
+function planEdge(rng, cls, want, { lead = 140, tail = 200, firstSign = 0, bend = false } = {}) {
   const q = [];
   let len = 0, drift = 0;
   const bends = [];
@@ -122,49 +125,113 @@ function planEdge(rng, cls, want, { lead = 140, firstSign = 0, bend = false } = 
     add(straight, 0, 0);
     curve(R, theta, sign, step2(60 + rng() * 50));
   }
-  add(step2(Math.max(200, want - len)), 0, 0);
+  add(step2(Math.max(tail, want - len)), 0, 0);
   return { queue: q, L: len, bends };
+}
+
+// ------------------------------------------------------------------ the motorways
+/**
+ * A motorway the N-roads meet (5.5). Only one is awake at a time, the one you
+ * are near, and the `Route` object everyone holds is that one: `snap` keeps the
+ * others as you left them, `pose` says where one you have not seen yet lies.
+ */
+export class Way {
+  constructor({ salt = 0, pose = null } = {}) {
+    this.salt = salt;
+    this.pose = pose; // { seed, s, x, z, h, route }: how Route.retarget makes it
+    this.snap = null;
+    this.roots = new Map(); // junction block -> { 1: edge, -1: edge }
+  }
+}
+
+/** The junction of another motorway an N-road comes out at: far along it, so it goes on both ways. */
+const FAR_BLOCKS = [20, 60];
+export function pickJunction(seed, avoid) {
+  const ok = [];
+  for (let b = FAR_BLOCKS[0]; b < FAR_BLOCKS[1]; b++) {
+    const j = junction(b);
+    // (never one that may have a distribution centre where the N-road comes in)
+    if (j.route !== avoid && !(hash01(Math.floor(j.sBridge / ESTATE_BLOCK), 41) < ESTATE_SHARE)) ok.push(j);
+  }
+  return ok.length ? ok[Math.floor(hash01(seed, 502) * ok.length)] : junction(FAR_BLOCKS[0]);
 }
 
 // ------------------------------------------------------------------ edges and nodes
 let NEXT = 1;
 
-/** One road from `from` (its arm `h` outward) to a node made with it. */
+/**
+ * One road from `from` (its arm `h` outward) to a node made with it. `since`
+ * counts the roundabouts since the last aansluiting: about every third one is
+ * the next (one in 2-4), and not onto the motorway you came from (`avoid`).
+ */
 export class NEdge {
-  constructor({ from, h, cls, num, seed, root = null }) {
+  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null }) {
     this.id = NEXT++;
     this.cls = cls;
     this.C = NCLASS[cls];
     this.num = num;
     this.seed = seed >>> 0;
     this.a = from;
-    this.root = root; // {j, sg}: it starts at a motorway junction's ring
+    this.since = since;
+    this.avoid = avoid;
+    // {j, sg, lat, G, way, end}: one end of it is a motorway junction's ring (end 0: it starts there)
+    this.root = root;
     const rng = mulberry32(this.seed);
     const want = cls === 'N-80' ? 2000 + rng() * 2700 : 1050 + rng() * 1700;
-    const plan = planEdge(rng, cls, want, root
-      ? { lead: 340, firstSign: root.firstSign }
-      : { bend: rng() < (cls === 'N-80' ? 0.3 : 0.4) });
+    const gate = CONFIG.nroadBack && cls === 'N-80' && !root && since > 0 && hash01(this.seed, 501) < 1 / Math.max(1, 4 - since);
+    const opt = root ? { lead: 340, firstSign: root.firstSign } : { bend: rng() < (cls === 'N-80' ? 0.3 : 0.4) };
+    // (the last stretch lies in the motorway's own land: straight, and no sharp bend that could bring it back there)
+    const plan = planEdge(rng, cls, want, gate ? { tail: 340 } : opt);
     this.L = plan.L;
     this.bends = plan.bends;
     this.line = new NLine(from.x, from.z, h, plan.queue);
     this.village = VILLAGES[Math.floor(rng() * VILLAGES.length)];
     this.line.ensure(this.L + 20);
     const e = this.line.sample(this.L, {});
-    this.b = new NNode({ type: cls === 'N-80' ? 'roundabout' : 'tjunction', x: e.x, z: e.z, h: e.h, parent: this, seed: (this.seed * 31 + 7) >>> 0 });
+    const node = { x: e.x, z: e.z, h: e.h, parent: this, seed: (this.seed * 31 + 7) >>> 0 };
+    if (gate) {
+      // you arrive at the near roundabout, square to a motorway that runs to your left
+      // and right: its on-ramp is the first arm right, the bridge is straight on
+      const j = pickJunction(this.seed, avoid);
+      const G = guardrailLat(Math.max(2, CONFIG.lanes | 0)), lat = G + 45;
+      const H = e.h - Math.PI / 2;
+      const way = new Way({
+        salt: this.seed, pose: { seed: (this.seed ^ 0x5f3759df) >>> 1, s: j.sBridge, x: e.x + Math.cos(H) * lat, z: e.z - Math.sin(H) * lat, h: H, route: j.route },
+      });
+      this.root = { j, sg: 1, lat, G, way, end: 1 };
+      way.roots.set(j.b, { 1: this });
+      this.b = new NNode({ type: 'aansluiting', ...node });
+      this.b._arms = [{ h: e.h + Math.PI, edge: this, end: 1, role: 'from' }];
+    } else this.b = new NNode({ type: cls === 'N-80' ? 'roundabout' : 'tjunction', ...node });
+  }
+
+  /** Is this end (0: the start) a motorway junction's roundabout? */
+  rootAt(end) {
+    return !!this.root && this.root.end === end;
+  }
+
+  /** Metres from the motorway junction's roundabout at s (Infinity: this road has none). */
+  rootD(s) {
+    return !this.root ? Infinity : this.root.end ? this.L - s : s;
+  }
+
+  /** The node of the N-roads themselves you are at, within `r` metres. */
+  nodeAt(s, r = 60) {
+    return this.L - s < r && !this.rootAt(1) ? this.b : s < r && !this.rootAt(0) ? this.a : null;
   }
 
   /** The level of the asphalt: an aansluiting's crossing road lies on the field, the N-road just above it. */
   roadY(s) {
     if (!this.root) return NY;
-    const from = ARM_END - 4 - this.root.lat;
-    if (s < from) return crossRoadY(this.root.lat + Math.max(0, s));
-    return -0.24 + (NY + 0.24) * smooth01((s - from) / 80);
+    const from = ARM_END - 4 - this.root.lat, d = this.rootD(s);
+    if (d < from) return crossRoadY(this.root.lat + Math.max(0, d), this.root.G);
+    return -0.24 + (NY + 0.24) * smooth01((d - from) / 80);
   }
 
   /** How much of a ditch there is at s: none beside a node or the junction's own works. */
   ditchK(s) {
-    const start = this.root ? ARM_END + 60 - this.root.lat : 40;
-    return Math.min(smooth01((s - start) / 25), smooth01((this.L - 40 - s) / 25));
+    const from = (end) => (this.rootAt(end) ? ARM_END + 60 - this.root.lat : 40);
+    return Math.min(smooth01((s - from(0)) / 25), smooth01((this.L - from(1) - s) / 25));
   }
 
   /** The ground's height `l` metres from the road's middle (either side). */
@@ -173,7 +240,7 @@ export class NEdge {
     l = Math.abs(l);
     if (l <= C.half) return y;
     // the crossing road's embankment: a 14 m top and 1:2 sides
-    if (this.root && s < ARM_END - 4 - this.root.lat) return Math.max(N_FIELD_Y, y - 0.02 - Math.max(0, l - 7) * 0.5);
+    if (this.root && this.rootD(s) < ARM_END - 4 - this.root.lat) return Math.max(N_FIELD_Y, y - 0.02 - Math.max(0, l - 7) * 0.5);
     const [d0, d1, d2, d3] = C.ditch;
     const v0 = Math.min(y - 0.12, -0.12), f = N_FIELD_Y;
     const bed = f + (N_DITCH_Y - f) * this.ditchK(s);
@@ -218,7 +285,10 @@ export class NNode {
     this._arms = arms;
     const child = (h, cls, num, role) => arms.push({
       h, end: 0, role,
-      edge: new NEdge({ from: this, h, cls, num, seed: (this.seed ^ Math.imul(arms.length + 1, 0x9e3779b1)) >>> 0 }),
+      edge: new NEdge({
+        from: this, h, cls, num, seed: (this.seed ^ Math.imul(arms.length + 1, 0x9e3779b1)) >>> 0,
+        since: P.since + (this.type === 'roundabout' ? 1 : 0), avoid: P.avoid,
+      }),
     });
     const other = () => {
       let n;
@@ -262,8 +332,7 @@ export class NNode {
   /** What the signs say about an arm: road numbers and places. */
   armSign(arm) {
     const e = arm.edge;
-    if (arm.end === 0) return { num: e.num, place: e.village, minor: e.cls === 'N-minor' };
-    if (e.root) return { num: e.root.j.route, place: e.root.j.place[0], motorway: true };
+    if (e.rootAt(1 - arm.end)) return { num: e.root.j.route, place: e.root.j.place[0], motorway: true };
     return { num: e.num, place: e.village, minor: e.cls === 'N-minor' };
   }
 }
@@ -320,7 +389,7 @@ export function mouthAt(node, arm, d) {
 
 // ------------------------------------------------------------------ the T-junction
 /** A smooth path between two poses, by arc length. */
-class Path {
+export class Path {
   constructor(p, q) {
     const k = Math.hypot(q.x - p.x, q.z - p.z) * 0.42;
     const a = [p.x + Math.sin(p.yaw) * k, p.z + Math.cos(p.yaw) * k];
@@ -357,8 +426,8 @@ class Path {
   }
 }
 
-const T_IN = 13; // metres before the middle where a turning path starts or ends on the main road
-const T_LINE = 7.5; // the shark's teeth on the minor arm, metres from the middle
+export const T_IN = 13; // metres before the middle where a turning path starts or ends on the main road
+export const T_LINE = 7.5; // the shark's teeth on the minor arm, metres from the middle
 
 /**
  * A T-junction: the minor arm gives way to both directions of the main road, by
@@ -408,8 +477,10 @@ class Tee {
   clear(car, turn, t) {
     if (car.v < 3 && t - this.lastGo < 2.5) return false;
     // from the left always, and from the right as well for a left turn
-    if (this.gapFrom(this.L) < gapFor(car) + 2.2) return false;
-    if (turn === 'left' && this.gapFrom(this.R) < gapFor(car) + 2.8) return false;
+    // (a lorry takes some 8 s to have all of itself out of the way)
+    const slow = car.type === 'truck' ? 3 : 0;
+    if (this.gapFrom(this.L) < gapFor(car) + 2.2 + slow) return false;
+    if (turn === 'left' && this.gapFrom(this.R) < gapFor(car) + 2.8 + slow) return false;
     // nobody in the way: a car still turning, or just past on the main road
     for (const o of this.cars) if (o.path === this.paths.left || (o.path === this.paths.right && turn === 'right')) {
       if (o.path.len - o.travel > 4 && t - this.lastGo < 4) return false;
@@ -635,6 +706,7 @@ class LiveEdge {
       });
       tr.single = tr.managed = true;
       tr.latShift = edge.C.off - laneLat(0, 1);
+      tr.narrow = edge.cls === 'N-minor' ? edge.L : 0;
       tr.road = edge.line;
       tr.nroad = edge;
       tr.phantoms = [];
@@ -645,6 +717,8 @@ class LiveEdge {
       return tr;
     };
     this.tr = { 1: mk(1), [-1]: mk(-1) };
+    const side = parallelOf(edge);
+    this.side = side ? new SideLive(net, side) : null; // the parallel road's users
   }
 
   proxyOn(dir) {
@@ -747,6 +821,7 @@ class LiveEdge {
       for (const v of tr.vehicles) this.net.onRemove(v);
       tr.vehicles.length = 0;
     }
+    if (this.side) this.side.drop();
   }
 }
 
@@ -791,9 +866,9 @@ class LiveNode {
     return this.ring.approach(k.ringArm, veh, k.ringArm.arc.D - d, this.net.time);
   }
 
-  phantoms() {
+  phantoms(me) {
     if (this.tee) return this.tee.phantoms();
-    ringPhantoms(this.ring, this.links);
+    ringPhantoms(this.ring, this.links, me);
   }
 
   step(dt, p) {
@@ -840,8 +915,16 @@ class LiveNode {
 }
 
 /** Cars that just left a give-way line are still ahead of the ones behind them on the arm. */
-function ringPhantoms(ring, links) {
+function ringPhantoms(ring, links, me) {
+  ring.meOn = null;
   for (const k of links) {
+    // you, waiting at the line, when the arm's own traffic does not hold you
+    // (you are in the roundabout's or the motorway's frame there already)
+    const q = me && !ring.player ? ring.onArm(k.ringArm, me) : null;
+    if (q) {
+      ring.meOn = q;
+      k.phantom(k.ringArm.arc.D - q.e, q);
+    }
     const last = ring.justEntered(k.ringArm);
     if (last) k.phantom(k.ringArm.arc.D - last.e, last);
   }
@@ -853,6 +936,7 @@ function ringEntries(ring, links, t) {
     const f = k.front();
     if (!f) continue;
     const e = k.ringArm.arc.D - f.d;
+    if (ring.meOn && ring.meOn.arm === k.ringArm && ring.meOn.e > e) continue; // (behind you)
     if (!ring.goes(k.ringArm, f.car, e, t)) continue;
     k.release(f.car);
     ring.enter(k.ringArm.key, f.car, t, e);
@@ -871,9 +955,8 @@ export class NroadNet {
     this.time = 0;
     this.live = new Map(); // edge -> LiveEdge
     this.nodes = new Map(); // node -> LiveNode
-    this.roots = new Map(); // junction block -> { 1: edge, -1: edge }
+    this.way = new Way(); // the motorway the route is now (session.js swaps it)
     this.at = null; // the edge you are on; null: the motorway and its junction
-    this.block = null; // the junction your N-road started from
     this.asleep = false; // the motorway, once you are far enough down the N-road
     this.night = false;
     this.wet = false;
@@ -895,15 +978,21 @@ export class NroadNet {
     for (const l of this.live.values()) for (const tr of Object.values(l.tr)) this.dress(tr);
   }
 
-  /** The two N-roads that start at junction j's roundabouts. */
+  /** The N-roads at the roundabouts of this motorway's junctions, by block. */
+  get roots() {
+    return this.way.roots;
+  }
+
+  /** The two N-roads at junction j's roundabouts: starting there, but for the one you came by. */
   rootsOf(j) {
-    let r = this.roots.get(j.b);
-    if (r) return r;
-    r = {};
+    const r = this.roots.get(j.b) || {};
+    if (r[1] && r[-1]) return r;
+    const came = r[1] || null;
     for (const sg of [1, -1]) {
+      if (r[sg]) continue;
       const c = ringOf(j, sg);
       const p = this.road.sample(j.sBridge, {});
-      const seed = (Math.imul(this.seed + 101, 0x85ebca6b) ^ Math.imul(j.b * 2 + (sg > 0 ? 1 : 0) + 7, 0xc2b2ae35)) >>> 0;
+      const seed = (Math.imul(this.seed + 101 + this.way.salt, 0x85ebca6b) ^ Math.imul(j.b * 2 + (sg > 0 ? 1 : 0) + 7, 0xc2b2ae35)) >>> 0;
       const rng = mulberry32(seed);
       const node = new NNode({ type: 'aansluiting', x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, h: 0, seed });
       // away from a distribution centre beside the junction (it lies past the bridge)
@@ -911,8 +1000,10 @@ export class NroadNet {
       const firstSign = junctionHasEstate(j) ? back : rng() < 0.5 ? back : -back;
       const edge = new NEdge({
         from: node, h: sg > 0 ? p.h - Math.PI / 2 : p.h + Math.PI / 2, cls: 'N-80',
-        num: `N${200 + Math.floor(rng() * 190)}`, seed, root: { j, sg, lat: Math.abs(c.lat), firstSign },
+        num: `N${200 + Math.floor(rng() * 190)}`, seed, avoid: j.route,
+        root: { j, sg, lat: Math.abs(c.lat), G: guardrailLat(), way: this.way, end: 0, firstSign },
       });
+      if (came) edge.num = came.num; // (over the bridge the road is the same one)
       node._arms = [{ h: sg > 0 ? p.h - Math.PI / 2 : p.h + Math.PI / 2, edge, end: 0, role: 'on' }];
       r[sg] = edge;
     }
@@ -933,7 +1024,7 @@ export class NroadNet {
   rootLink(j, sg) {
     const edge = this.rootsOf(j)[sg];
     const live = this.liveEdge(edge);
-    return new Link(live, edge.a.arms[0]);
+    return new Link(live, (edge.root.end ? edge.b : edge.a).arms[0]);
   }
 
   /** The junction's rings are there (or gone): their arms' roads begin (or stop) at them. */
@@ -943,23 +1034,28 @@ export class NroadNet {
       const k = arm.link;
       if (!k) continue;
       k.ringArm = arm;
-      k.live.ends[0] = {
+      k.live.ends[k.end] = {
         root: jt, links: [k],
         approach: (live, tr, veh, d) => {
           veh.exitArm ||= ring.rollExit(arm.key);
           return ring.approach(arm, veh, arm.arc.D - d, jt.time);
         },
-        phantoms: () => ringPhantoms(ring, [k]),
+        phantoms: (me) => ringPhantoms(ring, [k], me),
         entries: () => ringEntries(ring, [k], jt.time),
       };
     }
   }
 
   unbindRings(jt) {
-    for (const l of this.live.values()) if (l.ends[0] && l.ends[0].root === jt) l.ends[0] = null;
+    for (const l of this.live.values()) for (const e of [0, 1]) if (l.ends[e] && l.ends[e].root === jt) l.ends[e] = null;
   }
 
   // ---------------------------------------------------------------- where you are
+  /** The motorway junction you are near enough to for its motorway to be awake: the edge's root, or null. */
+  rootNear(p) {
+    return this.at && this.at.rootD(p.s) <= (this.asleep ? LIVE.wake : LIVE.sleep) ? this.at.root : null;
+  }
+
   get away() {
     return !!this.at;
   }
@@ -972,14 +1068,15 @@ export class NroadNet {
 
   /** From the motorway's junction onto one of its N-roads: true when you just did. */
   tryLeave(p, jts) {
-    for (const [b, jt] of jts) {
+    for (const jt of jts.values()) {
       if (Math.abs(jt.j.sBridge - p.s) > 60) continue;
       for (const sg of [1, -1]) {
         const edge = this.rootsOf(jt.j)[sg];
         if (p.lat * sg < edge.root.lat + 34) continue;
-        const q = edge.line.project(p.x, p.z, Math.abs(p.lat) - edge.root.lat, {});
-        if (q.s < 34 || q.s > ARM_END + 200 || Math.abs(q.lat) > 6 || Math.abs(p.y - edge.roadY(q.s)) > 7) continue;
-        this.block = b;
+        const out = Math.abs(p.lat) - edge.root.lat;
+        const q = edge.line.project(p.x, p.z, edge.root.end ? edge.L - out : out, {});
+        const d = edge.rootD(q.s);
+        if (d < 34 || d > ARM_END + 200 || Math.abs(q.lat) > 6 || Math.abs(p.y - edge.roadY(q.s)) > 7) continue;
         this.home = { road: p.road, onRoute: p.onRoute, sBridge: jt.j.sBridge };
         p.onRoute = null;
         p.net = this;
@@ -1018,7 +1115,7 @@ export class NroadNet {
   track(p) {
     const E = this.at;
     if (!E) return false;
-    if (E.root && p.s < 28) {
+    if (E.rootD(p.s) < 28) {
       // back at the junction's roundabout: the motorway's frame again
       this.goHome(p);
       const q = p.road.project(p.x, p.z, this.home.sBridge, {});
@@ -1030,7 +1127,7 @@ export class NroadNet {
       this.events.push({ kind: 'motorway', exit: E.root.j.number, onto: E.root.j.route, edge: E.id });
       return true;
     }
-    const node = E.L - p.s < 60 ? E.b : p.s < 60 && !E.root ? E.a : null;
+    const node = E.nodeAt(p.s);
     if (node) {
       const dx = p.x - node.x, dz = p.z - node.z;
       const rho = Math.hypot(dx, dz);
@@ -1084,7 +1181,7 @@ export class NroadNet {
     const E = this.at, C = E.C;
     const lat = p.lat, s = p.s;
     const out = { latLo: -N_FIELD_OUT + 5, latHi: N_FIELD_OUT - 5, nroad: E, lane: -1, occ: [], ring: 0 };
-    const node = E.L - s < 60 ? E.b : s < 60 && !E.root ? E.a : null;
+    const node = E.nodeAt(s);
     if (node) {
       if (node.type === 'roundabout' && Math.hypot(p.x - node.x, p.z - node.z) < RING.rOuter + 0.6) out.ring = 1;
       const n = nodeSurface(node, p.x, p.z);
@@ -1132,10 +1229,13 @@ export class NroadNet {
     if (E) {
       const [back, fwd] = p.dir > 0 ? [LIVE.behind, LIVE.ahead] : [LIVE.ahead, LIVE.behind];
       need(E, Math.max(0, p.s - back), Math.min(E.L, p.s + fwd));
-      if (p.s + fwd >= E.L) wantN.add(E.b);
-      if (p.s - back <= 0 && !E.root) wantN.add(E.a);
+      if (p.s + fwd >= E.L && !E.rootAt(1)) wantN.add(E.b);
+      if (p.s - back <= 0 && !E.rootAt(0)) wantN.add(E.a);
     }
-    if (jts) for (const jt of jts.values()) for (const ring of jt.rings) if (ring.arms.local.link) need(ring.arms.local.link.edge, 0, LIVE.arm);
+    if (jts) for (const jt of jts.values()) for (const ring of jt.rings) {
+      const k = ring.arms.local.link;
+      if (k) need(k.edge, k.end ? k.edge.L - LIVE.arm : 0, k.end ? k.edge.L : LIVE.arm);
+    }
     for (const n of wantN) for (const a of n.arms) need(a.edge, a.end ? a.edge.L - LIVE.arm : 0, a.end ? a.edge.L : LIVE.arm);
     // what fell out of range goes: nodes first, then their roads
     for (const [n, ln] of this.nodes) {
@@ -1177,8 +1277,9 @@ export class NroadNet {
     for (const l of this.live.values()) for (const tr of Object.values(l.tr)) tr.phantoms.length = 0;
     const ends = new Set();
     for (const l of this.live.values()) for (const n of l.ends) if (n) ends.add(n);
-    for (const n of ends) n.phantoms();
     const onE = this.at ? this.live.get(this.at) : null;
+    const held = onE && !(p.drive && p.drive.ring) && p.proxy.lanesOcc.length;
+    for (const n of ends) n.phantoms(held ? null : p);
     if (onE && !(p.drive && p.drive.ring)) {
       // on the other half of the road you are what the oncoming cars brake for
       const x = p.latLocal, hw = p.halfAcross;
@@ -1191,6 +1292,7 @@ export class NroadNet {
     }
     for (const n of ends) if (n.entries) n.entries();
     for (const ln of this.nodes.values()) ln.step(dt, p);
+    for (const l of this.live.values()) if (l.side) l.side.step(dt, p);
   }
 
   // ---------------------------------------------------------------- bodies
@@ -1214,6 +1316,7 @@ export class NroadNet {
       const o = ln.ring || ln.tee;
       for (const car of o.all()) fn(car, (ahead) => o.pose(car, ahead), null);
     }
+    for (const l of this.live.values()) if (l.side) l.side.each(fn);
   }
 
   /** The cars you can touch that your own lane's traffic does not hold: oncoming, and on a ring. */

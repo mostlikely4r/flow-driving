@@ -23,8 +23,8 @@ const CASES = [
   // F-30: standing in a split zone (both roads ahead drawn, five lanes, gantries, the flyover)
   ['dense split zone', { trafficDensity: 25, oncomingDensity: 20 }, { split: true }],
   // F-31: coming down from a junction's ring, and up to a roundabout, on an N-road
-  ['N-road at the junction', { trafficDensity: 25, oncomingDensity: 20 }, { nroad: { s: 60, dir: -1, kmh: 5 } }],
-  ['N-road roundabout', { trafficDensity: 25, oncomingDensity: 20 }, { nroad: { s: -90, kmh: 5 } }],
+  ['N-road at the junction', { trafficDensity: 25, oncomingDensity: 20, nroadDensity: 25 }, { nroad: { s: 60, dir: -1, kmh: 5 } }],
+  ['N-road roundabout', { trafficDensity: 25, oncomingDensity: 20, nroadDensity: 25 }, { nroad: { s: -90, kmh: 5 } }],
 ];
 const only = process.argv[2];
 
@@ -152,6 +152,7 @@ if (dense) {
 }
 // (F-31: the N-road cases answer to the same budgets)
 for (const [label, r] of results.filter(([l]) => l.startsWith('N-road'))) {
+  console.log(`${label}: ${r.callsPerFrame} calls, ${(r.trisPerFrame / 1e6).toFixed(2)} M triangles a frame at density 25, ${r.veh} vehicles.`);
   if (r.callsPerFrame <= BUDGET && r.trisPerFrame <= TRI_BUDGET) continue;
   console.error(`Budget missed at "${label}": ${r.callsPerFrame} calls, ${r.trisPerFrame} triangles.`);
   missed = true;

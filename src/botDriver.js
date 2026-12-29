@@ -15,6 +15,7 @@
 import { CONFIG } from './config.js';
 import { KMH, clamp, mulberry32 } from './util.js';
 import { laneLat, nLanes } from './layout.js';
+import { NroadPilot } from './botNroad.js';
 
 export const PROFILES = {
   // The commuter: the baseline experience.
@@ -99,7 +100,7 @@ function idmAcc(v, v0, lead, prof) {
 }
 
 export class BotDriver {
-  constructor(profileName = 'forens', { seed = 0, overrides = {}, route = 'continue' } = {}) {
+  constructor(profileName = 'forens', { seed = 0, overrides = {}, route = 'continue', armWeight = null } = {}) {
     const base = PROFILES[profileName] || PROFILES.forens;
     this.name = PROFILES[profileName] ? profileName : 'forens';
     this.profile = { ...base, ...overrides };
@@ -108,6 +109,11 @@ export class BotDriver {
     // F-30 step 2: which road to take at a split: 'continue', 'branch', or 'mix'
     // (a coin per split, from its own stream so a drive without splits is unchanged)
     this.route = route;
+    // F-31: 'nroad' (alone or with another: 'nroad,mix') takes the exits, and
+    // `armWeight(arm, node)` weighs its arms at each node (null: all alike)
+    this.takesExits = String(route).split(',').includes('nroad');
+    this.armWeight = armWeight;
+    this.nroad = new NroadPilot(this);
     this.routeRng = mulberry32((seed | 0) + 9173);
     this.routeKey = null;
     this.routeNow = null;
@@ -180,7 +186,8 @@ export class BotDriver {
     const key = Math.round(sp.g);
     if (this.routeKey !== key) {
       this.routeKey = key;
-      this.routeNow = this.route === 'mix' ? (this.routeRng() < 0.5 ? 'branch' : 'continue') : this.route === 'branch' ? 'branch' : 'continue';
+      const r = String(this.route).split(',');
+      this.routeNow = r.includes('mix') ? (this.routeRng() < 0.5 ? 'branch' : 'continue') : r.includes('branch') ? 'branch' : 'continue';
     }
     return this.routeNow;
   }
@@ -330,6 +337,9 @@ export class BotDriver {
     // had time to land (a completed move makes the game cancel it for us)
     if (this.time - this.indPressT > 0.3 && p.self.ind !== this.ind) this.ind = p.self.ind;
     this.flushIndicator();
+
+    // F-31: off the motorway another part of it drives
+    if (p.way !== undefined && this.nroad.wants(p)) return this.nroad.update(dt, p);
 
     const s = p.self;
     const prof = this.profile;
@@ -599,6 +609,16 @@ export class BotDriver {
       const sp = s.split;
       const lo = s.lo ?? 0;
       if (route === 'branch' && sp && lane > lo && sp.d > sp.solidM + Math.max(60, s.v * 4)) {
+        const ok = this.gapAccepted(p, lane - 1);
+        if (ok && this.hold('route', true, dt) >= prof.react) this.startPrep(p, lane - 1, 'route');
+        else if (!ok) this.hold('route', false, dt);
+      }
+      return;
+    }
+
+    // 0b. F-31: an exit to take: into lane 0 in time, and stay there
+    if (this.takesExits && p.way && p.way.exit && p.way.exit.d < 1300 && p.way.exit.d > 0) {
+      if (lane > 0) {
         const ok = this.gapAccepted(p, lane - 1);
         if (ok && this.hold('route', true, dt) >= prof.react) this.startPrep(p, lane - 1, 'route');
         else if (!ok) this.hold('route', false, dt);

@@ -41,6 +41,7 @@ export const DEFAULTS = {
   nroadDensity: 5, // vehicles per km, each way, on an N-road at 80
   nroadMinorDensity: 1.5, // ...and on the 60 roads between them
   nroadTruckShare: 1 / 6, // lorries among them
+  nroadBack: true, // every third roundabout or so is an aansluiting onto another motorway
 
   // --- time of day & limits (Dutch: 100 from 6-19h, 130 at night) ---
   // 'grey' is the dry overcast day (F-64): daylight, so the same 100 as 'day'.

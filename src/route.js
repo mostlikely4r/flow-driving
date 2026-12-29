@@ -174,6 +174,34 @@ export class Route {
     return { id: salt, cls, lanes: C.lanes(), limitKmh: C.limitKmh, plain: C.plain, road, salt, route: routeNo };
   }
 
+  // ---- another motorway (F-31 5.5)
+  /** What makes this route the road it is: kept while you are on another one. */
+  snapshot() {
+    const { seed, trunk, line, edge, sw, nodes, nextAt, nodeEdge, rng } = this;
+    return { seed, trunk, line, edge, sw, nodes, nextAt, nodeEdge, rng };
+  }
+
+  restore(snap) {
+    Object.assign(this, snap);
+  }
+
+  /**
+   * This object becomes another motorway, whose place s lies at (x, z) with
+   * heading h: everything that measures along the route goes on holding it.
+   */
+  retarget({ seed, s, x, z, h, route }) {
+    this.seed = seed;
+    this.trunk = new Road(seed);
+    this.trunk.place(s, x, z, h);
+    this.rng = mulberry32((seed * 7919 + 4243) >>> 0);
+    this.edge = this.makeEdge(startClass(), this.trunk, 0, route);
+    this.line = this.trunk;
+    this.sw = null;
+    this.nodes = [];
+    this.nextAt = s + 8000 + this.rng() * 4000;
+    this.nodeEdge = this.edge;
+  }
+
   // ---- the Road API, along the route
   /** The centre line that measures route position s. */
   lineAt(s) {

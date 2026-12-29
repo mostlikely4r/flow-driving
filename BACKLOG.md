@@ -574,7 +574,7 @@ the branch's oncoming side comes over the flyover and joins as two lanes that dr
 your direction, the N-road (F-31) and the map are later slices.
 
 ## F-31 · Player takes an exit onto an N-road
-- status: building
+- status: built
 - priority: P2
 - value: 4
 - effort: L
@@ -610,7 +610,12 @@ strip between solid lines, ditches, tree rows and oncoming traffic; every 2-5 km
 choice of arm (the same road, another N-road, or a 60 side road to a T-junction), made as you drive
 (`src/nroad.js`, `src/nroadScenery.js`). The motorway sleeps when you are far away and is back, filled, when
 you return. The roundabouts from 5.4 ran clockwise; they run anticlockwise now, with entry and exit arcs
-instead of a 90° snap. On in free play and in `?scenario=nroad`; `npm run nroads` checks it. Next: Q-24.
+instead of a 90° snap. On in free play and in `?scenario=nroad`; `npm run nroadprobe` checks it.
+
+Step 2 built 2026-12-29 (Q-24): a parallel road with cyclists in pairs and tractors beside most N-roads; about one
+roundabout in three is the junction of another motorway, which goes on both ways; the bot drives exits, roundabouts,
+T-junctions and on-ramps (`route=nroad`); `npm run nroads` and `nroadsuite` measure it all. Drivers who wait long
+at a roundabout take a smaller gap, and ring cars ease off behind a lorry that pulls in. Left: F-84.
 
 ## F-32 · Overhead lane map + time-space diagram
 - status: built
@@ -1688,5 +1693,6 @@ answered before the roundabout's plateau, so it can give field level inside the 
 - milestone: M3
 
 Found while building F-72 (2026-12-28); your car had already driven off. A lorry turning from the main road into a side road clips
-a lorry waiting in its mouth (`Tee` in `src/nroad.js`). To see it: `node tools/nroads.js seeds=2 keys=1 v=1`, at t 745. Either the turn cuts the
-corner or the waiting lorry stands too far forward. Once fixed, touching cars can fail the keys pass of `nroads` too; it only reports them now.
+a lorry waiting in its mouth (`Tee` in `src/nroad.js`). To see it: `node tools/nroadprobe.js seeds=2 keys=1 v=1`, at t 745. Either the turn cuts the
+corner or the waiting lorry stands too far forward. Once fixed, touching cars can fail the keys pass of `nroadprobe` too; it only reports them now, and `nroads` counts them apart.
+In step 2 of F-31 (2026-12-29) the turning lorry got 3 s more room and lorries keep to the edge of a small road; about one an hour still touches.

@@ -1329,7 +1329,7 @@ function frame(now) {
     }
     for (const tr of heard) {
       for (const veh of tr.vehicles) {
-        if (!veh.vis || !veh.vis.root.visible) continue;
+        if (!veh.vis || !veh.vis.root.visible || veh.type === 'bike') continue;
         const pos = veh.vis.front.position;
         const dx = pos.x - camWorld.x, dz = pos.z - camWorld.z;
         const d2 = dx * dx + dz * dz;

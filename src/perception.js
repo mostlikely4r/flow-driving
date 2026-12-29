@@ -11,6 +11,7 @@ import { CONFIG, speedLimitKmh } from './config.js';
 import { KMH } from './util.js';
 import { laneLat, laneAt, lanesOccupied, nLanes, innerEdge } from './layout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
+import { seeWay } from './perceptionWay.js';
 
 export const ALLOWED = ['id', 'type', 'variant', 'len', 'width', 'u', 'latLocal', 'v', 'indicator', 'brake'];
 
@@ -45,8 +46,9 @@ export class Perception {
    * @param {object} traffic the Traffic sim (only vehicles/closures are read)
    * @param {object|null} msi matrix signs
    * @param {number} limitKmh the limit that applies to you right now
+   * @param {object|null} world { net, rings }: the N-roads (F-31), when they are on
    */
-  update(t, player, traffic, msi, limitKmh) {
+  update(t, player, traffic, msi, limitKmh, world = null) {
     const cfg = CONFIG.perception;
     const N = this.lanes;
     const pLane = player.lane;
@@ -238,7 +240,7 @@ export class Perception {
       if (nextGantryM <= READ_AHEAD) next = signFaces(msi, i + 1, N);
     }
 
-    return {
+    const percept = {
       t,
       self,
       cars,
@@ -246,6 +248,8 @@ export class Perception {
       obstacles,
       signs: { limitKmh: self.limitKmh, nextGantryM, cur, next },
     };
+    if (world && world.net) percept.way = seeWay(player, { ...world, traffic });
+    return percept;
   }
 
   prune(t, alive) {

@@ -28,6 +28,7 @@ const ALIGNED = Math.cos(0.3); // nearer the road's direction than this, a touch
 /** Roughly what a vehicle weighs, from its size (kg). */
 export function massOf(veh) {
   const L = veh.len;
+  if (veh.type === 'bike') return 100;
   if (L > 14) return 24000; // articulated lorry
   if (L > 11) return 2900; // car and caravan
   if (L > 8) return 12000; // rigid truck
@@ -410,7 +411,7 @@ export class Player {
     const hw = this.width / 2;
     const salt = road.edgeAt ? road.edgeAt(this.s).salt : 0; // F-68: the land is this road's
     this.drive = this.net ? this.net.surface(this) : junctionDriveAt(this.s, this.lat, hw, this.y, salt);
-    let clamped = false;
+    let clamped = false, parapet = false;
     let wallLat = 0; // the wall is on the +lat (+1) or the −lat (−1) side
     let surface = 'asphalt';
     let groundAt = null; // the ground's height a distance across the road from the car
@@ -429,9 +430,11 @@ export class Player {
       const dsb = d.junction ? this.s - d.junction.sBridge : 0;
       if (d.dLo != null && dsb < d.dLo) {
         this.s = d.junction.sBridge + d.dLo;
+        parapet = true;
         clamped = true;
       } else if (d.dHi != null && dsb > d.dHi) {
         this.s = d.junction.sBridge + d.dHi;
+        parapet = true;
         clamped = true;
       }
       this.y = d.y;
@@ -502,7 +505,9 @@ export class Player {
         // a junction's corridors curve, so their walls do not lie along s or
         // lat: no impact there, the car scrapes and is turned along the road
         this.v *= 1 - 0.9 * dt;
-        this.yaw -= errNow * Math.min(1, 6 * dt);
+        // (the bridge's parapets run across the motorway: along those, the way you were going)
+        const off = parapet ? wrapAngle(errNow - (errNow < 0 ? -1 : 1) * (Math.PI / 2)) : errNow;
+        this.yaw -= off * Math.min(1, 6 * dt);
         this.scrapeT = 0.15;
         if (this.clock - this.lastHit > 0.7) {
           this.emit('scrape', {});
@@ -534,6 +539,7 @@ export class Player {
     this.lane = laneAt(latL, nLanes(), lo);
     this.lanesOcc = lanesOccupied(latL, this.halfAcross, 0.3, nLanes(), lo);
     if (this.lanesOcc.length === 0 && this.lane >= 0) this.lanesOcc = [this.lane];
+    if (this.overhead) this.lanesOcc = []; // (on the bridge you are in nobody's lane)
     if (this.net && this.drive) {
       this.lane = this.drive.lane; // (F-31: one lane each way)
       this.lanesOcc = this.drive.occ;
@@ -575,6 +581,8 @@ export class Player {
     px.v = Math.max(0, this.net && this.drive && !this.drive.ring ? this.v * Math.cos(turned) : this.vAlong);
     px.len = this.alongLen;
     px.onStrip = this.lane === -1 || (!this.net && across > 0 && latL + this.halfAcross > outerEdgeLine() + 0.3);
+    // (up an exit road, or down an on-ramp before its strip: the cars behind you there must see you)
+    px.onArm = !this.net && !!this.drive && (this.drive.ribbon === 'ramp' || this.drive.ribbon === 'exit');
     px.v0 = Math.max(px.v, this.cc.on ? this.cc.set * KMH : px.v) + 0.5;
     px.lanesOcc = this.lanesOcc;
     px.lane = this.lane;
@@ -730,6 +738,11 @@ export class Player {
     }
   }
 
+  /** Up on an aansluiting's bridge, with the motorway underneath. */
+  get overhead() {
+    return !this.net && this.y > 2.5;
+  }
+
   /** Move the car in the travel frame: du along the road, dl to its right. */
   shove(du, dl) {
     const p = this.road.sample(this.s);
@@ -786,6 +799,7 @@ export class Player {
     // out at the end of the run-out is AI-only, and nothing here may trap a
     // player who cannot reverse.)
     for (const veh of traffic.vehicles) {
+      if (veh.lane >= 0 && this.overhead) continue;
       const hit = meet(veh.u, veh.latLocal, veh.len, veh.width);
       if (!hit) continue;
       const m2 = massOf(veh);

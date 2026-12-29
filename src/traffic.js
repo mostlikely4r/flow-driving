@@ -159,6 +159,7 @@ export class Traffic {
     this.single = false;
     this.managed = false;
     this.latShift = 0;
+    this.narrow = 0; // (> 0: the length of a 60 road, where lorries keep to its edge)
     this.control = null;
     this.phantoms = null;
   }
@@ -675,7 +676,8 @@ export class Traffic {
       // On the hard shoulder inside a ramp's span (strip and run-out), or on an
       // exit lane (F-21): the lane −1 cars must see you.
       // (F-72: or standing across lane 0 and it)
-      if (player.lane === -1 || player.onStrip) {
+      if (player.onArm) this.strip.push(player);
+      else if (player.lane === -1 || player.onStrip) {
         const s = this.dir * player.u;
         if (this.ramps.some((r) => s >= r.s0 - 20 && s <= r.sEnd + 20)
           || this.exits.some((x) => s >= x.sStart - 20 && s <= x.sGore + 20)) this.strip.push(player);
@@ -692,6 +694,15 @@ export class Traffic {
     for (const l of this.lanes) l.sort((a, b) => a.u - b.u);
     this.strip.sort((a, b) => a.u - b.u);
     for (const l of this.extra) l.sort((a, b) => a.u - b.u);
+  }
+
+  /** Where a car rides beside the middle of its lane: its own slow wander, and the N-road's narrower lanes. */
+  sway(veh) {
+    const w = veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+    if (!this.narrow || veh.type !== 'truck') return w + this.latShift;
+    // (F-31: two lorries that meet have 20 cm between them there; back to the middle at a node)
+    const s = this.dir * veh.u, far = clamp((Math.min(s, this.narrow - s) - 22) / 12, 0, 1);
+    return w * 0.2 + 0.17 * far + this.latShift;
   }
 
   /** Expected cruising speed in a lane given its leader (anticipation term). */
@@ -1845,7 +1856,7 @@ export class Traffic {
     }
     veh.v = v;
     // (the wander phase it starts at, so its first step does not snap sideways)
-    veh.latLocal = laneLat(lane, this.N) + this.latShift + veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+    veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
     this.vehicles.push(veh);
     // keep lane list consistent for subsequent inserts this frame
     const idx = firstAbove(list, veh.u);
@@ -1865,7 +1876,7 @@ export class Traffic {
       exit: null, exitDone: false, exitCross: null, exitArm: null, ramp: null, leg: null,
     });
     veh.u = this.dir * s;
-    veh.latLocal = laneLat(lane, this.N) + this.latShift + veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+    veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
     this.applyLimit(veh);
     veh.v0 = veh.v0base;
     this.vehicles.push(veh);
@@ -2462,7 +2473,7 @@ export class Traffic {
         const a0 = this.splitShift(veh.lane, s);
         lat += veh.state === 'move' ? a0 + (this.splitShift(veh.targetLane, s) - a0) * lcProfile(veh.lcT) : a0;
       }
-      lat += veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh) + this.latShift;
+      lat += this.sway(veh);
       veh.latLocal = lat;
       veh.latRate = (lat - prev) / Math.max(dt, 1e-4);
     }

@@ -132,7 +132,7 @@ export class VehicleInstances {
     }
     if (pick.trailerKind) {
       const kind = `trailer:${pick.trailerKind}`;
-      const h = HITCH[variant === 'caravan' ? 'caravan' : 'truck'];
+      const h = HITCH[variant] || HITCH.truck;
       vis.trailer = new THREE.Object3D();
       vis.trailer.rotation.order = 'YXZ';
       vis.emTrailer = workEmitters(kind);

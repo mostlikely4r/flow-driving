@@ -24,7 +24,8 @@ import { innerEdge, pavementEdge, guardrailLat } from '../src/layout.js';
 import { junctionsNear, junction, nearestGantry, roadSegments, BRIDGE_UNDER, DECK_Y } from '../src/junctions.js';
 import { VARIANTS } from '../src/variants.js';
 import { NroadNet, LIVE, covered } from '../src/nroad.js';
-import { RING } from '../src/junctionDrive.js';
+import { RING, ringOf } from '../src/junctionDrive.js';
+import { parallelOf, PARALLEL } from '../src/parallelRoad.js';
 import { wrapAngle } from '../src/util.js';
 import { Route, SPLIT } from '../src/route.js';
 import { laneLat, outerEdgeLine, setRouteLanes } from '../src/layout.js';
@@ -418,9 +419,34 @@ let splitStats = { nodes: 0, branch: 0, classes: new Set(), spacing: [] };
 }
 
 // ------------------------------------------------------------------ 5. N-roads (F-31)
-const nStats = { km: 0, nodes: 0, tees: 0, spacing: [], bends: 0, minR: Infinity };
+const nStats = { km: 0, nodes: 0, tees: 0, backs: 0, spacing: [], bends: 0, minR: Infinity, paths: 0, pathKm: 0, clear: Infinity };
 {
-  const net = new NroadNet({ road: new Road(33), seed: 33 });
+  const road = new Route(33);
+  const net = new NroadNet({ road, seed: 33 });
+  // the parallel road (step 2): how close it comes to anybody else's asphalt, a roundabout's included
+  const beside = (e) => {
+    const P = parallelOf(e);
+    if (!P) return;
+    nStats.paths++;
+    nStats.pathKm += P.len / 1000;
+    const lines = [[e, 0, e.L]];
+    for (const node of [e.a, e.b]) for (const a of node.arms) if (a.edge !== e) lines.push(a.end ? [a.edge, Math.max(0, a.edge.L - 900), a.edge.L] : [a.edge, 0, Math.min(900, a.edge.L)]);
+    const nodes = [e.a, e.b];
+    for (const p of P.pts) {
+      for (const n of nodes) {
+        const d = Math.hypot(p.x - n.x, p.z - n.z) - PARALLEL.half - RING.rOuter;
+        nStats.clear = Math.min(nStats.clear, d);
+        if (d < 3) fail(`N-road edge ${e.id}: its parallel road is ${d.toFixed(1)} m from a roundabout at s ${p.s.toFixed(0)}`);
+      }
+      for (const [o, s0, s1] of lines) {
+        for (let s = s0; s <= s1; s += 5) {
+          const q = o.line.sample(s, {}), d = Math.hypot(p.x - q.x, p.z - q.z) - PARALLEL.half - o.C.half;
+          if (d < 20) nStats.clear = Math.min(nStats.clear, d);
+          if (d < 3) return fail(`N-road edge ${e.id}: its parallel road is ${d.toFixed(1)} m from edge ${o.id} at s ${p.s.toFixed(0)}`);
+        }
+      }
+    }
+  };
   const turn = ['on', 'cross', 'minor', 'on', 'minor', 'cross'];
   let e = net.rootsOf(junction(0))[1];
   let sinceRing = 0;
@@ -443,6 +469,31 @@ const nStats = { km: 0, nodes: 0, tees: 0, spacing: [], bends: 0, minR: Infinity
     if (Math.hypot(end.x - n.x, end.z - n.z) > 0.01) fail(`N-road edge ${e.id} ends ${Math.hypot(end.x - n.x, end.z - n.z).toFixed(3)} m from its node`);
     if (Math.abs(wrapAngle(end.h - n.h)) > 0.001) fail(`N-road edge ${e.id} meets its node ${wrapAngle(end.h - n.h).toFixed(4)} rad off`);
     nStats.nodes++;
+    beside(e);
+    if (n.type === 'aansluiting') {
+      // onto another motorway: its ring lies where the road ends, square to it, and it goes on both ways
+      nStats.backs++;
+      nStats.spacing.push(e.L);
+      const { j, way } = e.root;
+      road.retarget(way.pose);
+      net.way = way;
+      const c = ringOf(j, 1), p = road.sample(j.sBridge, {});
+      const off = Math.hypot(p.x + p.nx * c.lat - n.x, p.z + p.nz * c.lat - n.z), turned = Math.abs(wrapAngle(p.h + Math.PI / 2 - end.h));
+      if (off > 0.01 || turned > 0.001) fail(`N-road edge ${e.id}: the roundabout of its motorway lies ${off.toFixed(3)} m and ${turned.toFixed(4)} rad off`);
+      for (const sg of [-1, 1]) {
+        let a = road.sample(j.sBridge, {});
+        for (let s = 5; s <= 8000; s += 5) {
+          const b = road.sample(j.sBridge + sg * s, {});
+          if (Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - 5) > 0.02) fail(`motorway ${j.route}: a gap ${sg * s} m from junction ${j.number}`);
+          a = b;
+        }
+      }
+      // over the bridge the N-road goes on
+      const on = net.rootsOf(j)[-1];
+      if (net.rootsOf(j)[1] !== e || on.num !== e.num) fail(`N-road edge ${e.id} does not go on over the bridge`);
+      e = on;
+      continue;
+    }
     if (e.cls === 'N-minor') {
       nStats.tees++;
       if (n.type !== 'tjunction' || e.L > 3050) fail(`N-road: small road ${e.id} of ${e.L} m ends at a ${n.type}`);
@@ -465,13 +516,20 @@ const nStats = { km: 0, nodes: 0, tees: 0, spacing: [], bends: 0, minR: Infinity
   }
 }
 
+{
+  // (about one roundabout in three is an aansluiting)
+  const rings = nStats.nodes - nStats.tees, share = nStats.backs / rings;
+  if (share < 0.2 || share > 0.45) fail(`N-roads: ${nStats.backs} of ${rings} roundabouts lead onto a motorway (about one in three)`);
+  if (!nStats.paths) fail('N-roads: no parallel road in 300 km');
+}
+
 // ------------------------------------------------------------------ report
 console.log(`sim modules walked: ${reached.length} (${reached.filter((f) => f.startsWith('src/')).length} in src/)`);
 console.log(`track: ${S1 - S0} m walked, high on ${highM} m; ${bridges.length} bridges checked for ${HEADROOM} m headroom`);
 console.log(`branches: ${nBranches} on ${plans.length} junction sides over 20 km`);
 console.log(`convoys: ${checkedCars} car-poses on the track (${docked} docked from a join), ${branchCars} on branches, ${tSamples.length} moments`);
 console.log(`splits: ${splitStats.nodes} nodes in ${SPLIT_KM} km (${splitStats.branch} taken off), spacing ${(Math.min(...splitStats.spacing.slice(1)) / 1000).toFixed(1)}–${(Math.max(...splitStats.spacing.slice(1)) / 1000).toFixed(1)} km`);
-console.log(`N-roads: ${nStats.km.toFixed(0)} km, ${nStats.nodes} nodes (${nStats.tees} T-junctions), spacing ${(Math.min(...nStats.spacing) / 1000).toFixed(1)}–${(Math.max(...nStats.spacing) / 1000).toFixed(1)} km, ${nStats.bends} sharp bends, tightest R ${nStats.minR.toFixed(0)} m`);
+console.log(`N-roads: ${nStats.km.toFixed(0)} km, ${nStats.nodes} nodes (${nStats.tees} T-junctions), spacing ${(Math.min(...nStats.spacing) / 1000).toFixed(1)}–${(Math.max(...nStats.spacing) / 1000).toFixed(1)} km, ${nStats.bends} sharp bends, tightest R ${nStats.minR.toFixed(0)} m; ${nStats.backs} of ${nStats.nodes - nStats.tees} roundabouts lead onto a motorway; ${nStats.paths} parallel roads (${nStats.pathKm.toFixed(0)} km), at least ${nStats.clear.toFixed(1)} m clear of any road`);
 if (failures.length) {
   console.log(`\n${failures.length} problem(s):`);
   for (const f of failures.slice(0, 25)) console.log(`  - ${f}`);

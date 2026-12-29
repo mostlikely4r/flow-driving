@@ -180,7 +180,7 @@ export class AudioEngine {
         vc.gain.gain.setTargetAtTime(0, t, 0.2);
         continue;
       }
-      const heavy = n.type === 'truck';
+      const heavy = n.type === 'truck' || n.type === 'tractor';
       const level = (heavy ? 0.6 : 0.28) * Math.min(1.3, n.v / 30) * (inside ? 0.6 : 1);
       vc.gain.gain.setTargetAtTime(level, t, 0.15);
       vc.filt.frequency.setTargetAtTime(heavy ? 380 : 650 + n.v * 6, t, 0.15);

@@ -92,8 +92,7 @@ export const overpassSkew = (K) => (hash01(K, 9) - 0.5) * 0.5;
  * centre line (either side): the bridge deck, the flat embankment top, then the
  * slope down into the fields.
  */
-export function crossRoadY(t) {
-  const G = guardrailLat();
+export function crossRoadY(t, G = guardrailLat()) {
   const flatEnd = G + 7 + BRIDGE_PLATEAU_M;
   t = Math.abs(t);
   if (t <= G + 7) return DECK_Y + 0.1;

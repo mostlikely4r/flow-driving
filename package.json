@@ -31,6 +31,8 @@
     "junction": "node tools/junction.js",
     "roundabout": "node tools/roundabout.js",
     "nroads": "node tools/nroads.js",
+    "nroadsuite": "node tools/nroadsuite.js",
+    "nroadprobe": "node tools/nroadprobe.js",
     "turnround": "node tools/turnround.js",
     "splits": "node tools/splits.js",
     "splitsuite": "node tools/splitsuite.js",

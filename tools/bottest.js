@@ -6,10 +6,10 @@
 // may read, and that no cue used by the bot comes from hidden sim state.
 import { readFileSync } from 'node:fs';
 import { CONFIG, DEFAULTS } from '../src/config.js';
-import { KMH } from '../src/util.js';
+import { KMH, mulberry32 } from '../src/util.js';
 import { laneLat } from '../src/layout.js';
 import { Perception, observe, ALLOWED } from '../src/perception.js';
-import { createSim, stepSim, advanceDrive, playerLimit, applyDrivePress } from '../src/session.js';
+import { createSim, stepSim, advanceDrive, playerLimit, applyDrivePress, placeOnNroad } from '../src/session.js';
 import { pedalStep } from '../src/input.js';
 import { BotDriver, PROFILES } from '../src/botDriver.js';
 
@@ -201,8 +201,32 @@ function checkModule(file, allowedImports, { banned = BANNED } = {}) {
   const badToken = banned.filter((b) => new RegExp(`\\b${b.replace(':', '\\:')}`).test(src));
   ok(`imports: ${file} touches no DOM or wall clock`, badToken.length === 0, badToken.join(', '));
 }
-checkModule('perception.js', ['./config.js', './util.js', './layout.js', './msi.js']);
-checkModule('botDriver.js', ['./config.js', './util.js', './layout.js', './msi.js', './perception.js']);
+checkModule('perception.js', ['./config.js', './util.js', './layout.js', './msi.js', './perceptionWay.js']);
+checkModule('botDriver.js', ['./config.js', './util.js', './layout.js', './msi.js', './perception.js', './botNroad.js']);
+// F-31: the N-road's half of both. They read where roads lie; of the traffic only what `seeWay` hands over
+const noNode = { banned: BANNED.filter((b) => b !== 'node:') }; // (they have a field called `node`; the import list keeps Node's own modules out)
+checkModule('perceptionWay.js', ['./junctions.js', './layout.js'], noNode);
+checkModule('botNroad.js', ['./util.js', './layout.js', './steerKeys.js', './roundabout.js', './junctionDrive.js', './nroad.js'], noNode);
+checkModule('steerKeys.js', ['./util.js', './player.js']);
+{
+  const SEEN = ['id', 'type', 'len', 'width', 'v', 'ind', 'brake', 'x', 'z', 'yaw', 'tx', 'tz'];
+  const sim = createSim({ seed: 7, timeOfDay: 'day', nroads: true, rng: mulberry32(10) });
+  placeOnNroad(sim, { s: 300 });
+  const perc = new Perception();
+  const bot = new BotDriver('forens', { seed: 7, route: 'nroad' });
+  const extra = new Set();
+  let cars = 0;
+  advanceDrive(sim, {
+    bot, perception: perc, until: 60,
+    onStep: () => {
+      for (const o of bot.nroad.seen?.way?.others || []) {
+        cars++;
+        for (const k of Object.keys(o)) if (!SEEN.includes(k)) extra.add(k);
+      }
+    },
+  });
+  ok('N-road: the bot sees only the bodies and lamps of other cars', cars > 0 && !extra.size, cars ? [...extra].join(', ') : 'no cars seen');
+}
 
 // ---------------------------------------------------------------- 4. drift cue
 {

@@ -87,8 +87,10 @@ Everything below is how the simulation works, what to tune, and the tools that c
   as an 80 km/h road with one lane each way, a green strip between solid white lines, ditches, tree
   rows and oncoming traffic. Every 2-5 km it meets a roundabout where you take any arm: the same road,
   another N-road, or a 60 km/h side road that ends at a T-junction. The road is made as you drive, so it
-  never stops, and the traffic gives way, goes round and turns off as you do. Turn round and drive back
-  and you are on the motorway again. On in free play; `?scenario=nroad` starts before an exit.
+  never stops, and the traffic gives way, goes round and turns off as you do. About one roundabout in
+  three is the junction of another motorway: up its on-ramp, or over the bridge and on. Turn round and
+  drive back and you are on the motorway you left. Beside most N-roads runs a narrow parallel road
+  (`src/parallelRoad.js`) with cyclists and tractors. On in free play; `?scenario=nroad` starts before an exit.
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are
@@ -118,6 +120,7 @@ npm run junction
 npm run landtest
 npm run roundabout
 npm run nroads
+npm run nroadprobe
 npm run turnround
 ```
 
@@ -135,7 +138,13 @@ cars touch on a ring, a ring car stands still for 2 s, the give-way median wait 
 is over 0.5 s, a car leaves after less than 1 s of indicator, the on-ramp stops carrying about
 `rampPerMin`, the traffic's window drifts, or a ring or arm car is not drawn on the surface it
 drives on (options: `seeds=1,2,3 min=5`).
-`npm run nroads` (about 1.5 minutes) drives off the motorway and along the N-roads (F-31) on 3 seeds, five
+`npm run nroads` (about 40 seconds) has the bot drive ten minutes of N-road (F-31), a different arm each time, and
+measures the traffic at the roundabouts: collisions, cars that stand on a ring, the wait at the give-way line, queues,
+indicators, where everyone goes against the weights, the on-ramps' flow and how full the road stays (options:
+`--seed=1 --density=6 --min=10 --v`). `npm run nroads -- pocket` is the same for an hour, through at least 15 roundabouts
+and back onto a motorway (about 2.5 minutes). `npm run nroadsuite` runs it at densities 3 and 6 on four seeds, and
+`npm run nroadsuite -- pocket` four of the hours, with one verdict on how full the road stays.
+`npm run nroadprobe` (about 2.5 minutes) drives off the motorway and along the N-roads (F-31) on 3 seeds, five
 junctions each with a different arm every time, and once back onto the motorway. It fails on a jump of the car or
 the road, a collision, two cars inside each other, a car standing on a roundabout for 2 s, a car that appears within
 300 m, or a stretch that does not fill again within 60 s (options: `seeds=1,2,3 nodes=5`, `v=1` for details). It

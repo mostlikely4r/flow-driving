@@ -37,9 +37,14 @@ for (const v of NEW_CAR_VARIANTS) {
 
 console.log('');
 row('kind', '', 'from z', 'to z', 'width', 'want', 'height', 'near', 'far', 'emitters');
-const WIDTH = { van: 'van', 'van:rack': 'van', tractor: 'truck', rigid: 'rigid', 'trailer:caravan': 'caravan' };
+const WIDTH = { van: 'van', 'van:rack': 'van', tractor: 'truck', rigid: 'rigid', 'trailer:caravan': 'caravan', bike: 'bike', farm: 'tractor', 'trailer:tipper': 'tractorcart' };
 for (const k of WORK_KINDS) {
   const { body, ends } = workExtent(k);
+  if (k === 'bike') { // (all small parts, and legs the shader places: its whole box)
+    const p = workGeometry(k, 'near').attributes, box = ends;
+    for (let i = 0; i < p.position.count; i++) if (p.aPart.getX(i) < 8) body.expandByPoint(box.min.clone().fromBufferAttribute(p.position, i));
+    box.copy(body);
+  }
   const w = body.max.x - body.min.x, wantW = VARIANTS[WIDTH[k] || 'truck'].width;
   const near = workGeometry(k, 'near').index.count / 3, far = workGeometry(k, 'far').index.count / 3;
   const fails = [];
@@ -52,9 +57,9 @@ for (const k of WORK_KINDS) {
   if (k === 'rigid' && Math.abs(len - VARIANTS.rigid.len) > TOL) fails.push(`length ${len.toFixed(3)} vs ${VARIANTS.rigid.len}`);
   if (k === 'tractor' && Math.abs(ends.max.z - VARIANTS.truck.frontLen / 2) > TOL) fails.push(`front ${ends.max.z.toFixed(3)} vs ${VARIANTS.truck.frontLen / 2}`);
   if (k.startsWith('trailer:')) {
-    const caravan = k === 'trailer:caravan';
-    const v = VARIANTS[caravan ? 'caravan' : 'truck'];
-    const straight = v.frontLen / 2 - HITCH[caravan ? 'caravan' : 'truck'].hitchZ - ends.min.z;
+    const of = { 'trailer:caravan': 'caravan', 'trailer:tipper': 'tractorcart' }[k] || 'truck';
+    const v = VARIANTS[of];
+    const straight = v.frontLen / 2 - HITCH[of].hitchZ - ends.min.z;
     if (Math.abs(straight - v.len) > TOL) fails.push(`combination ${straight.toFixed(3)} vs ${v.len}`);
   }
   row(k, '', ends.min.z.toFixed(3), ends.max.z.toFixed(3), w.toFixed(3), wantW, body.max.y.toFixed(3), near, far, workEmitters(k).length);

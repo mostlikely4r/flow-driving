@@ -319,7 +319,7 @@ count back to target within 60 s of each cut, 0 collisions, no AI overtaking, no
 right going round, is a single lane at 80 calm or tiresome, do the arms and the motorway drop out
 of sight without popping?
 
-### Step 2: cyclists, the way back, the bot and the measuring tool (*proposal*)
+### Step 2: cyclists, the way back, the bot and the measuring tool — *built* 2026-12-29 (see section 12)
 
 1. **The parallel road** with cyclists and tractors (5.7), `bike` and `tractor` variants, night
    lamps.
@@ -583,3 +583,43 @@ they printed before the build; `onrampsuite` had one failing check before and ha
 (37 s) passes, `worldtest` (1 s) passes with the N-road walk. `nroads` passes on seeds 1-5 (0 collisions, longest
 stand on a ring 1.5 s). `roundabout` passes on seeds 2-5; seed 1 fails its window-drift check (16%), as it did
 before the build (10%). `perf` at density 25: 411 draw calls at the junction, 329 at a roundabout (budget 1,500).
+
+## 12. Step 2 as built (2026-12-29)
+
+What differs from the sections above, or was decided on the way:
+
+- **The parallel road** (`src/parallelRoad.js`) has its own small queue per direction instead of a `Traffic`: its users
+  follow each other, never overtake and make room for whoever comes the other way. It runs from farmyard to farmyard
+  between two nodes, beside about four in five N-roads, and never comes near a roundabout or another road.
+- **Another motorway** takes the place of the one you left while both are out of sight (`changeMotorway` in
+  `src/session.js`): the route and traffic objects stay, what they are about changes. The old one is kept as you left it.
+- **The bot** has a pilot for everything off the motorway (`src/botNroad.js`), which steers with yes/no keys and sees
+  only bodies and lamps (`src/perceptionWay.js`; `bottest` guards that). It never takes the far on-ramp.
+- **The roundabout.** Whoever stands at the line for long takes a smaller gap (lorries only a little smaller), long
+  vehicles wait for a longer one, and a ring car eases off behind a lorry that pulls in instead of driving up and stopping.
+- **The tools' names.** `npm run nroads` is the bot's drive; the step 1 probe is `npm run nroadprobe` now.
+
+Older faults found and fixed on the way:
+
+- On the bridge you collided with motorway cars passing underneath, and crawled down the far on-ramp because of it
+  (`junction` changes carriageway at 109 s now, 184-187 s before).
+- Cars behind you on an exit road or an on-ramp's slope did not see you.
+- A closed lane 0 could lie across a junction, so cars for the exit stood at its barrier for good. Such a closure is dropped.
+- Against the bridge's parapet the car was turned to face along the motorway.
+
+Two targets are measured differently from section 3 and 8:
+
+- **How full the window stays.** One hour's first ten minutes is a noisy yardstick: over 27 hours of driving the six
+  ten-minute periods average 100, 95, 102, 100, 101 and 98% of target, so nothing fills up or drains, but in a single
+  drive one period in five is more than 10% off the first. The 10% rule holds over four drives together
+  (`nroadsuite -- pocket`); a single drive must stay within 20% of its target.
+- **Lorries that touch at a T-junction** (F-84, older than this step) are counted apart and do not fail the run.
+
+Checks run 2026-12-29. With N-roads off, `simtest` (12 s), `personas` (1 s), `moments` (2 s), `splits` (16 s), `landtest` (8 s),
+`turnround` (10 s), `exitsuite` (258 s) and `onrampsuite` (242 s, the same one failing check as before) print what they printed before
+the build. `bottest` (16 s), `junction` (43 s), `worldtest` (10 s) and `nroadprobe` (137 s) pass; `roundabout` (31 s) still fails
+only seed 1's window drift (16%). `worldtest` walks 301 km: 29 of 77 roundabouts lead onto a motorway, 62 parallel roads, the
+nearest 8.1 m from any other road. `nroadsuite` (130 s) and nine hour-long drives (`nroadsuite -- pocket` for four of them, 145 s; all
+at once on one PC) meet every target: 0 collisions, no car stands on a ring, at least 2.2 s of indicator, no wait without
+conflicting traffic, no queue still for more than 26 s, no overtakes. `perf` at density 25: 439 draw calls at the junction, 378 at a
+roundabout (budget 1,500).

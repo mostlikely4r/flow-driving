@@ -54,7 +54,7 @@ export const gapFor = (v) => byT(cfg().gapS, v);
 export const followFor = (v) => byT(cfg().followS, v);
 
 /** IDM, with a leader `gap` metres ahead driving at `vLead`, or free road with gap = Infinity. */
-function idmAcc(v, v0, gap, vLead, a, b, T, s0) {
+export function idmAcc(v, v0, gap, vLead, a, b, T, s0) {
   const free = a * (1 - Math.pow(v / Math.max(0.2, v0), 4));
   if (!(gap < 1e6)) return free;
   const dv = v - vLead;
@@ -241,9 +241,16 @@ export class Ring {
     const tLine = dLine / Math.max(2.5, car.v);
     if (car.v < 3 && t - arm.lastEntry < followFor(car)) return false;
     // (a lorry waits for the room it takes)
-    const need = gapFor(car) + tLine + Math.max(0, car.len - 6) * 0.12;
+    // (and whoever has stood here a while settles for less; a lorry only a little: the ring would stop for it)
+    const long = car.len > 9;
+    const stood = car.atLine != null ? t - car.atLine - (long ? 8 : 12) : 0;
+    const need = gapFor(car) + tLine + Math.max(0, car.len - 6) * 0.25 - clamp(stood * 0.12, 0, long ? 1.2 : 2.2);
     for (const o of this.player ? [...this.cars, this.player] : this.cars) {
-      if (!o.isPlayer && o.travel > o.dExit) continue; // already leaving
+      if (!o.isPlayer && o.travel > o.dExit) {
+        // already leaving; but a lorry's tail swings past our nose when it leaves by our arm
+        if (o.exit === arm && o.travel < o.dExit + o.len - 8) return false;
+        continue;
+      }
       const dm = wrap(arm.phiIn - this.phi(o)) * this.r;
       const room = dm - toMerge; // + : behind us, − : ahead of us, when we both go
       if (room < -((o.len + car.len) / 2 + 1.5)) continue; // it goes first; we follow it
@@ -265,6 +272,8 @@ export class Ring {
   /** How a driver comes up to the give-way line: the ceiling on its acceleration. */
   approach(arm, car, e, t) {
     const d = arm.eLine - car.len / 2 - e;
+    if (d > 3) car.atLine = null;
+    else if (car.v < 0.5) car.atLine ??= t;
     const vIn = (car.type === 'truck' ? 0.75 : 1) * cfg().enterKmh * KMH;
     let a = brakeTo(car.v, vIn, d - 1);
     // signal right before the ring when it is the first arm
@@ -283,6 +292,7 @@ export class Ring {
   enter(key, car, t, e = null) {
     const arm = this.arms[key];
     car.leg = 'ring';
+    car.atLine = null;
     car.entry = arm;
     car.travel = (e ?? arm.eLine - car.len / 2) - arm.arc.A;
     car.acc = 0;
@@ -306,7 +316,8 @@ export class Ring {
     car.exit = order[i].a;
     car.dExit = order[i].d;
     // right indicator on from the arm before it
-    car.dInd = i > 0 ? order[i - 1].d + 3 : past > 0 ? past : -1e9;
+    // (sent on past a full arm to one right behind it: it leaves it on)
+    car.dInd = i > 0 ? order[i - 1].d + 3 : past > 0 ? Math.min(past, order[0].d - 12) : -1e9;
   }
 
   // ---------------------------------------------------------------- step
@@ -321,7 +332,7 @@ export class Ring {
     for (const car of this.cars) {
       const phi = this.phi(car);
       const left = car.dExit - car.travel; // metres to the exit arc
-      let gap = Infinity, vLead = 0;
+      let gap = Infinity, vLead = 0, roll = Infinity;
       for (const o of all) {
         if (o === car) continue;
         const oOut = o.isPlayer ? -1 : o.travel - o.dExit; // > 0: on its exit arc
@@ -343,10 +354,15 @@ export class Ring {
         // it is in the way from where its arc closes in on the ring, 5.5 m before they meet
         if (!same && !o.isPlayer && o.travel - o.len / 2 < -5.5) {
           const dm = wrap(o.entry.phiIn - phi) * this.r;
-          if (dm < this.circ * 0.6) g = Math.max(g, dm - 5.5 - car.len / 2);
+          if (dm < this.circ * 0.6) {
+            g = Math.max(g, dm - 5.5 - car.len / 2);
+            // a long one takes its time: ease off now and roll in behind it, rather than drive up and stop
+            if (o.len > 9 && left > dm - 5.5) roll = Math.min(roll, Math.max(2, (g - 2) / ((o.len / 2 - 5.5 - o.travel) / Math.max(2.5, o.v))));
+          }
         }
         // its tail is past where we turn off: it never slows us
-        if (!same && da - o.len / 2 > left + 3.5) continue;
+        // (one that stands there needs the room our nose swings through)
+        if (!same && da - o.len / 2 > left + (o.v < 1.5 ? 5.2 : 3.5)) continue;
         if (g < gap) {
           gap = g;
           vLead = o.v;
@@ -366,7 +382,7 @@ export class Ring {
         }
       }
       const vRing = Math.min(car.ringV0 ?? 8, 30 * KMH);
-      const v0 = left < -2 ? 13 : vRing;
+      const v0 = left < -2 ? 13 : Math.min(vRing, roll);
       car.v0 = v0;
       car.acc = clamp(idmAcc(car.v, v0, gap, vLead, car.type === 'truck' ? 0.9 : 1.4, 2.2, 1.1, 2.2), -6, 2.2);
       car.v = Math.max(0, car.v + car.acc * dt);
@@ -475,28 +491,34 @@ export class Ring {
   /** You in the queue on an arm without a road of its own: { arm, e, v, len }, or null. */
   playerQueued(p) {
     this.queued = null;
-    if (!p || this.player || Math.abs((p.y ?? 0) - this.c.y) > 3) return;
+    if (!p || Math.abs((p.y ?? 0) - this.c.y) > 3) return;
     const dx = p.x - this.c.x, dz = p.z - this.c.z;
     if (Math.hypot(dx, dz) > 130) return;
     for (const arm of this.list) {
       if (!arm.inn || arm.link) continue;
-      const d = dx * Math.sin(arm.h) + dz * Math.cos(arm.h);
-      if (d < 8) continue;
-      let best = null, bd = 2.6;
-      for (let e = d > arm.arc.D ? arm.arc.D - d : 0; e < arm.arc.A; e += 1) {
-        const q = this.inPose(arm, e);
-        const r = Math.hypot(q.x - p.x, q.z - p.z);
-        if (r < bd && Math.cos(q.yaw - p.yaw) > 0.4) {
-          bd = r;
-          best = e;
-        }
-        if (e < 0) break; // (on the straight the first guess is it)
-      }
-      if (best != null) {
-        this.queued = { arm, e: best, v: Math.max(0, p.v), len: p.len || 4.8, isPlayer: true };
-        return;
-      }
+      this.queued = this.onArm(arm, p);
+      // (your nose over the line counts as on the ring; for whoever is behind you, you still stand on the arm)
+      if (this.queued && this.player && this.queued.e > arm.eLine + 1) this.queued = null;
+      if (this.queued) return;
     }
+  }
+
+  /** You on your way in along this arm: { arm, e, v, len }, or null. */
+  onArm(arm, p) {
+    const dx = p.x - this.c.x, dz = p.z - this.c.z;
+    const d = dx * Math.sin(arm.h) + dz * Math.cos(arm.h);
+    if (d < 8 || d > 130 || Math.abs((p.y ?? 0) - this.yAt(arm, d)) > 3) return null;
+    let best = null, bd = 2.6;
+    for (let e = d > arm.arc.D ? arm.arc.D - d : 0; e < arm.arc.A; e += 1) {
+      const q = this.inPose(arm, e);
+      const r = Math.hypot(q.x - p.x, q.z - p.z);
+      if (r < bd && Math.cos(q.yaw - p.yaw) > 0.4) {
+        bd = r;
+        best = e;
+      }
+      if (e < 0) break; // (on the straight the first guess is it)
+    }
+    return best == null ? null : { arm, e: best, v: Math.max(0, p.v), len: p.len || 4.8, isPlayer: true };
   }
 
   /** Your nose is over the line and you are driving in: you count from there. */
@@ -638,7 +660,9 @@ export class JunctionRings {
     // what the cars still on the exit road see ahead: the back of the queue, or a free way on
     let tail = null;
     for (const c of ring.inCars) if (c.arm === arm && (!tail || c.e < tail.e)) tail = c;
-    if (ring.queued && ring.queued.arm === arm && (!tail || ring.queued.e < tail.e)) tail = ring.queued;
+    // (you, once you are in the ring's own stretch: further back there can be cars
+    // of the motorway's between you and it, and they must not wait for you)
+    if (ring.queued && ring.queued.arm === arm && ring.queued.e >= -TAKE_M && (!tail || ring.queued.e < tail.e)) tail = ring.queued;
     const nose = tail ? s0 + tail.e - tail.len / 2 : this.j.sBridge + 8;
     // (never past the bridge: the on-ramp's cars drive in the same outside lane, and start there)
     x.obs.u = tr.dir * Math.min(nose + x.obs.len / 2, this.j.sBridge + 8);

@@ -22,8 +22,11 @@ function drawCar(view, car, poseAt, me, cam, night, time) {
   TrafficView.pose(vis, q.x, q.z, q.yaw, pitch, 0, q.y);
   const phase = (time + ((car.id ?? 0) % 7) * 0.09) % 0.72;
   const blinkOn = phase < 0.38;
-  const indL = car.indicator === -1 && blinkOn;
-  const indR = car.indicator === 1 && blinkOn;
+  // (a tractor's beacon flashes, by day too; a bicycle's crank goes round with its phase)
+  const beacon = car.type === 'tractor' && (time * 1.4 + ((car.id ?? 0) % 5) * 0.2) % 1 < 0.22;
+  const indL = beacon || (car.indicator === -1 && blinkOn);
+  const indR = beacon || (car.indicator === 1 && blinkOn);
+  if (car.type === 'bike') vis.plate = car.phase;
   view.inst.write(vis, night, !!car.brake, indL, indR, inMirrorRange(-dist));
   const lights = vis.look ? vis.look.lights : 'std';
   const st = { night, brake: !!car.brake, indL, indR, head: true, lights };
@@ -33,6 +36,10 @@ function drawCar(view, car, poseAt, me, cam, night, time) {
     const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw);
     const half = (car.frontLen || 2.2) / 2;
     const big = car.type === 'truck';
+    if (car.type === 'bike') {
+      view.beams.add(q.x + fx * half, q.z + fz * half, fx, fz, 0.5, 7, 0.4, 2, 0.035, 0.08);
+      return;
+    }
     view.beams.add(q.x + fx * half, q.z + fz * half, fx, fz, 0.3, big ? 32 : 26, 2.2, big ? 9 : 8, 0.035, big ? 0.2 : 0.16);
   }
 }

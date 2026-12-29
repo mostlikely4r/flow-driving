@@ -141,6 +141,14 @@ export class MSI {
     }
   }
 
+  /** Another road (F-31): what the signs remembered was the last one's. */
+  reset() {
+    this.aidUntil.clear();
+    this.faces = new Map();
+    this.timer = 0;
+    this.version++;
+  }
+
   /** Is `lane` closed at road position s (between a closure's start and end)? */
   closedAt(s, lane) {
     return this.traffic.closures.some((c) => c.lane === lane && s >= c.s0 && s <= c.s1);

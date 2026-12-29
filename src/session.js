@@ -20,6 +20,7 @@ import { SCENARIOS, applyScenario } from './scenarios.js';
 import { junctionsNear, junctionHasEstate, inSplitZone } from './junctions.js';
 import { JunctionRings, bodyBoxes, roundaboutOn } from './roundabout.js';
 import { NroadNet, LIVE } from './nroad.js';
+import { ownCar } from './perceptionWay.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
@@ -64,13 +65,13 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
  * → fill traffic → apply the time of day (so night density applies to what is
  * filled). Same order means the same world for the same seed.
  */
-export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random, rain = CONFIG.rain, splits = null }) {
+export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random, rain = CONFIG.rain, splits = null, nroads = false }) {
   const sc = typeof scenario === 'string' ? SCENARIOS[scenario] || null : scenario;
   if (sc && sc.lanes) CONFIG.lanes = sc.lanes;
   if (timeOfDay) CONFIG.timeOfDay = timeOfDay;
   setRouteLanes(null);
-  CONFIG.junctionDrive = !!(sc && sc.junctionDrive); // (F-65: per sim, not sticky)
-  CONFIG.nroads = !!(sc && sc.nroads); // (F-31: the same)
+  CONFIG.junctionDrive = nroads || !!(sc && sc.junctionDrive); // (F-65: per sim, not sticky)
+  CONFIG.nroads = nroads || !!(sc && sc.nroads); // (F-31: the same; `nroads`: free play as the browser has it)
 
   // F-30: the route (with splits only when asked: the scenario, the caller, or CONFIG)
   const road = makeRoute(seed, sc, splits);
@@ -195,8 +196,10 @@ export function updateClosures(sim, dt) {
         const lane = sim.rng() < 0.55 ? 0 : Math.floor(sim.rng() * nLanes());
         const s0 = player.s + CONFIG.rangeAhead + 1200 + sim.rng() * 600;
         const s1 = s0 + 500 + sim.rng() * 1100;
-        // (the draws are the same either way: a split only drops the closure)
-        if (!inSplitZone(s0 - 400, s1 + 200)) traffic.addClosure(lane, s0, s1);
+        // (the draws are the same either way: a split only drops the closure, and
+        // so does a junction for lane 0: nobody could get to its exit, or off its strip)
+        const shut = lane === 0 && junctionsNear(s0 - 3000, s1 + 3000).some((j) => s1 > j.exitStart - 400 && s0 < j.s1 + 300);
+        if (!shut && !inSplitZone(s0 - 400, s1 + 200)) traffic.addClosure(lane, s0, s1);
       }
     }
   }
@@ -220,10 +223,10 @@ export function updateClosures(sim, dt) {
  * the ones the sim has; `traffic.ramps` is what the sim and the scenery read.
  */
 export function updateJunctionRamps(sim) {
-  const { player, traffic } = sim;
-  if (sim.scenario || !CONFIG.rampsFreePlay) return;
-  const sMin = player.s - CONFIG.rangeBehind;
-  const sMax = player.s + CONFIG.rangeAhead + 500;
+  if ((sim.scenario && !sim.newWay) || !CONFIG.rampsFreePlay) return;
+  const at = motorwayS(sim), traffic = motorwayTraffic(sim);
+  const sMin = at - CONFIG.rangeBehind;
+  const sMax = at + CONFIG.rangeAhead + 500;
   for (const j of junctionsNear(sMin, sMax)) {
     if (j.rampTop < sMin || j.rampTop > sMax) continue;
     if (sim.ramps.has(j.b)) continue;
@@ -232,7 +235,7 @@ export function updateJunctionRamps(sim) {
     sim.ramps.set(j.b, traffic.addRamp(j.rampTop, { perMin, truckShare }));
   }
   for (const [b, r] of sim.ramps) {
-    if (r.sEnd >= player.s - CONFIG.rangeBehind - 200) continue;
+    if (r.sEnd >= at - CONFIG.rangeBehind - 200) continue;
     traffic.removeRamp(r);
     sim.ramps.delete(b);
   }
@@ -245,10 +248,10 @@ export function updateJunctionRamps(sim) {
  * well behind you. Tracked by junction block, so an exit is never added twice.
  */
 export function updateJunctionExits(sim) {
-  const { player, traffic } = sim;
-  if (sim.scenario || !CONFIG.exitsFreePlay) return;
-  const sMin = player.s - CONFIG.rangeBehind;
-  const sMax = player.s + CONFIG.rangeAhead + 500;
+  if ((sim.scenario && !sim.newWay) || !CONFIG.exitsFreePlay) return;
+  const at = motorwayS(sim), traffic = motorwayTraffic(sim);
+  const sMin = at - CONFIG.rangeBehind;
+  const sMax = at + CONFIG.rangeAhead + 500;
   for (const j of junctionsNear(sMin, sMax)) {
     if (j.sTop < sMin - 200) continue; // the exit is behind you
     if (j.exitStart - 2500 > sMax) continue; // its roll window is not in range yet
@@ -257,7 +260,7 @@ export function updateJunctionExits(sim) {
     sim.exits.set(j.b, traffic.addExit(j, { share: CONFIG.exitShare, truckShare }));
   }
   for (const [b, x] of sim.exits) {
-    if (x.sTop >= player.s - CONFIG.rangeBehind - 200) continue;
+    if (x.sTop >= at - CONFIG.rangeBehind - 200) continue;
     traffic.removeExit(x);
     sim.exits.delete(b);
   }
@@ -274,7 +277,7 @@ export function updateJunctionRings(sim, dt) {
   if (!roundaboutOn()) return;
   const net = sim.net;
   const player = sim.player;
-  const traffic = net && net.away ? net.home.traffic : sim.traffic;
+  const traffic = motorwayTraffic(sim);
   const at = motorwayS(sim);
   const keep = CONFIG.rangeAhead + 1500;
   const sMin = at - CONFIG.rangeBehind - 400;
@@ -316,9 +319,11 @@ export function updateJunctionRings(sim, dt) {
 export function advanceDrive(sim, { bot, perception, until, dt = 1 / 60, perceptEvery = 0.1, onStep = null, laneMap = null }) {
   let t = 0;
   const pedal = { thr: 0, brk: 0, thrHeld: 0, brkHeld: 0 };
-  let percept = perception.update(0, sim.player, sim.traffic, sim.msi, playerLimit(sim));
+  const look = (t) => perception.update(t, sim.player, sim.traffic, sim.msi, playerLimit(sim), sim.net ? { net: sim.net, rings: sim.rings } : null);
+  let percept = look(0);
   let perceptT = 0;
   while (t < until - 1e-9) {
+    if (percept.way) percept.way.me = ownCar(sim.player);
     const out = bot.update(dt, percept);
     for (const p of out.presses) applyDrivePress(sim, p);
     const ctl = pedalStep(pedal, out.keys, dt);
@@ -327,7 +332,7 @@ export function advanceDrive(sim, { bot, perception, until, dt = 1 / 60, percept
     drainEvents(sim);
     perceptT -= dt;
     if (perceptT <= 0) {
-      percept = perception.update(t, sim.player, sim.traffic, sim.msi, playerLimit(sim));
+      percept = look(t);
       perceptT = perceptEvery;
     }
     if (onStep) onStep(sim, dt, t);
@@ -399,6 +404,8 @@ export function drainEvents(sim) {
 // ------------------------------------------------------------------ F-31 N-roads
 /** Where you are along the motorway: your own s, or the junction you left it by. */
 export const motorwayS = (sim) => (sim.net && sim.net.away ? sim.net.home.sBridge : sim.player.s);
+/** The motorway's own traffic, also while you are on an N-road. */
+export const motorwayTraffic = (sim) => (sim.net && sim.net.away ? sim.net.home.traffic : sim.traffic);
 
 function startNroads(sim) {
   const p = sim.player;
@@ -449,10 +456,15 @@ function stepAway(sim, dt, ctl) {
   }
   if (back) sim.traffic = main;
   else {
-    // the motorway sleeps once it is well out of sight, and is filled afresh when you return
-    const far = !net.at.root || p.s > (net.asleep ? LIVE.wake : LIVE.sleep);
-    if (far && !net.asleep) sleepMotorway(sim);
-    else if (!far && net.asleep) wakeMotorway(sim);
+    // the motorway sleeps once it is well out of sight, and is filled afresh when you
+    // return; or it is another one that wakes, where this N-road comes out
+    const root = net.rootNear(p);
+    if (!net.asleep) {
+      if (!root || root.way !== net.way) sleepMotorway(sim);
+    } else if (root) {
+      if (root.way !== net.way) changeMotorway(sim, root);
+      wakeMotorway(sim);
+    }
   }
   const at = back ? p.s : net.home.sBridge;
   const tsub = Math.max(1, Math.ceil(dt / (1 / 30)));
@@ -466,6 +478,8 @@ function stepAway(sim, dt, ctl) {
   }
   if (!net.asleep) {
     if (sim.msi) sim.msi.update(dt, at);
+    updateJunctionRamps(sim);
+    updateJunctionExits(sim);
     updateJunctionRings(sim, dt);
   }
   if (net.away) sim.traffic = net.live.get(net.at).tr[p.dir];
@@ -508,6 +522,48 @@ function sleepMotorway(sim) {
     for (const v of t.vehicles) t.onRemove(v);
     t.vehicles.length = 0;
   }
+}
+
+/**
+ * Another motorway (5.5): the one `root`'s N-road comes out at takes the place
+ * of the one you left, while both are out of sight. The route object, the
+ * traffic objects and the signs stay the ones everybody holds; what they are
+ * about changes. The old motorway is kept as you left it, for when you turn back.
+ */
+function changeMotorway(sim, root) {
+  const { net, road } = sim;
+  const onc = sim.oncoming, main = net.home.traffic;
+  // a split you passed is settled: only the road you are on is kept
+  for (const n of road.nodes) {
+    if (n.join && onc) onc.removeJoin(n.join);
+    if (n.chosen === 'branch' && !n.rebased) road.rebase(n);
+    n.join = n.tr = n.trunkTr = null;
+  }
+  sim.others = [];
+  net.way.snap = road.snapshot();
+  const way = root.way;
+  if (way.snap) road.restore(way.snap);
+  else road.retarget(way.pose);
+  net.way = way;
+  net.home.sBridge = root.j.sBridge;
+  sim.newWay = true;
+  sim.ramps.clear();
+  sim.exits.clear();
+  sim.lastGantry = null;
+  if (sim.route) setRouteLanes(road.edge.lanes);
+  for (const t of [main, onc]) {
+    if (!t) continue;
+    t.road = t.bounds = null;
+    t.ramps.length = t.exits.length = t.closures.length = t.joins.length = 0;
+    t.splitNodes = null;
+    t.joinOrphans = false;
+    if (!sim.route) continue;
+    t.edge = road.edge;
+    t.setLaneCount(road.edge.lanes);
+    t.setLimit(classLimit(road.edge));
+  }
+  if (sim.msi) sim.msi.reset();
+  sim.journal.routeEvent({ kind: 'other-motorway', onto: root.j.route, exit: root.j.number }, sim.player);
 }
 
 function wakeMotorway(sim) {

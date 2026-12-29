@@ -10,6 +10,10 @@ export const VARIANTS = {
   truck: { type: 'truck', len: 16.8, width: 2.55, frontLen: 6.1 },
   rigid: { type: 'truck', len: 10.2, width: 2.5, frontLen: 10.2 },
   caravan: { type: 'caravan', len: 12.6, width: 2.25, frontLen: 4.7 },
+  // only on an N-road's parallel road (parallelRoad.js)
+  bike: { type: 'bike', len: 1.8, width: 0.6, frontLen: 1.8 },
+  tractor: { type: 'tractor', len: 4.4, width: 2.2, frontLen: 4.4 },
+  tractorcart: { type: 'tractor', len: 10.9, width: 2.4, frontLen: 4.4 },
 };
 
 export const TYPE_VARIANTS = {

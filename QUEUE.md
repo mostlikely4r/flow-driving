@@ -35,19 +35,6 @@ is in F-36; `npm run perf` keeps its limits.
 
 Tier strong: graphics, judged by eye.
 
-## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
-- state: in progress
-- who: cheap
-- after: Q-23
-- backlog: F-31
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-11-27
-
-The parallel road with cyclists and tractors, roundabouts that lead back onto a motorway, the bot
-on roundabouts, `npm run nroads` with the pocket run.
-
-Tier cheap: big, but specified step by step.
-
 ## Q-28 · Rolling zip, slice 2: the roadworks closure with Ritsen boards · build
 - state: queued
 - who: cheap
@@ -183,6 +170,18 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
+- state: done
+- done: 2026-12-29
+- who: cheap
+- after: Q-23
+- backlog: F-31
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-11-27
+
+Built: a parallel road with cyclists and tractors, roundabouts that lead onto another motorway, a bot that drives all of it, and
+`npm run nroads` to measure it ([plan](docs/specs/F-31-nroad.md), section 12). To try: P-23.
 
 ## Q-50 · Slow steering, and turning round on the N-road · build
 - state: done

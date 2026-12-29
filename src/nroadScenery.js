@@ -7,6 +7,7 @@ import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { innerEdge, pavementEdge } from './layout.js';
 import { ARM_END, RING } from './junctionDrive.js';
 import { NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt } from './nroad.js';
+import { PARALLEL, armLimit, parallelOf } from './parallelRoad.js';
 import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
 import { speedSignTexture } from './textures.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
@@ -230,25 +231,10 @@ const hectoTex = (num, km) => canvasTex(128, 160, (g, w, h) => {
 
 // ------------------------------------------------------------------ the field
 /** How far an arm's land reaches on one side before the next arm's begins (`side` +1: right of s growing). */
-export function fieldLimit(edge, s, side) {
-  let lim = N_FIELD_OUT;
-  for (const end of [0, 1]) {
-    const node = end ? edge.b : edge.a;
-    const d = end ? edge.L - s : s;
-    if (d > 420 || node.type === 'aansluiting') continue;
-    const me = node.arms.find((a) => a.edge === edge && a.end === end);
-    if (!me) continue;
-    const right = end ? -side : side; // seen looking outward from the node
-    let gap = Math.PI * 2;
-    for (const o of node.arms) {
-      if (o === me) continue;
-      const g = (((right > 0 ? me.h - o.h : o.h - me.h) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      gap = Math.min(gap, g);
-    }
-    if (gap < 3) lim = Math.min(lim, Math.max(0, d) * Math.tan(gap / 2) + 1.5);
-  }
-  return lim;
-}
+export const fieldLimit = (edge, s, side) => armLimit(edge, s, side, N_FIELD_OUT);
+
+/** No farms or clumps in the motorway's own land, where an N-road comes out at one (this side only drives there). */
+const fieldFar = (e) => (e.root && e.root.end ? 330 : 0);
 
 const TONES = [[0.98, 1, 0.94], [0.88, 0.95, 0.8], [1.06, 1.04, 0.9], [0.8, 0.9, 0.74], [1.0, 0.94, 0.72]];
 
@@ -266,10 +252,12 @@ export class NroadScenery {
       for (const roots of net.roots.values()) {
         for (const sg of [1, -1]) {
           const e = roots[sg];
-          const dx = w.x - e.a.x, dz = w.z - e.a.z;
+          if (!e) continue;
+          const at = e.root.end ? e.b : e.a;
+          const dx = w.x - at.x, dz = w.z - at.z;
           if (dx * dx + dz * dz > 1500 * 1500) continue;
-          for (let s = 120; s < Math.min(1300, e.L); s += 20) {
-            const p = e.line.sample(s, _t);
+          for (let d = 120; d < Math.min(1300, e.L); d += 20) {
+            const p = e.line.sample(e.root.end ? e.L - d : d, _t);
             if (Math.abs(p.x - w.x) < r && Math.abs(p.z - w.z) < r) return true;
           }
         }
@@ -282,10 +270,12 @@ export class NroadScenery {
   wanted(net, p, jts) {
     const out = new Map();
     const edge = (e, a, b) => {
-      const from = e.root ? ARM_END + 1 - e.root.lat : NODE_R;
-      const lo = Math.max(from, a), hi = Math.min(e.L - NODE_R, b);
+      // (a motorway junction draws its own arm, out to where its bank ends)
+      const cut = (end) => (e.rootAt(end) ? ARM_END + 1 - e.root.lat : NODE_R);
+      const from = cut(0), to = e.L - cut(1);
+      const lo = Math.max(from, a), hi = Math.min(to, b);
       for (let i = Math.floor(lo / NCHUNK); i * NCHUNK < hi; i++) {
-        const s0 = Math.max(from, i * NCHUNK), s1 = Math.min(e.L - NODE_R, (i + 1) * NCHUNK);
+        const s0 = Math.max(from, i * NCHUNK), s1 = Math.min(to, (i + 1) * NCHUNK);
         if (s1 - s0 > 0.5) out.set(`n${e.id}:${i}`, { e, i, s0, s1, d: net.at === e ? Math.abs((s0 + s1) / 2 - p.s) : 700 });
       }
     };
@@ -297,10 +287,10 @@ export class NroadScenery {
     if (E) {
       const [back, fwd] = p.dir > 0 ? [VIEW.behind, VIEW.ahead] : [VIEW.ahead, VIEW.behind];
       edge(E, p.s - back, p.s + fwd);
-      if (p.s + fwd > E.L) arms(E.b);
-      if (p.s - back < 0 && !E.root) arms(E.a);
+      if (p.s + fwd > E.L && !E.rootAt(1)) arms(E.b);
+      if (p.s - back < 0 && !E.rootAt(0)) arms(E.a);
     }
-    for (const jt of jts.values()) for (const e of Object.values(net.rootsOf(jt.j))) edge(e, 0, VIEW.arm + 200);
+    for (const jt of jts.values()) for (const e of Object.values(net.rootsOf(jt.j))) edge(e, e.root.end ? e.L - VIEW.arm - 200 : 0, e.root.end ? e.L : VIEW.arm + 200);
     return out;
   }
 
@@ -392,7 +382,7 @@ export class NroadScenery {
     const green = big ? bucket('nGreen') : null;
     const uvG = (p) => [(p[0] + ox) / 7, -(p[2] + oz) / 7];
     // (in from the motorway's own land, which falls away 320 m out)
-    const fieldFrom = e.root ? 316 - e.root.lat : -1;
+    const fieldFrom = e.root ? 316 - e.root.lat : -Infinity;
     const lay = -(e.id % 5) * 0.012; // (two edges' fields never lie in one plane)
     for (let r = 0; r + 1 < rows.length; r++) {
       const A = rows[r], B = rows[r + 1];
@@ -419,7 +409,7 @@ export class NroadScenery {
         };
         const gy = (R, l) => e.groundY(R.s, l);
         for (let j = 0; j + 1 < ls.length; j++) put(ls[j], ls[j + 1], gy, [0.95, 1, 0.88]);
-        if (A.s >= fieldFrom) {
+        if (Math.min(e.rootD(A.s), e.rootD(B.s)) >= fieldFrom) {
           put(C.ditch[3], N_FIELD_OUT, () => N_FIELD_Y + lay, tone);
           put(N_FIELD_OUT, N_FIELD_OUT + 18, (R, l) => (l > N_FIELD_OUT ? -1.75 : N_FIELD_Y + lay), tone);
         }
@@ -486,16 +476,49 @@ export class NroadScenery {
       const ring = node.type !== 'tjunction';
       const me = node.arms.find((a) => a.edge === e && a.end === end);
       if (!ring && me.role !== 'from') continue; // (the main road runs on past a T)
-      const w = has(end ? e.L - 150 : 150), b = has(end ? e.L - 300 : 300);
-      if (w && !(e.root && !end)) this.sign(part, e, end ? e.L - 150 : 150, dir, C.strip + 1.4, ring ? warnTex('ring') : giveWayTex(), 0.95, 0.86, 2.3);
-      if (e.root && !end && has(270)) this.sign(part, e, 270, dir, C.strip + 1.4, warnTex('ring'), 0.95, 0.86, 2.3);
-      const at300 = e.root && !end ? 330 : 300;
-      if (e.root && !end ? has(at300) : b) {
-        this.sign(part, e, end ? e.L - 300 : at300, dir, C.ditch[0] - 1.1, directionTex(this.entries(node, me, e), ring), 3.2, 2.4, 2.5, { posts: 2 });
-      }
+      // (at a motorway junction they stand before its bank)
+      const [dw, db] = e.rootAt(end) ? [270, 330] : [150, 300];
+      const w = end ? e.L - dw : dw, b = end ? e.L - db : db;
+      if (has(w)) this.sign(part, e, w, dir, C.strip + 1.4, ring ? warnTex('ring') : giveWayTex(), 0.95, 0.86, 2.3);
+      if (has(b)) this.sign(part, e, b, dir, C.ditch[0] - 1.1, directionTex(this.entries(node, me, e), ring), 3.2, 2.4, 2.5, { posts: 2 });
     }
+    const side = parallelOf(e);
+    if (side) this.parallel(part, side, s0, s1, e.L, lay);
     this.plant(part, e, i, s0, s1, rng);
     return this.finish(part);
+  }
+
+  /** The parallel road's piece in this chunk (its corners and drives with the chunk they start in), and the yards at its ends. */
+  parallel(part, side, s0, s1, L, lay) {
+    const { bucket, ox, oz } = part;
+    const { pts, sg, lat } = side, e = side.edge;
+    const y = N_FIELD_Y + 0.05, E = pavementEdge(), W = PARALLEL.half;
+    const asph = bucket('asphalt'), block = bucket('grassBlock');
+    const has = (s) => { const t = Math.min(side.s1, Math.max(side.s0, s)); return t >= s0 && t < s1; };
+    const at = (p, r, dy) => [p.x - ox - Math.cos(p.h) * r, y + dy, p.z - oz + Math.sin(p.h) * r];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const A = pts[i], B = pts[i + 1];
+      if (!has((A.s + B.s) / 2)) continue;
+      const put = (b, l0, l1, dy, uv) => groundQuad(b, at(A, l0, dy), at(A, l1, dy), at(B, l1, dy), at(B, l0, dy), uv);
+      const u = (l) => 0.5 + l / (2 * E);
+      put(asph, -W, W, 0, [[u(-W), A.q / 16], [u(W), A.q / 16], [u(W), B.q / 16], [u(-W), B.q / 16]]);
+      for (const k of [1, -1]) put(block, k * W, k * (W + 0.5), -0.02, Z4);
+    }
+    for (const [s, back] of [[side.s0 - PARALLEL.turn, -1], [side.s1 + PARALLEL.turn, 1]]) {
+      if (!has(s)) continue;
+      // the yard the road comes out of: a farm just past its end, and trees round it
+      const rng = mulberry32((e.seed ^ (back > 0 ? 0x7a3d : 0x19c5)) >>> 0), tip = lat + PARALLEL.turn + PARALLEL.drive;
+      const add = (as, l, kind, scale, shade = 1) => {
+        if (Math.abs(l) > fieldLimit(e, as, sg) - 3) return;
+        const q = e.line.sample(as, {});
+        part.trees.push({ x: q.x + q.nx * l, z: q.z + q.nz * l, y: e.groundY(as, l) - 0.03, kind, scale, shade, rot: rng() * 6.28 });
+      };
+      this.sc.farm(s, sg * (tip + 14), rng, null, bucket, () => {}, e.line, ox, oz);
+      for (let k = 0; k < 5; k++) for (const w of [1, -1]) {
+        add(s + w * (3.4 + rng()), sg * (tip - 26 + k * 6), 'bush', 0.9 + rng() * 0.4);
+        if (k % 2) add(s + w * (5.5 + rng() * 2), sg * (tip - 24 + k * 6), 'ash', 0.6 + rng() * 0.3);
+      }
+    }
   }
 
   entries(node, me, e) {
@@ -519,21 +542,26 @@ export class NroadScenery {
       const q = e.line.sample(s, {});
       trees.push({ x: q.x + q.nx * lat, z: q.z + q.nz * lat, y: e.groundY(s, lat) - 0.03, kind, scale, shade, rot: rng() * 6.28 });
     };
-    const out = C.ditch[3];
+    const side = parallelOf(e);
     for (const sg of [1, -1]) {
+      // (its trees stand behind the parallel road)
+      const beside = (s) => !!side && side.sg === sg && s > side.s0 - PARALLEL.turn - 6 && s < side.s1 + PARALLEL.turn + 6;
+      const past = side ? side.lat + PARALLEL.half + 0.4 : 0;
       const r = hash01(e.id * 53 + i, sg > 0 ? 81 : 82);
       const kind = hash01(e.id, 83) < 0.45 ? 'poplar' : hash01(e.id, 84) < 0.5 ? 'oak' : 'ash';
       const row = r < 0.32;
       for (let s = Math.ceil(s0 / 8) * 8; s < s1; s += 8) {
+        const out = beside(s) ? past : C.ditch[3];
+        if (side && side.sg === sg && (Math.abs(s - side.s0 + PARALLEL.turn) < 5 || Math.abs(s - side.s1 - PARALLEL.turn) < 5)) continue; // (its corner)
         if (covered(e, s)) {
           add(s + rng() * 1.5, sg * (out + 2.2), 'poplar', 0.95 + rng() * 0.3);
           add(s + 3 + rng() * 2, sg * (out + 5.5 + rng() * 2), rng() < 0.5 ? 'ash' : 'bush', 0.8 + rng() * 0.4, 0.92);
           add(s + 5, sg * (out + 1.4 + rng()), 'bush', 0.9 + rng() * 0.4);
         } else if (row && (s / 8) % 2 === 0) add(s, sg * (out + 2.4), kind, 0.8 + rng() * 0.25);
-        else if (r > 0.8 && rng() < 0.5) add(s + rng() * 5, sg * (out + 0.6), 'reed', 0.7 + rng() * 0.5);
+        else if (r > 0.8 && rng() < 0.5) add(s + rng() * 5, sg * (C.ditch[3] + 0.6), 'reed', 0.7 + rng() * 0.5);
       }
       const mid = (s0 + s1) / 2;
-      if (mid < 200 || mid > e.L - 200) continue;
+      if (mid < 200 || mid > e.L - 200 || e.rootD(mid) < fieldFar(e)) continue;
       if (hash01(e.id * 59 + i, sg > 0 ? 85 : 86) < 0.16) {
         const lat = sg * (52 + rng() * 45);
         this.sc.farm(mid, lat, rng, null, part.bucket, (s, l, k, sc) => add(s, l, k, sc), e.line, part.ox, part.oz);
