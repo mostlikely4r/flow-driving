@@ -53,7 +53,7 @@ Strong: graphics, judged by eye.
 Park on it, look out, and the iron around you turns to glass. Never a black screen or an outside camera; boarding and leaving only while it stands still.
 
 ## Q-59 · Crash, slice 1: your own crash · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-70
 - plan: docs/specs/F-70-crash-game.md
