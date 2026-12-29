@@ -75,6 +75,22 @@ Candidates, all listed as CC0 on 2026-12-24 (Freesound through its CC0 filter, s
   are used. CC0 does not ask for credit; we give it anyway.
 - Cut and compress with ffmpeg, which is on this machine (checked 2026-12-24).
 
+### The listening list (2026-12-29)
+
+Each page below said CC0 on 2026-12-29; check again on the day of the download. No audio was fetched and nobody has listened yet: the
+order is a guess from titles and descriptions. The user picks at the PC, one per row or "none", with the good seconds if possible.
+
+| Needed | Try first | Then |
+|---|---|---|
+| Tyres, quiet and coarse (two pieces) | Car Interior [1](https://freesound.org/people/callmethefoo/sounds/744442/), [2](https://freesound.org/people/callmethefoo/sounds/744443/), [3](https://freesound.org/people/callmethefoo/sounds/744444/) | [Belgian motorway](https://freesound.org/people/gecop/sounds/521766/), [Skoda, Autobahn](https://freesound.org/people/blaukreuz/sounds/520999/), [Skoda, concrete grid](https://freesound.org/people/blaukreuz/sounds/592017/), [Citroën C3 at 90](https://bigsoundbank.com/car-interior-90-km-h-s3097.html) |
+| Tyres, wet | [carinteriorrain_long](https://freesound.org/people/j1987/sounds/123021/) | [Opel in rain](https://freesound.org/people/Borgory/sounds/650763/), with wipers in it that would clash with ours |
+| Car passing, dry | [Freeway traffic](https://freesound.org/people/nickeverest69/sounds/795499/) | |
+| Car passing, wet | [Single car, country road](https://freesound.org/people/Garuda1982/sounds/613963/) | [Passing car, 6 s](https://freesound.org/people/Breviceps/sounds/462862/) |
+| Lorry passing, dry | [Truck and trailer, Berlin](https://freesound.org/people/Profispiesser/sounds/583300/) | [Full trailer, 4 s, phone recording](https://freesound.org/people/JuhaniSankari/sounds/663373/) |
+| Lorry passing, wet | [Cars and trucks, wet road](https://freesound.org/people/klau78/sounds/648786/) | [Trucks in heavy rain](https://freesound.org/people/kyles/sounds/454256/) |
+| Rain on the roof | [Rain on car roof](https://bigsoundbank.com/rain-on-car-roof-s1293.html) | [Big rain](https://bigsoundbank.com/big-rain-on-car-roof-s1294.html) |
+| Wipers | Slow [1](https://bigsoundbank.com/windshield-wipers-slow-s1509.html), [2](https://bigsoundbank.com/windshield-wipers-slow-2-s3111.html), [3](https://bigsoundbank.com/windshield-wipers-slow-3-s3112.html) | [Car wipers](https://freesound.org/people/domenicodr/sounds/607129/) |
+
 ## Slice 1: the sound
 
 ### Step 1. The sound files

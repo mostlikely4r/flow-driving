@@ -1727,3 +1727,22 @@ In step 2 of F-31 (2026-12-29) the turning lorry got 3 s more room and lorries k
 Found while building F-49 (2026-12-29), older than it: `node tools/roundabout.js seeds=1` says the window drifted 16% over 5 min, with a limit of
 10%; seeds 2 and 3 pass. The count each minute is 108, 102, 87, 91, and the check compares only the first and the last of them, so it
 may be a chance low rather than a real loss of cars (not proven). Wanted: know which; then fix the inflow, or compare averages.
+
+## F-86 · Engines that sound like engines, made by code
+- status: idea
+- priority: P2
+- value: 3
+- effort: M
+- risk: Med
+- pillar: Present
+- milestone: M4
+
+From the user (2026-12-29): [firing-order](https://github.com/Meenic/firing-order) as a synthetic source for engine sound. It works the sound
+out from cylinder pressure, firing order and exhaust pipes, with no recordings. One C++ file under MIT: keep the copyright notice with anything we use.
+Today the engine is three oscillators (`src/audio.js`). This fits F-69, which records tyres, rain and passing cars and leaves the engine to code;
+it is separate from Q-44, and the tyres stay louder than the engine at a steady 100.
+
+Not known yet: it simulates 96,000 steps a second, so in the browser it would probably have to be compiled to WebAssembly and run in an audio worklet, and
+nobody has measured what that costs. Only its README and the first part of the source were read. First a small test: one calm four-cylinder driven by the
+game's revs and throttle, its cost measured, and the user listens. Then choose: use it live, make loops with it beforehand (it can write WAV), or
+only borrow the idea for our own synth. Also open: only your own car, or a lorry's diesel and other cars close by too.
