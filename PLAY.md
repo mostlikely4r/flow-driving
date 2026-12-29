@@ -3,16 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-24 · Wheels that turn
-- from: Q-53
-- plan: docs/specs/F-36-wheels.md
-- added: 2026-12-29
-- demo: wheels
-
-`?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
-come in at the right moment, and do the front wheels follow the ring? (Your own
-front wheels steer too, but the chase view hides them behind the car.)
-
 ## P-26 · Cars that drift in their lane
 - from: Q-57
 - plan: docs/specs/F-53-lane-drift.md
@@ -24,6 +14,17 @@ front wheels steer too, but the chase view hides them behind the car.)
 regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
 
 ## Passed
+
+## P-24 · Wheels that turn
+- from: Q-53
+- plan: docs/specs/F-36-wheels.md
+- added: 2026-12-29
+- demo: wheels
+- passed: 2026-12-29
+
+`?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
+come in at the right moment, and do the front wheels follow the ring? (Your own
+front wheels steer too, but the chase view hides them behind the car.)
 
 ## P-23 · The N-road: cyclists, and onto another motorway
 - from: Q-24
@@ -126,13 +127,3 @@ Night, without rain. Drive until the street lamps stop. The horizon should glow 
 while the land beside you stays dark. Now and then something stands far out over the open land: a village with a church
 tower, lit greenhouses or a pumping station. Is the glow too weak or too strong on your screen, and do the far
 lights flicker at speed?
-
-## P-15 · Own cars and sky: behind a lorry, next to a van
-- from: Q-32
-- plan: docs/specs/F-67-own-cars-and-sky.md
-- added: 2026-12-24
-- passed: 2026-12-24
-
-`npm run dev`, set Time of day to Dusk and tick **Rain**, and drive five minutes in traffic behind a lorry and
-next to a van; then the same by day and at night. Look at the cab, the trailer's rear doors and contour, a
-curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
