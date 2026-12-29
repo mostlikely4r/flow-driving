@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-22 · The train beside the motorway
+- from: Q-48
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-29
+- blocks: yes
+- demo: train
+
+`npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
+once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
+enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
+
 ## Passed
 
 ## P-21 · Slow steering, and turning round on the N-road
@@ -14,18 +25,6 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 `?scenario=nroad`, on the keyboard. Take the roundabout at about 25: can you hold the lane without fighting it? Then turn round in the N-road
 with a car coming: left as far as it goes, hold the brake for reverse, right, and on. Is a tap small enough, and does holding turn in fast
 enough? Do the cars stop where they should? At 80 and over it should feel as it always did. The numbers are `slowSteer` in `src/config.js`.
-
-## P-22 · The train beside the motorway
-- from: Q-48
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-29
-- blocks: yes
-- demo: train
-- passed: 2026-12-29
-
-`npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
-once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
-enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
 
 ## P-20 · A crash that convinces: the test
 - from: Q-46
