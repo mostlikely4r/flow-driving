@@ -587,7 +587,7 @@ export class CastStage {
       // the rig's +x is the left of travel, `lat` grows to the right
       const x = d.centerLat - v.latLocal;
       const yaw = v.v > 2 ? -slipAngle(v.latRate || 0, v.v) : 0;
-      TrafficView.pose(v.vis, x, z, yaw, clamp(-v.acc * 0.004, -0.012, 0.018));
+      TrafficView.pose(v.vis, x, z, yaw, clamp(-v.acc * 0.004, -0.012, 0.018), 0, 0, d.paused ? 0 : star.v * dt);
       driveDemoLamps(v.vis, v, night, blink);
     }
     if (this.roadTex && !d.paused) {

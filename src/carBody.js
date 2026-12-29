@@ -164,7 +164,43 @@ function endZ(T, end, x, y) {
 // Parts of the merged geometry (the aPart attribute)
 const PART_BODY = 0, PART_WHEEL = 1, PART_DARK = 2, PART_PAINT = 3;
 
-/** Append a three.js geometry as one part; `wheel` gives each cap vertex its disc coordinate. */
+// ---------------------------------------------------------------- wheels that turn (F-36)
+// A wheel stays in the merged geometry. `aWheel` tells its vertices where the axle is
+// (x, z), the radius (0: not a wheel) and whether it steers; the roll state per vehicle
+// is (metres rolled, steering angle with left positive, metres rolled per frame). The
+// front wheels swivel in the vertex shader, and the rim painted on the cap turns in the
+// fragment shader, so none of it costs a draw call.
+export const WHEEL_VERT = `
+attribute vec4 aWheel;
+#ifdef WHEEL_INST
+attribute vec3 aRoll;
+#define ROLL aRoll
+#else
+uniform vec3 uRollI;
+#define ROLL uRollI
+#endif
+varying vec2 vRoll;
+vec2 swivel(vec2 xz) { float c = cos(ROLL.y), s = sin(ROLL.y); return vec2(c * xz.x + s * xz.y, c * xz.y - s * xz.x); }`;
+export const WHEEL_NORMAL = 'if (aWheel.w > .5) objectNormal.xz = swivel(objectNormal.xz);';
+export const WHEEL_BEGIN = `
+if (aWheel.w > .5) transformed.xz = aWheel.xy + swivel(transformed.xz - aWheel.xy);
+vRoll = aWheel.z > 0. ? vec2(mod(ROLL.x / aWheel.z, 6.2831853), ROLL.z / aWheel.z) : vec2(0.);`;
+// How far a rim with n spokes is smeared to its average: past half a spoke per frame
+// it would seem to stand still or run backwards.
+export const WHEEL_FRAG = `
+varying vec2 vRoll;
+float spokeBlur(float n) { return smoothstep(.18, .45, n * vRoll.y / 6.2831853); }`;
+
+/** Keep the distance between the steered axle and the (middle of the) others on the geometry. */
+export function setWheelbase(g) {
+  const a = g.attributes.aWheel;
+  const front = new Set(), rear = new Set();
+  for (let i = 0; i < a.count; i++) if (a.getZ(i) > 0) (a.getW(i) > 0.5 ? front : rear).add(a.getY(i));
+  const mean = (s) => [...s].reduce((x, y) => x + y, 0) / s.size;
+  g.userData.wheelbase = front.size && rear.size ? mean(front) - mean(rear) : 2.8;
+}
+
+/** Append a three.js geometry as one part; `wheel` gives each cap vertex its disc coordinate and every vertex its axle. */
 function appendPart(acc, geo, part, wheel = null) {
   const p = geo.attributes.position, n = geo.attributes.normal, base = acc.pos.length / 3;
   for (let i = 0; i < p.count; i++) {
@@ -173,6 +209,8 @@ function appendPart(acc, geo, part, wheel = null) {
     acc.part.push(part);
     if (wheel && Math.abs(n.getX(i)) > 0.9) acc.wuv.push((p.getY(i) - wheel.y) / wheel.r, (p.getZ(i) - wheel.z) / wheel.r);
     else acc.wuv.push(2, 2);
+    if (wheel) acc.wheel.push(wheel.x, wheel.z, wheel.r, wheel.steers ? 1 : 0);
+    else acc.wheel.push(0, 0, 0, 0);
   }
   const ix = geo.index;
   for (let i = 0; i < ix.count; i++) acc.idx.push(base + ix.getX(i));
@@ -184,7 +222,7 @@ export function carGeometry(variant, low, lod) {
   const key = `${variant}:${low ? 'L' : ''}:${lod}`;
   if (geoCache.has(key)) return geoCache.get(key);
   const T = fitType(variant, low), D = LOD[lod];
-  const acc = { pos: [], nrm: [], part: [], wuv: [], idx: [] };
+  const acc = { pos: [], nrm: [], part: [], wuv: [], wheel: [], idx: [] };
   const body = bodyGeo(T, D.N, D.seg, D.K);
   body.translate(0, -T.lowY, 0);
   appendPart(acc, body, PART_BODY);
@@ -202,7 +240,7 @@ export function carGeometry(variant, low, lod) {
       const w = new THREE.CylinderGeometry(T.wr, T.wr, 0.22, D.wheel, 1);
       w.rotateZ(Math.PI / 2);
       w.translate(s * (T.W - 0.13), T.wr, z);
-      appendPart(acc, w, PART_WHEEL, { y: T.wr, z, r: T.wr });
+      appendPart(acc, w, PART_WHEEL, { x: s * (T.W - 0.13), y: T.wr, z, r: T.wr, steers: z === T.wf });
     }
   }
   // mirror housings, just ahead of the side glass: the player's mirror cameras sit inside them
@@ -220,11 +258,17 @@ export function carGeometry(variant, low, lod) {
     acc.nrm[i] = -acc.nrm[i];
     acc.nrm[i + 2] = -acc.nrm[i + 2];
   }
+  for (let i = 0; i < acc.wheel.length; i += 4) {
+    acc.wheel[i] = -acc.wheel[i];
+    acc.wheel[i + 1] = -acc.wheel[i + 1];
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(acc.pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(acc.nrm, 3));
   g.setAttribute('aPart', new THREE.Float32BufferAttribute(acc.part, 1));
   g.setAttribute('aWUV', new THREE.Float32BufferAttribute(acc.wuv, 2));
+  g.setAttribute('aWheel', new THREE.Float32BufferAttribute(acc.wheel, 4));
+  setWheelbase(g);
   g.setIndex(acc.idx);
   g.computeBoundingSphere();
   g.computeBoundingBox();
@@ -620,10 +664,11 @@ void project() {
 
 /**
  * The car material: paint, glass and lamps in one. `inst`: the lamp state is the
- * per-instance aLamp attribute (tail, indL, indR, plate); otherwise `lamps` gives
- * it (an object with tail/indL/indR/head/drl materials, read every frame).
+ * per-instance aLamp attribute (tail, indL, indR, plate) and the wheels' the aRoll
+ * attribute; otherwise `lamps` (an object with tail/indL/indR/head/drl materials)
+ * and `roll` (a Vector3) give them, read every frame.
  */
-export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff, inst = true, lamps = null, plate = 0 } = {}) {
+export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff, inst = true, lamps = null, plate = 0, roll = new THREE.Vector3() } = {}) {
   const T = fitType(variant, low);
   const tx = carTextures(variant, sig);
   const v4 = new THREE.Vector4();
@@ -646,6 +691,7 @@ export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff,
     uHeadC: { value: new THREE.Color(HEAD_COLOR[sig] ?? HEAD_COLOR.std) },
     uDrlC: { value: new THREE.Color(0xeaf2ff) },
     uLampI: { value: v4 },
+    uRollI: { value: roll },
   };
   if (lamps) {
     // a solo car (the player's, the cast viewer's): its lamp materials say how bright
@@ -654,7 +700,7 @@ export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff,
     Object.defineProperty(u.uDrl, 'value', { get: () => lamps.drl.emissiveIntensity });
   }
   const m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.4, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.35 });
-  if (inst) m.defines.CAR_INST = '';
+  if (inst) m.defines.CAR_INST = m.defines.WHEEL_INST = '';
   m.userData.car = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -665,8 +711,10 @@ attribute float aPart; attribute vec2 aWUV;
 attribute vec4 aLamp;
 #endif
 uniform vec4 uLampI; uniform float uLow;
-varying vec3 vP, vN; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;`)
+varying vec3 vP, vN; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;` + WHEEL_VERT)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + WHEEL_NORMAL)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+${WHEEL_BEGIN}
 vPart = aPart; vWUV = aWUV; vSide = position.x;
 vP = vec3(-position.x, position.y + (aPart > .5 && aPart < 1.5 ? 0. : uLow), -position.z);
 vN = vec3(-normal.x, normal.y, -normal.z);
@@ -676,14 +724,14 @@ vLamp = aLamp;
 vLamp = uLampI;
 #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + GLSL)
+      .replace('#include <common>', '#include <common>' + WHEEL_FRAG + GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
 cC = vec4(0.); cE = vec4(0., 0., 0., 1.); cM = vec3(.3, 0., 0.); cR = .3; cLens = 0.; cLamp = vec4(0.);
 if (vPart > .5 && vPart < 1.5) { // wheel: tyre, and an alloy on the cap
   float d = length(vWUV); vec3 c = vec3(.012); cR = .85;
   float rim = uLowRim > .5 ? .76 : .66;
   if (d < rim) {
-    float an = atan(vWUV.x, vWUV.y), sp = smoothstep(.55, .8, cos(an * 5.));
+    float an = atan(vWUV.x, vWUV.y) - vRoll.x, sp = mix(smoothstep(.55, .8, cos(an * 5.)), .265, spokeBlur(5.));
     vec3 alloy = uLowRim > .5 ? vec3(.03, .032, .035) : vec3(.42, .45, .47);
     c = mix(vec3(.02), alloy, max(sp * step(.24, d), step(d, .2)));
     c = mix(c, alloy * 1.15, smoothstep(rim - .06, rim - .02, d));
@@ -774,9 +822,9 @@ export function shadowScale(variant) {
  * One car as ordinary meshes (the player's, the cast viewer's): the near body, its
  * own material (lamps read from `lamps`) and a contact shadow.
  */
-export function makeSoloCar(variant, low, sig, { color, tint = false, lamps, plate = 0 }) {
+export function makeSoloCar(variant, low, sig, { color, tint = false, lamps, plate = 0, roll }) {
   const g = new THREE.Group();
-  const mat = carMaterial(variant, low, sig, { color, tint, inst: false, lamps, plate });
+  const mat = carMaterial(variant, low, sig, { color, tint, inst: false, lamps, plate, roll });
   const body = new THREE.Mesh(carGeometry(variant, low, 'near'), mat);
   body.castShadow = true;
   body.receiveShadow = true;

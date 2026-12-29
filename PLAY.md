@@ -23,6 +23,16 @@ on the hard shoulder beside the track (km 18 or so): it should be clear, swell a
 at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
 arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
 
+## P-24 · Wheels that turn
+- from: Q-53
+- plan: docs/specs/F-36-wheels.md
+- added: 2026-12-29
+- demo: wheels
+
+`?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
+come in at the right moment, and do the front wheels follow the ring? (Your own
+front wheels steer too, but the chase view hides them behind the car.)
+
 ## Passed
 
 ## P-22 · The train beside the motorway

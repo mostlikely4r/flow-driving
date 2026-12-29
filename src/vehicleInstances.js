@@ -11,7 +11,8 @@
 //
 // What differs per vehicle is instance data: the paint colour (instanceColor), the
 // tail, left and right indicator and the number plate (aLamp), and on the work
-// bodies the second paint (aPaint2: a trailer's, a rigid's box, a van's stripe). A
+// bodies the second paint (aPaint2: a trailer's, a rigid's box, a van's stripe), and
+// how far the wheels have rolled and steer (aRoll, F-36). A
 // vehicle's visual is then a pose plus a slot in its batches, so nothing that reads
 // `veh.vis.front.position` (lane map, audio, glow) has to change. A soft contact
 // shadow under every part is one more instanced draw.
@@ -26,7 +27,7 @@
 // mirror passes stop drawing the whole motorway. (Measured 2026-11: the three
 // mirror passes were 793 of 1302 draw calls at density 25.)
 import * as THREE from 'three';
-import { pickVehicleLook, isCar, lampSig } from './vehicles.js';
+import { pickVehicleLook, isCar, lampSig, wheelState } from './vehicles.js';
 import { carGeometry, carMaterial, carEmitters, contactShadowGeometry, contactShadowMaterial, shadowScale, NEAR_M, FAR_M } from './carBody.js';
 import { frontKind, workGeometry, workMaterial, workEmitters, workShadow, HITCH } from './workBody.js';
 
@@ -56,7 +57,7 @@ function shellFor(geometry, work, capacity) {
   const g = new THREE.BufferGeometry();
   for (const [name, attr] of Object.entries(geometry.attributes)) g.setAttribute(name, attr);
   if (geometry.index) g.setIndex(geometry.index);
-  for (const [name, size] of work ? [['aLamp', 4], ['aPaint2', 3]] : [['aLamp', 4]]) {
+  for (const [name, size] of work ? [['aLamp', 4], ['aRoll', 3], ['aPaint2', 3]] : [['aLamp', 4], ['aRoll', 3]]) {
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size);
     attr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute(name, attr);
@@ -108,6 +109,7 @@ export class VehicleInstances {
       axleDist: 0,
       axle: new THREE.Vector3(),
       axleInit: false,
+      wheels: null,
       colors: {
         paint: new THREE.Color(pick.color),
         paint2: new THREE.Color(pick.paint2 ?? pick.color),
@@ -123,11 +125,13 @@ export class VehicleInstances {
       const key = `c:${variant}:${low ? 'L' : ''}:${sig}:${tint ? 'T' : ''}`;
       if (!this.mats.has(key)) this.mats.set(key, carMaterial(variant, low, sig, { tint }));
       vis.emFront = carEmitters(variant, low, sig);
+      vis.wheels = wheelState(carGeometry(variant, low, 'near'));
       const [w, l] = shadowScale(variant);
       vis.parts.push(this.part(key, front, carGeometry(variant, low, 'near'), carGeometry(variant, low, 'far'), this.mats.get(key), false, [w, l, 0]));
     } else {
       const kind = frontKind(variant, lampSig(variant, look?.lights));
       vis.emFront = workEmitters(kind);
+      vis.wheels = wheelState(workGeometry(kind, 'near'));
       vis.parts.push(this.workPart(kind, front));
     }
     if (pick.trailerKind) {
@@ -217,7 +221,7 @@ export class VehicleInstances {
         c.array.set(mesh.instanceColor.array);
         mesh.instanceColor = c;
       }
-      for (const name of ['aLamp', 'aPaint2']) {
+      for (const name of ['aLamp', 'aRoll', 'aPaint2']) {
         const old = mesh.geometry.getAttribute(name);
         if (!old) continue;
         const g = new THREE.InstancedBufferAttribute(new Float32Array(cap * old.itemSize), old.itemSize);
@@ -256,7 +260,7 @@ export class VehicleInstances {
   /** Write one posed vehicle into its batches. `near`: it is close enough for a mirror. */
   write(vis, night, brake, indL, indR, near) {
     const tail = (night ? 0.5 : 0) + (brake ? (night ? 1.5 : 4) : 0);
-    const lamp = { tail, indL: indL ? 6 : 0, indR: indR ? 6 : 0, plate: vis.plate ?? 0 };
+    const lamp = { tail, indL: indL ? 6 : 0, indR: indR ? 6 : 0, plate: vis.plate ?? 0, roll: vis.wheels.roll };
     const p = vis.front.position;
     const d = Math.hypot(p.x - this.cam.x, p.z - this.cam.z);
     vis.nearBody = vis.nearBody ? d < FAR_M : d < NEAR_M;
@@ -294,6 +298,7 @@ export class VehicleInstances {
       l[i * 4 + 1] = lamp.indL;
       l[i * 4 + 2] = lamp.indR;
       l[i * 4 + 3] = lamp.plate;
+      lamp.roll.toArray(mesh.geometry.getAttribute('aRoll').array, i * 3);
       if (b.work) {
         const c2 = colors.paint2, a2 = mesh.geometry.getAttribute('aPaint2').array;
         a2[i * 3] = c2.r;
@@ -339,6 +344,7 @@ export class VehicleInstances {
         markRange(mesh.instanceMatrix, n);
         if (mesh.instanceColor) markRange(mesh.instanceColor, n);
         markRange(mesh.geometry.getAttribute('aLamp'), n);
+        markRange(mesh.geometry.getAttribute('aRoll'), n);
         if (b.work) markRange(mesh.geometry.getAttribute('aPaint2'), n);
       }
     }

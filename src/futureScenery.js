@@ -889,6 +889,7 @@ export class Convoys {
       const vis = this.visFor(view, c.variant);
       vis.colors.paint.setHex(c.color);
       poseFn(vis, c.x, c.z, c.yaw, c.pitch, c.roll, c.y);
+      vis.wheels.roll.set(((c.side * c.s) % 4096 + 4096) % 4096, 0, V150 / 60); // (one visual for every car: its own place says how far it rolled)
       view.inst.write(vis, night, false, false, false, mirrorFn(c.s - sPlayer));
       if (Math.abs(c.s - sPlayer) < 1500) glowFn(view.glow, vis.front, vis.emFront, cam, this.st, 1, c.y);
     }

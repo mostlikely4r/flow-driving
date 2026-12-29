@@ -85,6 +85,11 @@ function lampState() {
   return new THREE.MeshStandardMaterial({ emissiveIntensity: 0 });
 }
 
+/** The state of a vehicle's wheels (F-36), kept by TrafficView.pose; `roll` is what the shader reads (carBody.js). */
+export function wheelState(geometry) {
+  return { roll: new THREE.Vector3(), base: geometry.userData.wheelbase, x: 0, z: 0, yaw: 0, init: false };
+}
+
 /**
  * Build a solo vehicle visual: ordinary meshes, a root group with the front body
  * (and the trailer), and `mats` whose emissiveIntensity drives the lamps.
@@ -93,17 +98,18 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   const mats = { head: lampState(), tail: lampState(), indL: lampState(), indR: lampState(), marker: lampState(), drl: lampState() };
   const v = pickVehicleLook(variant, rng, opts);
   const plate = opts.plate ?? 0;
+  const roll = new THREE.Vector3();
   const root = new THREE.Group();
   const car = isCar(variant);
   let made, emFront;
   if (car) {
     const low = !!opts.low && variant !== 'caravan';
     const sig = lampSig(variant, opts.lights);
-    made = makeSoloCar(variant, low, sig, { color: v.color, lamps: mats, plate });
+    made = makeSoloCar(variant, low, sig, { color: v.color, lamps: mats, plate, roll });
     emFront = carEmitters(variant, low, sig);
   } else {
     const kind = frontKind(variant, lampSig(variant, opts.lights));
-    made = makeSoloWork(kind, { color: v.color, paint2: v.paint2 ?? v.color, lamps: mats, plate });
+    made = makeSoloWork(kind, { color: v.color, paint2: v.paint2 ?? v.color, lamps: mats, plate, roll });
     emFront = workEmitters(kind);
   }
   const front = made.group;
@@ -112,7 +118,7 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   let trailer = null, emTrailer = [], hitch = { hitchZ: 0, axleDist: 0 };
   if (v.trailerKind) {
     const kind = `trailer:${v.trailerKind}`;
-    trailer = makeSoloWork(kind, { color: v.color, paint2: v.paint2, lamps: mats, plate }).group;
+    trailer = makeSoloWork(kind, { color: v.color, paint2: v.paint2, lamps: mats, plate, roll }).group;
     trailer.rotation.order = 'YXZ';
     root.add(trailer);
     emTrailer = workEmitters(kind);
@@ -131,6 +137,7 @@ export function createVehicleVisual(variant, rng, opts = {}) {
     meta: VARIANTS[variant],
     axle: new THREE.Vector3(),
     axleInit: false,
+    wheels: { ...wheelState(made.body.geometry), roll },
     blink: 0,
     look: null,
     isCar: car,

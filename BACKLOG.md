@@ -677,13 +677,14 @@ background, road + cars only, rig sides mirrored to the game's `lat`, and a Back
 sheet.
 
 ## F-36 · Wheels that turn
-- status: idea
+- status: built
 - priority: P1
 - value: 3
 - effort: M
 - risk: Med
 - pillar: Quality
 - milestone: M1
+- plan: docs/specs/F-36-wheels.md
 
 A car build variant with real wheel groups so tyres and rims rotate with speed. Today `wheel()`
 merges the tyre into `trim` and the rim into `chrome`, so nothing on any car can spin.
@@ -695,6 +696,11 @@ per car, not 8 more meshes per car; `npm run perf` keeps the 1,500 budget honest
 and the cast viewer still use the per-mesh path, so they are the cheap place to start.
 
 Raised to P1 on 2026-12-28, after a drive: it shows on every car. Queued as Q-53.
+
+Built 2026-12-29: not the wheel groups or extra batches above (since F-67 the wheels are part of the body's one geometry), but in
+the shader. The painted rim turns with the metres rolled, its spokes fade into a disc once they pass too fast for the frame rate, and
+the front wheels swivel: your own by your steering, traffic's by how it turns. True to life, so plain at a roundabout and hardly
+visible in a lane change. Cars, vans, lorries, trailers, tractors and bicycles (whose front wheel does not steer).
 
 ## F-37 · Proefrit (playtest loop)
 - status: building
