@@ -121,6 +121,7 @@ a pull request:
 ```
 npm run build
 npm run simtest
+npm run lateral
 npm run personas
 npm run moments
 npm run bottest
@@ -164,6 +165,10 @@ unchanged from 50 km/h, contact exactly where two cars touch, a turn in the N-ro
 sides, and both directions stopping for a car across the road (options: `seeds=1,2,3`, `v=1`).
 `npm run simtest` runs the traffic model headless and prints lane usage, speeds and collisions
 (options: `density=20 lanes=4 player=120 plane=2 limit=130 min=6`).
+`npm run lateral` (about half a minute) checks where cars sit in their lane (F-53, `src/wander.js`): how far they drift, nobody
+over a line, no jumps, nothing sliding while it stands still, steady before a lane change, looking past a lorry only with
+nobody beside it, and the bends. Drift must never change the traffic itself: `npm run lateral -- hash` before a change and
+`-- expect=<hash>` after it. `?scenario=drift` shows it.
 `npm run landtest` checks the land beside the road (F-68) over 40 km and three seeds: the ground to 16 m past the
 asphalt is unchanged, no steps, flat at junctions, split zones and distribution centres, and every tree stands on
 the ground and clear of the road. It also checks the far landmarks: 4 km or more apart, over open land and off every road.

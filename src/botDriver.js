@@ -420,8 +420,7 @@ export class BotDriver {
 
     // yield: a car alongside that is drifting or signalling into my lane
     const yielding = p.cars.some((c) => {
-      if (Math.abs(c.dl) > 40 || c.lane === s.lane || Math.abs(c.lane - s.lane) !== 1) return false;
-      return c.lane < s.lane ? c.ind === -1 || c.drift > 0 : c.ind === 1 || c.drift < 0;
+      return Math.abs(c.dl) <= 40 && this.entering(c, s.lane);
     });
     if (yielding && !this.keys.brake) this.keys.throttle = false;
 

@@ -20,6 +20,7 @@ import { gantryIndexAt, gantryS } from './msi.js';
 import { VARIANTS, TYPE_VARIANTS } from './variants.js';
 import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
 import { SPLIT, extraLanes } from './route.js';
+import { limit, newWander, resetWander, startWander, stepWander } from './wander.js';
 
 const TYPE_PARAMS = {
   car: { a: 1.5, b: 2.1, s0: 2.0, Tmean: 1.25, Tsd: 0.3 },
@@ -160,6 +161,12 @@ export class Traffic {
     this.managed = false;
     this.latShift = 0;
     this.narrow = 0; // (> 0: the length of a 60 road, where lorries keep to its edge)
+    // F-53, for where cars sit in their lane (wander.js): the lane's width if it is not the
+    // motorway's, the road's curvature at s (positive: to the left along the road; null: no bends),
+    // and on an N-road whether somebody is coming the other way close to s
+    this.laneW = 0;
+    this.bendAt = null;
+    this.oncomingNear = null;
     this.control = null;
     this.phantoms = null;
   }
@@ -571,9 +578,10 @@ export class Traffic {
     veh.tSafePlayer = veh.tSafe + 0.35;
     veh.bSafe = 2.0 + r() * 1.5;
     veh.coop = r() < (type === 'truck' ? 0.7 : 0.55) * Math.min(1, pol) ? 1 : 0;
-    veh.wanderA = 0.05 + r() * 0.14;
-    veh.wanderW = 0.08 + r() * 0.25;
-    veh.wanderPh = r() * 6.28;
+    r(); // (three draws of the old wander, kept: everyone after it keeps their numbers)
+    r();
+    r();
+    newWander(veh); // F-53: where in the lane it drives, from a stream of its own
     // Telegraphing: how a driver shows a lane change before making it.
     //   driftMax: how far it edges toward the lane line (m)
     //   press:    how much it closes up on a slow car while waiting to pull out (0..1)
@@ -582,7 +590,7 @@ export class Traffic {
     veh.intentSince = null;
     veh.drift = 0;
     veh.driftV = 0; // lateral speed of the drift, m/s (F-53 slice B)
-    veh.driftSide = 0; // side the wish's drift is showing: -1 right, +1 left
+    veh.driftSide = 0; // side the wish's drift is showing, as the drift itself: -1 left, +1 right
     veh.driftHoldT = 0; // s left of the minimum the wish's drift stays out
     veh.driftMax = 0.15 + r() * 0.3;
     veh.press = type === 'truck' ? r() * 0.2 : r() * r() * 0.45;
@@ -696,13 +704,13 @@ export class Traffic {
     for (const l of this.extra) l.sort((a, b) => a.u - b.u);
   }
 
-  /** Where a car rides beside the middle of its lane: its own slow wander, and the N-road's narrower lanes. */
+  /** Where a car rides beside the middle of its lane: its driver's wander (wander.js), and the N-road's narrower lanes. */
   sway(veh) {
-    const w = veh.wanderA * Math.sin(this.time * veh.wanderW + veh.wanderPh);
+    const w = veh.sw ? veh.sw.x + veh.sw.gust : 0;
     if (!this.narrow || veh.type !== 'truck') return w + this.latShift;
     // (F-31: two lorries that meet have 20 cm between them there; back to the middle at a node)
     const s = this.dir * veh.u, far = clamp((Math.min(s, this.narrow - s) - 22) / 12, 0, 1);
-    return w * 0.2 + 0.17 * far + this.latShift;
+    return w + 0.17 * far + this.latShift;
   }
 
   /** Expected cruising speed in a lane given its leader (anticipation term). */
@@ -1855,7 +1863,7 @@ export class Traffic {
       }
     }
     veh.v = v;
-    // (the wander phase it starts at, so its first step does not snap sideways)
+    startWander(veh, this);
     veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
     this.vehicles.push(veh);
     // keep lane list consistent for subsequent inserts this frame
@@ -1876,6 +1884,7 @@ export class Traffic {
       exit: null, exitDone: false, exitCross: null, exitArm: null, ramp: null, leg: null,
     });
     veh.u = this.dir * s;
+    resetWander(veh);
     veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
     this.applyLimit(veh);
     veh.v0 = veh.v0base;
@@ -2133,6 +2142,7 @@ export class Traffic {
       veh.intent = -1;
       veh.intentSince = null;
       veh.lineUp = null;
+      if (veh.sw && veh.state !== 'move') veh.sw.x += veh.drift; // (F-53: it steers back from where it is)
       veh.drift = 0;
       veh.driftV = 0;
       veh.driftSide = 0;
@@ -2421,7 +2431,8 @@ export class Traffic {
       // lateral
       const prev = veh.latLocal;
       const moving = veh.state === 'move';
-      const dMax = veh.driftMax || 0;
+      // (it has to stand out from the wander, and stays inside the line)
+      const dMax = Math.min((veh.driftMax || 0) * CONFIG.wander.lean, limit(veh, this));
       // F-53 slice B: the drift is a smooth second-order follow, not a rate
       // limit, so the car never snaps sideways (its nose follows the drift
       // speed). A wish's drift stays out a minimum time before it may ease
@@ -2444,6 +2455,12 @@ export class Traffic {
             if (veh.driftSide !== dir) {
               veh.driftSide = dir;
               veh.driftHoldT = CONFIG.driftHoldS;
+              // already off to that side: the lean goes on from there
+              if (veh.sw && veh.sw.x * dir > 0) {
+                veh.drift += veh.sw.x;
+                veh.driftV += veh.sw.v;
+                veh.sw.x = veh.sw.v = 0;
+              }
             }
           }
         }
@@ -2454,11 +2471,12 @@ export class Traffic {
       // lateral speed follows the remaining distance, capped, and ramps at a
       // fixed acceleration: no one-frame jump in speed however the target moves
       const cap = CONFIG.driftSpeed;
-      const acc = cap / CONFIG.driftRampS;
+      const acc = Math.abs(veh.driftV || 0) > cap ? CONFIG.wander.steadyAcc : cap / CONFIG.driftRampS;
       const err = target - (veh.drift || 0);
       const vWant = Math.sign(err) * Math.min(cap, Math.abs(err) / 0.35, Math.sqrt(2 * acc * Math.abs(err)));
       veh.driftV = (veh.driftV || 0) + clamp(vWant - (veh.driftV || 0), -acc * dt, acc * dt);
-      veh.drift = (veh.drift || 0) + veh.driftV * dt;
+      veh.drift = (veh.drift || 0) + veh.driftV * clamp(veh.v / (30 * KMH), 0, 1) * dt; // (nobody slides sideways standing still)
+      stepWander(veh, this, dt, veh.state !== 'none' || (veh.intent !== -1 && veh.intent !== veh.lane));
       let lat;
       if (moving) {
         // the drift built up before the move blends out as the car crosses

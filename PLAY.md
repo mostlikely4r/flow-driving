@@ -33,6 +33,16 @@ arriving somewhere else? Do lorries that pull onto a roundabout leave you enough
 come in at the right moment, and do the front wheels follow the ring? (Your own
 front wheels steer too, but the chase view hides them behind the car.)
 
+## P-26 · Cars that drift in their lane
+- from: Q-57
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-29
+- blocks: yes
+- demo: lane-drift
+
+`?scenario=drift`, then 5 minutes of free play at your usual density. Do the cars look steered? Is the drift too much, too little or too
+regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
+
 ## Passed
 
 ## P-22 · The train beside the motorway

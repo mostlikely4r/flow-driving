@@ -21,6 +21,7 @@ import { junctionsNear, junctionHasEstate, inSplitZone } from './junctions.js';
 import { JunctionRings, bodyBoxes, roundaboutOn } from './roundabout.js';
 import { NroadNet, LIVE } from './nroad.js';
 import { ownCar } from './perceptionWay.js';
+import { bendOf } from './wander.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
@@ -49,6 +50,7 @@ export function bindSim({ road, player, traffic, msi = null, rng = Math.random, 
     rings: new Map(), // junction block -> its roundabouts' traffic (F-31 5.4)
     net: null, // the N-roads (F-31), when they are on
   };
+  for (const tr of [traffic, oncoming]) if (tr && road) tr.bendAt = bendOf(tr, road); // F-53
   if (CONFIG.nroads && roundaboutOn()) startNroads(sim);
   if (route) {
     traffic.edge = route.edge;
@@ -666,6 +668,7 @@ function makeBranchTraffic(sim, node) {
     onRemove: main.onRemove,
   });
   tr.road = node.branch.road;
+  tr.bendAt = bendOf(tr, sim.road);
   tr.edge = node.branch;
   tr.bounds = { lo: node.g, hi: Infinity, spawnLo: node.g + 300, spawnGap: 700 };
   tr.night = main.night;

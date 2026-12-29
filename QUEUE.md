@@ -81,17 +81,6 @@ Strong: why cars get stuck behind a wreck is still unknown.
 
 Cheap: fully specified, with a mockup, and headless checks prove it.
 
-## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
-- state: in progress
-- who: strong
-- backlog: F-53
-- plan: docs/specs/F-53-lane-drift.md
-- added: 2026-12-29
-
-Steps 1.1–1.8, up to "Stop here for the user to try". Its play item gets `blocks: yes`: the answer changes slice 2.
-
-Tier strong: whether it looks like a person steering is judged by eye while building.
-
 ## Q-58 · Lane drift, slice 2: distraction, over the line, the vluchtstrook · build
 - state: queued
 - who: cheap
@@ -212,6 +201,16 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-57 · Lane drift, slice 1: drift, the lean before a move, looking past · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- backlog: F-53
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-29
+
+Built: cars drift and are steered back, hold steady and lean before a move, look past lorries, and feel bends and wind ([plan](docs/specs/F-53-lane-drift.md)). To try: P-26.
 
 ## Q-38 · The first piece of future · spec
 - state: done

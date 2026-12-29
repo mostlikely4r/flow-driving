@@ -173,7 +173,7 @@ const bumperGap = (j, dlAhead, idAhead, idBehind) =>
   dlAhead - ((j.meta[idAhead] && j.meta[idAhead].len) || 4.5) / 2 - ((j.meta[idBehind] && j.meta[idBehind].len) || 4.5) / 2;
 
 // ------------------------------------------------------------------ fixtures
-const STILL = { jitterW: 0, jitterPh: 0, wanderA: 0 }; // no speed or lateral wobble
+const STILL = { jitterW: 0, jitterPh: 0, wanderTol: 0 }; // no speed or lateral wobble
 const car = (tag, o) => {
   const { params, ...rest } = o;
   return { tag, type: 'car', variant: 'sedan', persona: null, ...rest, params: { ...STILL, ...(params || {}) } };
