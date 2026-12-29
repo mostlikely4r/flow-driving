@@ -25,7 +25,7 @@ the line a distracted driver goes, how often, and what the car beside them does.
 Tier pair: how much is believable is the user's call.
 
 ## Q-53 · Wheels that turn · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-36
 - added: 2026-12-28
