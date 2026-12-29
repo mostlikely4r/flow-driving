@@ -36,7 +36,7 @@ is in F-36; `npm run perf` keeps its limits.
 Tier strong: graphics, judged by eye.
 
 ## Q-24 · N-road, step 2: cyclists, the way back, the bot, the tool · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-23
 - backlog: F-31
