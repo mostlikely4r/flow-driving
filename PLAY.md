@@ -3,16 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-23 · The N-road: cyclists, and onto another motorway
-- from: Q-24
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-12-29
-- demo: nroad-cyclists
-
-`?scenario=nroad`. Up the exit, round the roundabout and along the N-road: do the cyclists and tractors beside it look at home, by day and
-at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
-arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
-
 ## P-24 · Wheels that turn
 - from: Q-53
 - plan: docs/specs/F-36-wheels.md
@@ -34,6 +24,17 @@ front wheels steer too, but the chase view hides them behind the car.)
 regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
 
 ## Passed
+
+## P-23 · The N-road: cyclists, and onto another motorway
+- from: Q-24
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-12-29
+- demo: nroad-cyclists
+- passed: 2026-12-29
+
+`?scenario=nroad`. Up the exit, round the roundabout and along the N-road: do the cyclists and tractors beside it look at home, by day and
+at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
+arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
 
 ## P-25 · The train: its sound, trains the other way, and freight
 - from: Q-49
@@ -135,16 +136,3 @@ lights flicker at speed?
 `npm run dev`, set Time of day to Dusk and tick **Rain**, and drive five minutes in traffic behind a lorry and
 next to a van; then the same by day and at night. Look at the cab, the trailer's rear doors and contour, a
 curtain-sider and a caravan. Nothing should look like it came from another game. `?look=old` is gone.
-
-## P-13 · Pre-move drift: no snap before a lane change
-- from: Q-30
-- plan: docs/specs/F-53-audit.md
-- added: 2026-12-14
-- passed: 2026-12-24
-
-`npm run dev` with `?scenario=wave` (busy, many lane changes), or any free play at traffic 12+: watch
-a car in the middle lane a few lengths ahead from the cockpit view. Its edge toward the line now eases
-out and back over a second or more, never a twitch; a car that wants the lane but does not signal
-stays leaning for at least 3 s before it eases back; after you flash a car that is not already
-wanting the lane, it either signals and moves or shows nothing sideways until it does. The twitch was
-clearest at low speed, where the old 0.3 m/s was a bigger nose turn.
