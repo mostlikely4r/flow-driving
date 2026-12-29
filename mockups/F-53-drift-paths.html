@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>F-53 drift paths</title>
+<style>
+body{font:14px system-ui;margin:24px;background:#f4f4f1;color:#222;max-width:1100px}
+canvas{display:block;width:100%;margin:4px 0 22px}
+h2{font-size:15px;margin:0}
+</style>
+<h1>F-53: where the car goes</h1>
+<p>From above, driving to the right. Across the road is to scale (30 px per metre: lane 3.5 m, vluchtstrook 3.2 m, car 1.83 × 4.75 m); time runs along the
+road. The blue line is the middle of the car, the outlines are its body, drawn unstretched.</p>
+<div id="out"></div>
+<script>
+const PX = 30, W = 3.5, CAR = 1.83, ROOM = (W - CAR) / 2;
+// points: [second, metres from the lane's middle, + is right]
+const CASES = [
+  ['Slice 1: drift and correct (tolerance 0.28 m), a correction, a hold', 30, [[0,0],[4,.26],[6,-.05],[10,-.05],[14,-.24],[16,.04],[20,.04],[25,.27],[27,0],[30,0]]],
+  ['Slice 1: looking past a lorry: 0.6 m left, 1.5 s there, back', 12, [[0,.05],[4,.05],[5.8,-.6],[7.3,-.6],[9.1,0],[12,0]]],
+  ['Slice 2: over the line by 0.25 m, quick correction, small overshoot', 20, [[0,0],[3,0],[9,ROOM+.25],[10.5,ROOM+.25],[13.5,-.12],[16,0],[20,0]]],
+  ['Slice 2: the vluchtstrook, 0.9 of a car, then very straight', 26, [[0,0],[3,0],[11,ROOM+.9*CAR],[12,ROOM+.9*CAR],[17,-.14],[19.5,0],[26,0]]],
+];
+for (const [title, T, pts] of CASES) {
+  const h = document.createElement('h2'); h.textContent = title;
+  const c = document.createElement('canvas'); c.width = 1100; c.height = 240;
+  document.getElementById('out').append(h, c);
+  const g = c.getContext('2d'), mid = 20 + PX * W / 2, x = (t) => t / T * 1100, y = (m) => mid + m * PX;
+  const at = (t) => {
+    let i = 1; while (i < pts.length - 1 && pts[i][0] < t) i++;
+    const [a, p] = pts[i - 1], [b, q] = pts[i], k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+    return p + (q - p) * (.5 - .5 * Math.cos(Math.PI * k));
+  };
+  g.fillStyle = '#5c5f63'; g.fillRect(0, 0, 1100, y(W / 2 + 3.2) + 8);
+  g.fillStyle = '#6b6e72'; g.fillRect(0, y(W / 2), 1100, 3.2 * PX);
+  g.strokeStyle = '#fff'; g.lineWidth = 4;
+  g.setLineDash([60, 60]); g.beginPath(); g.moveTo(0, y(-W / 2)); g.lineTo(1100, y(-W / 2)); g.stroke();
+  g.setLineDash([]); g.beginPath(); g.moveTo(0, y(W / 2)); g.lineTo(1100, y(W / 2)); g.stroke();
+  g.fillStyle = '#ddd'; g.font = '12px system-ui'; g.fillText('vluchtstrook 3.2 m', 8, y(W / 2 + 2.9));
+  g.strokeStyle = '#e8c33a'; g.lineWidth = 1.5;
+  for (let i = 0; i < 6; i++) { const t = (i + .5) * T / 6; g.strokeRect(x(t) - 4.75 * PX / 2, y(at(t) - CAR / 2), 4.75 * PX, CAR * PX); }
+  g.strokeStyle = '#6fc3ff'; g.lineWidth = 3; g.beginPath();
+  for (let t = 0; t <= T; t += .05) g.lineTo(x(t), y(at(t)));
+  g.stroke();
+  g.fillStyle = '#222'; for (let t = 0; t <= T; t += 2) g.fillText(t + ' s', x(t) + 2, 236);
+}
+</script>
