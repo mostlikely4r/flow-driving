@@ -122,7 +122,7 @@ emergency services do it first.
 Tier pair: which moments to show, and how much, is the user's choice.
 
 ## Q-49 · Train, steps 5–6: sound, oncoming and freight · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-48
 - backlog: F-49
