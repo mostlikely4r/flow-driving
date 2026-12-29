@@ -2,16 +2,28 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-51 · Traffic that deals with a blocked road · spec
-- state: in progress
-- who: pair
-- after: Q-50
+## Q-55 · Blocked road, slice 1: waiting, flashing, honking and making room · build
+- state: queued
+- who: cheap
 - backlog: F-73
-- added: 2026-12-28
+- plan: docs/specs/F-73-blocked-road.md
+- added: 2026-12-29
 
-Stopping, waiting, honking, backing up or steering round, and how patience differs per driver.
+Slice 1 of the plan, up to "Stop here for the user to try". Its play item gets `blocks: yes`: the answer changes slice 2.
 
-Tier pair: what a Dutch driver does here comes from the user.
+Tier cheap: rules and timers with every number given, and a new headless check that counts them.
+
+## Q-56 · Blocked road, slice 2: steering round you · build
+- state: queued
+- who: cheap
+- after: Q-55
+- backlog: F-73
+- plan: docs/specs/F-73-blocked-road.md
+- added: 2026-12-29
+
+Slice 2 of the plan. Read the user's verdict on slice 1 first: the seconds may have changed.
+
+Tier cheap: the path and the gaps are calculated in the plan, and the check measures the room, the oncoming cars and the order.
 
 ## Q-52 · Visible drift, distraction, and looking past the car ahead · spec
 - state: queued
@@ -135,6 +147,17 @@ Added 2026-12-28: also talk about the wedge cars and the carrier you park on (F-
 Tier pair: slice 1 missed the drawing because it was specced without that.
 
 ## Done
+
+## Q-51 · Traffic that deals with a blocked road · spec
+- state: done
+- done: 2026-12-29
+- who: pair
+- after: Q-50
+- backlog: F-73
+- plan: docs/specs/F-73-blocked-road.md
+- added: 2026-12-28
+
+Specced with the user in two slices: Q-55 and Q-56 ([plan](docs/specs/F-73-blocked-road.md)).
 
 ## Q-49 · Train, steps 5–6: sound, oncoming and freight · build
 - state: done

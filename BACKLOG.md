@@ -1534,17 +1534,20 @@ A turn on the N-road takes one time in reverse: the road is 7.2 m wide and the c
 after that is F-73.
 
 ## F-73 · Traffic that deals with a blocked road
-- status: idea
+- status: specced
 - priority: P1
 - value: 4
 - effort: M
 - risk: Med
 - pillar: Authentic
 - milestone: M3
+- plan: docs/specs/F-73-blocked-road.md
 
 From the drive of 2026-12-28. When something blocks the road, such as your own car turning in the middle of an N-road,
 drivers stop in time, wait, honk when it takes long, and back up or steer round when that is the way out. Today they react to your horn but
 never use their own or reverse. Patience differs per archetype. Builds on F-72, which makes them see the whole car.
+
+Specced 2026-12-29 in two slices, N-road only: waiting, flashing, honking and making room (Q-55), then steering round you (Q-56).
 
 ## F-74 · Crash: the story after
 - status: idea
