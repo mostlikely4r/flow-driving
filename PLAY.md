@@ -3,17 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-22 · The train beside the motorway
-- from: Q-48
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-29
-- blocks: yes
-- demo: train
-
-`npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
-once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
-enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
-
 ## P-21 · Slow steering, and turning round on the N-road
 - from: Q-50
 - added: 2026-12-28
@@ -24,6 +13,18 @@ with a car coming: left as far as it goes, hold the brake for reverse, right, an
 enough? Do the cars stop where they should? At 80 and over it should feel as it always did. The numbers are `slowSteer` in `src/config.js`.
 
 ## Passed
+
+## P-22 · The train beside the motorway
+- from: Q-48
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-29
+- blocks: yes
+- demo: train
+- passed: 2026-12-29
+
+`npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
+once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
+enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
 
 ## P-20 · A crash that convinces: the test
 - from: Q-46
@@ -135,17 +136,3 @@ whole road, the left lane has no matrix face. Then the right lane: a branch leav
 your lanes, runs beside the road and turns, banked, onto the bridge; the join comes back after it.
 F9 again: the bridges are as low in the present world, the traffic unchanged. Repeat at night.
 (The convoys on the deck stay out of sight from your seat: accepted.)
-
-## P-6 · Jams: a queue letting go from the front
-- from: Q-19
-- plan: docs/specs/F-22-calibration.md
-- added: 2026-11-28
-- passed: 2026-12-24
-
-`npm run dev`, scenario menu → a closure (or free play at Traffic 14 with a closure ahead), drive
-into the queue with the lane map open (U, twice for the time-space diagram). The queue should let
-go from the front in a visible band running back towards you, the cars ahead rolling off a beat
-after the ones in front of them; once past the closure you're back near 100 within a few hundred
-metres. Watch the zip at the end of the closed lane: one car each way. The closure itself still
-jams more than a real one (also at Traffic 9): that is Q-25. Free play at Traffic 20+ is busier
-than before, as the spawner now reaches the setting.
