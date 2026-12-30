@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B and 2C need a spec; slices 3 and 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65, Q-70, Q-71.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B is specced in [F-48-freight.md](F-48-freight.md); 2C needs a spec; slices 3 and 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65, Q-70 to Q-74.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -204,7 +204,7 @@ Full check, about 2 minutes in all: build 4 s, simtest 9, personas 2, moments 1,
 | Part | Queue | What |
 |---|---|---|
 | 2A | Q-63 | hatch, saloon, estate, SUV, a plain van, your own car and cockpit |
-| 2B | Q-70, its own spec | lorries, caravans, campers |
+| 2B | Q-72 to Q-74, [its own spec](F-48-freight.md) | lorries, caravans, campers |
 | 2C | Q-71, its own spec | rare sights and work vehicles, covered motorbikes |
 
 Until 2B and 2C are built, their vehicles keep today's bodies in the far land.
@@ -249,7 +249,7 @@ Read from the user's photos, which are not in the repo. Our own designs in this 
 - **Campers and caravans (2B):** a rounded one-box; a camper of 6.25 m; a six-wheeled car with a matching caravan joined by a bellows; car and caravan
   3.90 + 3.50 m, 2.35 high; the largest 7.80 m, 3.00 high, with a small car inside the back.
 - **Exotics and work vehicles (2C):** a taxi with a lit roof sign, an amphibious six-wheeler, a six-wheeled holiday car, a blue racer with lamps in its wing, a yellow
-  service car with a workshop at the back, an orange six-wheeled crane truck (*idea:* at roadworks), covered two-wheelers and a rescue motorbike with a clear dome.
+  service car with a workshop at the back, an orange six-wheeled crane truck (*idea:* at roadworks), the 7.80 m camper with a small car inside, covered two-wheelers and a rescue motorbike with a clear dome.
 - **The aircraft (slice 4):** a broad, fat body with separate wings and engines, passenger decks above; cars seem to drive in underneath. A second picture shows a
   long slim jet. The decided "one thick wing" differs: ask the user before slice 4.
 - **The car train (F-80):** a tube that seems to lie under water on a bed of stones, a round train in it, freight below.
@@ -265,10 +265,9 @@ Read from the user's photos, which are not in the repo. Our own designs in this 
   colour and driving. Brake lights and indicators are at least as large as on the present car.
 - Van: the container van of 2.0. The caravan is part of 2B, the covered motorbike of 2C.
 
-### 2.2 Freight (2B, Q-70: not in this build)
+### 2.2 Freight (2B)
 
-Lorries become long, low-nosed freight units with containers behind a smooth front, same length, width and height. The freight in troughs along the
-verge is not in this build.
+In its own plan: [F-48-freight.md](F-48-freight.md).
 
 ### 2.3 The same drivers *built*
 

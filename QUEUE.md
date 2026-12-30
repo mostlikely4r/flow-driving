@@ -2,6 +2,36 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-72 · The tunnel to the future, slice 2B, build A: the lorries · build
+- state: queued
+- who: strong
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+Strong: new shapes and a bellows judged by eye in motion, and trailers that change body in the tunnel.
+
+## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
+- state: queued
+- who: strong
+- after: Q-72
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+Strong: two new car bodies, a bellows and a home on a trailer, judged by eye.
+
+## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
+- state: queued
+- who: cheap
+- after: Q-72
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+Cheap: sizes, functions and checks are written out, with a drawing. It copies how the container van was made.
+
 ## Q-67 · The wet road, build A: spray behind every car · build
 - state: queued
 - who: cheap
@@ -30,16 +60,6 @@ Strong: new shader work, judged by eye.
 - added: 2026-12-30
 
 Strong: judged by eye, and what it costs per frame is still unknown.
-
-## Q-70 · The tunnel to the future, slice 2B: trucks, caravans, campers · spec
-- state: in progress
-- who: pair
-- after: Q-63
-- backlog: F-48
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-30
-
-Split off Q-63 by the user. What the book pictures show is in the plan, 2.0b. Drawings first, as for the cars.
 
 ## Q-71 · The tunnel to the future, slice 2C: exotics and work vehicles · spec
 - state: queued
@@ -220,6 +240,19 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-70 · The tunnel to the future, slice 2B: trucks, caravans, campers · spec
+- state: done
+- done: 2026-12-30
+- who: pair
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+Split off Q-63 by the user. What the book pictures show is in the plan, 2.0b. Drawings first, as for the cars.
+
+Specced with drawings (mockups/F-48-future-freight.html): lorries (Q-72), two caravan pairs (Q-73), the camper in both worlds (Q-74).
 
 ## Q-63 · The tunnel to the future, slice 2A: everyday cars, yours too · build
 - state: done
