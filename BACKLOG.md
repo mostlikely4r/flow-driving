@@ -970,6 +970,10 @@ wing (saloon), a one-box in glass (estate and SUV) and the container van. The sa
 body changes, just before the end of the tube. Yours is the estate, with two ochre grips instead of a wheel, a long strip of figures and a glass roof.
 Lorries, caravans and the rare ones still look like today (Q-70, Q-71).
 
+Specced 2026-12-30, slice 2B ([docs/specs/F-48-freight.md](docs/specs/F-48-freight.md)), from drawings the user said yes to: lorries with square
+containers, a low cab or a milk tank (Q-72), a six-wheeled car with its caravan and an open-backed estate with a home on a trailer (Q-73), and a camper you can
+follow from one world to the other (Q-74).
+
 Built 2026-12-30, slice 4 (Q-65): the airliner, one thick wing of 90 m with lit decks along its front and a door for cars under its tail. Out of the hill its
 shadow crosses you first, then it comes over at 110 m and climbs away ahead; the sound arrives after it. Later trips have it one time in six, higher and to the side.
 And what stayed old: a church between two terraces on the left, a canal's gables on the right.
