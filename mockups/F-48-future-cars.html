@@ -46,7 +46,7 @@ const cover=(x,r,col,y=r*.95)=>{const w=r+.07;return shp([[x-w,y,1],[x-w*.8,r+w*
 const RED='#d3342a',ORA='#f09a2c',LAMP='#fff3c4';
 const cars=[
 {n:'Hatch: the orange wedge',t:'One glass bubble over the whole front, without pillars or front side windows, up to an orange hoop. Behind the hoop the side window, with a smaller one under it, and a high tail cut off in dark glass. Dark lower body, covered rear wheel. Only the flat nose and its lamp strips come from the blue car.',
- len:4.1,W:.89,H:1.47,col:'#e2622a',wr:.31,vb:[470,720],
+ len:4.1,W:.89,H:1.47,col:'#e2622a',wr:.31,vb:[510,710],
  today:[[0,.3,1],[0,.7],[.25,.8],[1.0,.95],[1.15,.99],[2,1.4],[2.55,1.47],[3.35,1.43],[3.7,1.36],[4.0,1.03],[4.1,.96],[4.1,.3,1]],
  side:c=>shp([[3.68,1.45,1],[3.98,1.12],[4.06,.92],[4.0,.6,1],[3.8,.6,1]],'#4c4a30')
   +shp([[0,.6,1],[.5,.82],[1.1,1.13],[1.65,1.34],[2.16,1.44],[2.75,1.47],[3.72,1.45,1],[3.93,.6,1]],c)
@@ -64,19 +64,25 @@ const cars=[
  front:c=>shp(mir([[0,1.47],[.6,1.45,1],[.78,.84,1],[.87,.6,1]]),c)+shp(mir([[0,1.42],[.46,1.36],[.7,1.1],[.78,.84,1],[.4,.79]]),'url(#gl)')
   +[-1,1].map(s=>shp([[s*.66,.82,1],[s*.77,.82,1],[s*.85,.61,1],[s*.71,.61,1]],LAMP)+line([[s*.68,.75,1],[s*.79,.75,1]])+line([[s*.7,.68,1],[s*.82,.68,1]])).join('')
   +shp(mir([[.87,.6,1],[.89,.42],[.84,.22,1]]),'#3d3c42')+line([[-.86,.585,1],[.86,.585,1]],0,'#111',5)+[-1,1].map(s=>box(s*.62,.44,s*.86,.52,ORA)).join('')},
-{n:'Saloon: the teardrop',t:'A cabin under one glass bubble, a pinched waist, rounded pods over the wheels, and a wing on two uprights with the brake lights along it.',
- len:4.75,W:.915,H:1.45,col:'#2f8577',wr:.32,
+{n:'Saloon: the teardrop',t:'Two teardrop windows in front with a rib between them, an oval window in each side, body colour in between. The roofline runs on into a wing on broad side panels, with a red strip along its edge, and the tail tapers to a point below it. A lamp bar across the nose, smooth wheel discs with ribs.',
+ len:4.75,W:.915,H:1.45,col:'#5f8f80',wr:.32,vb:[510,710],
  today:[[0,.3,1],[0,.66],[.25,.77],[1.14,.94],[1.33,.98],[2.23,1.39],[2.73,1.45],[3.2,1.4],[3.98,1.08],[4.55,1.04],[4.75,.95],[4.75,.3,1]],
- side:c=>shp([[.95,.7,1],[1.6,1.08],[2.4,1.36],[3.05,1.36],[3.75,1.12],[4.3,.78,1],[4.2,.6,1],[1.1,.6,1]],'url(#gl)')
-  +shp([[.2,.2,1],[0,.34],[.32,.58],[.85,.77],[1.25,.72],[1.7,.68],[2.6,.7],[3.3,.84],[3.95,.92],[4.45,.76],[4.74,.52],[4.45,.26],[4.2,.2,1]],c)
-  +shp([[3.72,.88,1],[4.12,1.37,1],[4.56,1.37,1],[4.52,.7,1]],c)
-  +shp([[3.95,1.36,1],[4.1,1.45],[4.55,1.45,1],[4.55,1.36,1]],c)+box(4.55,1.35,4.75,1.45,RED)
-  +line([[1.6,1.08,1],[1.9,.69,1]])+line([[2.95,1.37,1],[3.15,.8,1]])+line([[1.9,.69],[2.05,.4],[2.6,.32],[3.0,.45],[3.15,.8]])
-  +box(.04,.36,.4,.45,LAMP)+shp([[4.5,.44,1],[4.52,.66,1],[4.72,.52,1]],RED)
-  +wheel(.82,.32)+cover(.82,.32,c)+[.07,.14].map(k=>line([[.82-.39+k,.31],[.82-.31+k*.8,.55-k*.2],[.82,.71-k],[.82+.31-k*.8,.55-k*.2],[.82+.39-k,.31]],0,'#1c5a50')).join('')+wheel(3.97,.32)+cover(3.97,.32,c,.36),
- rear:c=>shp(mir([[0,1.38],[.36,1.28],[.54,.8,1]]),'url(#gl)')+shp(mir([[0,.86],[.42,.84],[.66,.9],[.88,.7],[.91,.42],[.84,.2,1]]),c)
-  +[-1,1].map(s=>shp([[s*.7,.86,1],[s*.77,1.37,1],[s*.88,1.37,1],[s*.88,.72,1]],c)+box(s*.6,.5,s*.86,.62,ORA)).join('')
-  +box(-.91,1.35,.91,1.45,RED)+shp(mir([[.3,.6,1],[.22,.3,1]]),'#23211c')},
+ side:c=>shp([[3.6,1.3,1],[4.5,1.02,1],[4.5,.5,1],[3.6,.5,1]],'#3c4a44')
+  +shp([[.08,.24,1],[0,.4],[.06,.53],[.7,.77],[1.35,.99],[2.0,1.23],[2.75,1.41],[3.5,1.45],[4.62,1.45,1],[4.64,1.38,1],[4.3,1.34],[4.2,1.1],[4.3,.95],[4.75,.74,1],[4.73,.45],[4.5,.25,1]],c)
+  +shp([[.98,.8],[1.5,1.0],[2.1,1.22],[2.62,1.35],[2.5,1.22],[2.05,.98],[1.5,.82]],'url(#gl)')
+  +shp([[1.98,.86],[2.35,1.07],[2.85,1.28],[3.3,1.32],[3.5,1.18],[3.34,.98],[2.8,.86]],'url(#gl)')
+  +line([[3.62,1.43,1],[3.72,1.15],[3.62,.8],[3.3,.6],[2.6,.46],[1.6,.36]],0,'#2f5046')+line([[3.62,1.43],[3.86,1.1],[3.7,.72]],0,'#cfe0d6',4)
+  +line([[1.72,.84,1],[1.8,.4,1]],0,'#2f5046')+line([[2.95,.72,1],[3.17,.76,1]],0,'#23211c',6)
+  +box(4.36,1.37,4.72,1.45,RED)+shp([[4.44,.62,1],[4.46,.8,1],[4.74,.7,1],[4.74,.6,1]],RED)
+  +shp([[.0,.42,1],[.04,.52,1],[.42,.65,1],[.42,.54,1]],LAMP)
+  +wheel(.82,.32)+[.42,.38,.34].map(k=>shp(Array.from({length:13},(_,n)=>{const a=Math.PI*(-.02+n/12*1.04);return [.82+Math.cos(a)*k,.34+Math.sin(a)*k,n%12?0:1]}),'#8a7a5c')).join('')+shp([[.54,.3],[.62,.54],[.82,.63],[1.02,.54],[1.1,.3],[1.0,.12],[.82,.07],[.64,.12]],c)
+  +wheel(3.97,.32)+cover(3.97,.32,c,.34),
+ rear:c=>shp(mir([[0,1.45],[.66,1.43],[.8,1.2],[.84,.85],[.915,.55],[.85,.22,1]]),c)+shp(mir([[0,1.37],[.62,1.35,1],[.66,.86,1]]),'#3c4a44')
+  +shp(mir([[0,1.28],[.4,1.24],[.54,.86,1]]),'url(#gl)')+box(-.68,1.36,.68,1.45,RED)
+  +shp(mir([[.34,.52,1],[.26,.28,1]]),'#23211c')+[-1,1].map(s=>box(s*.42,.6,s*.56,.74,ORA)+box(s*.56,.6,s*.84,.74,RED)).join(''),
+ front:c=>shp(mir([[0,1.45],[.6,1.42],[.78,1.15],[.84,.8],[.915,.5],[.85,.22,1]]),c)
+  +[-1,1].map(s=>shp([[s*.05,.84],[s*.05,1.2],[s*.14,1.36],[s*.38,1.33],[s*.56,1.08],[s*.52,.84],[s*.28,.76]],'url(#gl)')+shp([[s*.66,1.2],[s*.74,1.08],[s*.76,.9],[s*.7,.92]],'url(#gl)')
+   +shp([[s*.62,.22,1],[s*.62,.5],[s*.76,.66],[s*.9,.5],[s*.88,.22,1]],c)+box(s*.02,.54,s*.32,.64,ORA)+box(s*.32,.54,s*.62,.64,LAMP)).join('')},
 {n:'Estate: the calm one-box, and your own car',t:'One line from the nose to the tail with glass nearly all the way. Tall lamp strips up both sides of the rear window. In your blue.',
  len:4.8,W:.92,H:1.5,col:'#2d62a8',wr:.32,
  today:[[0,.3,1],[0,.7],[.25,.8],[1.12,.97],[1.3,1.01],[2.2,1.43],[2.8,1.5],[4.03,1.47],[4.4,1.41],[4.67,1.07],[4.8,.99],[4.8,.3,1]],
@@ -112,8 +118,8 @@ const tyres=(W,ox)=>[-1,1].map(s=>box(s*(W-.26),0,s*(W-.05),.34,'#23211c',ox)).j
 function oldRear({W,H},ox){const c='#aaa594',b=H*.62;
   return tyres(W,ox)+`<g transform="translate(${f(ox)})">`+shp(mir([[0,H],[W*.66,H-.05],[W*.9,b],[W,b*.8],[W*.97,.25,1]]),c)+shp(mir([[0,H-.07],[W*.58,H-.11],[W*.74,b+.03,1]]),'#5e625f')+[-1,1].map(s=>box(s*W*.68,b*.74,s*W*.94,b*.94,'#8d4a41')).join('')+box(-.26,.4,.26,.5,'#d8c06a')+`</g>`}
 document.getElementById('cars').innerHTML=cars.map(c=>{
-  const top=(G-c.H-.22)*K,h=G*K+34-top,[a,b]=c.vb||[640,480],o=c.front?2.3:0;
-  return `<section><h2>${c.n}</h2><p>${c.t}</p><div class="car" style="--a:${a}fr;--b:${b}fr;--wa:${a/6.4}%;--wb:${Math.min(100,b/6.4)}%">
+  const top=(G-c.H-.22)*K,h=G*K+34-top,[a,b]=c.vb||[640,580],o=c.front?2.3:0;
+  return `<section><h2>${c.n}</h2><p>${c.t}</p><div class="car" style="--a:${a}fr;--b:${b}fr;--wa:${a/7.1}%;--wb:${b/7.1}%">
 <svg viewBox="-25 ${top} ${a} ${h}" role="img" aria-label="${c.n}, side">${defs}<path d="M-25 ${G*K}H${a-25}" stroke="#23211c" stroke-width="2"/>${c.side(c.col)}
 <path d="${path(c.today)}" fill="none" stroke="#23211c" stroke-opacity=".6" stroke-width="2" stroke-dasharray="7 6"/><text x="0" y="${G*K+24}">${c.len.toFixed(2)} m long, ${c.H.toFixed(2)} m high</text></svg>
 <svg viewBox="-120 ${top} ${b} ${h}" role="img" aria-label="${c.n}, rear, new and today's"><path d="M-120 ${G*K}H${b-120}" stroke="#23211c" stroke-width="2"/>${c.front?tyres(c.W,0)+c.front(c.col)+plate(0):""}<g transform="translate(${o*K})">${tyres(c.W,0)}${c.rear(c.col)}${plate(0)}${oldRear(c,2.4)}</g>

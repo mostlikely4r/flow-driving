@@ -217,7 +217,7 @@ seat. **The user agreed to see drawings before any 3D. Model nothing until the u
 | Body | Future form |
 |---|---|
 | hatch | *decided* by the user 2026-12-30: the orange wedge, with the nose of the blue car (2.0b). The whole front is **one glass bubble**, with no pillars and no separate front side windows, up to a coloured hoop. Behind the hoop the side window, with a smaller one under it. A high tail cut off in dark glass, a dark lower body, a covered rear wheel, a small roof fin, a flat nose with lamp strips along the bonnet edges. How it is drawn still waits for a yes |
-| saloon | the teardrop: glass bubble, pinched waist, pods over the wheels, a wing on two uprights with the brake lights along it |
+| saloon | *decided* by the user 2026-12-30: the green teardrop (2.0b, "the saloon"), not the bubble with the tall wing. Two teardrop windows in front with a rib between them, an oval window in each side, body colour in between. The roofline runs on into a wing on broad side panels, a red strip along its edge, the tail tapering to a point below it. A lamp bar across the nose, smooth front wheel discs with ribs round them. How it is drawn still waits for a yes |
 | estate, and your own car | the calm one-box: one line from nose to tail, glass nearly all the way, tall lamp strips beside the rear window; yours in your blue |
 | SUV | tall one-box with a split waistline and a second narrow window under it |
 | van | nose and windscreen in one slope, then a smooth box |
@@ -231,7 +231,9 @@ wheel), the drawings win once the user agrees.
 Read from the user's photos, which are not in the repo. Our own designs in this spirit, never copies.
 
 - **The main car:** a teardrop cabin under one big bubble of tinted glass, front wheels in rounded bulges, a pinched waist, rear wheels in their own pods, a wing on
-  two uprights with lamps in its ends. A lamp bar across the nose, ribbed covers over the front wheels. Drawn 4.40 m long.
+  two uprights with lamps in its ends. Seen in the cut-away and on the road.
+- **The saloon:** a green teardrop, drawn 4.40 m long, 2.70 between the axles. Two teardrop windows and an oval in each side in amber glass, a pair of small roof windows, a pinched
+  waist seen from above, wider at the rear. The wing is level with the roof. A lamp bar across the nose, ribs round the front wheel discs. Its brand badge is not ours to copy.
 - **Coupled:** the nose fits a notch in the tail of the car ahead, in trains of mixed colours, each with a small orange fin on the roof. *Proposal:* only the convoys
   on the guideway do this; cars on the road keep normal gaps.
 - **A range from calm to wild:** a smooth one-box (1995), more glass and a split waistline (2015), upright fins and a pointed red tail lamp (2035).
