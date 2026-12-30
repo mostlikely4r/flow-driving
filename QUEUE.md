@@ -12,6 +12,16 @@
 
 Strong: a new look for a whole road, judged by eye.
 
+## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
+- state: queued
+- who: cheap
+- after: Q-72
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+Cheap: sizes, functions and checks are written out, with a drawing. It copies how the container van was made.
+
 ## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
 - state: queued
 - who: cheap
@@ -90,16 +100,6 @@ Strong: two new car bodies, a bellows and a home on a trailer, judged by eye.
 - added: 2026-12-30
 
 Cheap: the formula, files and limits are written out, with a mockup, and `npm run spraytest` measures them.
-
-## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
-- state: queued
-- who: cheap
-- after: Q-72
-- backlog: F-48
-- plan: docs/specs/F-48-freight.md
-- added: 2026-12-30
-
-Cheap: sizes, functions and checks are written out, with a drawing. It copies how the container van was made.
 
 ## Q-68 · The wet road, build B: car shapes, shine, posts · build
 - state: queued
