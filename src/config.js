@@ -14,6 +14,15 @@ export const DEFAULTS = {
   // F-48: the tunnel to the future, on the road you start on (tunnel.js). On in
   // free play in the browser (main.js), off here so every headless tool stays as it is.
   tunnels: false,
+  // F-48 slice 3: the shared new speed in the far land (the limit nobody is told it has to
+  // follow by a ticket: it is simply what everybody drives). Numbers are guesses for a try.
+  tunnel: {
+    farKmh: 150, // the limit in the far land
+    homeKmh: 100, // what it comes down to before the way back
+    slowM: 600, // m before the way back over which it comes down
+    freightKmh: 120, // lorries and caravans in the far land
+    spread: 0.5, // share of a driver's own km/h over or under the limit that is left at 150
+  },
   // F-30 step 2: the share of AI drivers taking the branch at a split (rolled
   // once per split, 3500..2000 m before the gore); lorries a little less often.
   splitShare: 0.3,

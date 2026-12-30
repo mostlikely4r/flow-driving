@@ -24,6 +24,7 @@ import { NroadNet, LIVE } from './nroad.js';
 import { ownCar } from './perceptionWay.js';
 import { bendOf } from './wander.js';
 import { Crash, Watch, cushionBody } from './crash.js';
+import { farLimit } from './tunnel.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
@@ -100,6 +101,7 @@ export function createSim({ seed, timeOfDay, scenario = null, rng = Math.random,
     seed: seed + 1,
     limitKmh: speedLimitKmh(),
   });
+  traffic.places = true; // F-48 slice 3: the start road has the far land's own limit
   const msi = (traffic.msi = new MSI(traffic));
   player.update(0.001, IDLE, { vehicles: [], lanes: [] });
   if (sc) {
@@ -153,6 +155,11 @@ export function makeRoute(seed, sc = null, splits = null) {
 export function playerLimit(sim) {
   const p = sim.player;
   if (sim.net && sim.net.away) return sim.net.limit(); // F-31: 80, or 60 on a small road
+  // F-48 slice 3: in the far land the limit is 150, falling to 100 over the last 600 m before the way back
+  if (sim.traffic.places && (!sim.route || !sim.route.edgeAt(p.s).salt)) {
+    const z = farLimit(p.s, p.dir);
+    if (z != null) return z === CONFIG.tunnel.farKmh ? CONFIG.tunnel.farKmh : CONFIG.tunnel.homeKmh;
+  }
   // F-65: on the other carriageway there are no matrix signs of yours: the road's own limit
   if (p.dir < 0) return sim.hour ? classLimit(sim.route.edgeAt(p.s), sim.hour) : speedLimitKmh();
   const lim = sim.msi ? sim.msi.limitAt(p.s, p.lane) : null;

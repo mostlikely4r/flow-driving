@@ -43,7 +43,7 @@ import { ringsOf, RING, ARM_END } from './junctionDrive.js';
 import { landRow, rowH, landH, estatesNear, ditchS, parcelAt, parcelHash } from './land.js';
 import { plantsFor, onEstate } from './planting.js';
 import { TreeField } from './trees.js';
-import { partAt, worldAt, tunnelAt, nearTunnel, toPortal, railLatAt } from './tunnel.js';
+import { partAt, worldAt, tunnelAt, nearTunnel, toPortal, railLatAt, inFarLand, TUNNEL } from './tunnel.js';
 import { tunnelMaterials, buildTube, buildApproach, TUNNEL_RECEIVE, TUNNEL_CAST } from './tunnelScenery.js';
 import { landmarksNear, relicsNear } from './landmarks.js';
 import { landmarkMaterials, landmarkNight, buildLandmark } from './landmarkScenery.js';
@@ -794,7 +794,17 @@ export class Scenery {
       const sAnwb = K * 1000 + 860;
       if (hash01(K, 3) < 0.3 && inChunk(sAnwb)) this.anwbGantry(sAnwb, group, ch, ox, oz, bucket, K, n);
       const sSpeed = K * 1000 + 330;
-      if (K % 3 === 0 && inChunk(sSpeed)) this.speedSigns(sSpeed, group, ch, ox, oz, bucket, n, !!(edge && edge.plain));
+      if (K % 3 === 0 && inChunk(sSpeed) && !inFarLand(sSpeed)) this.speedSigns(sSpeed, group, ch, ox, oz, bucket, n, !!(edge && edge.plain));
+    }
+
+    // F-48 slice 3: the far land's own speed signs, on the right-hand verge of each carriageway
+    if (!salt && CONFIG.tunnels) for (const [sSign, sg, kmh] of [
+      [TUNNEL.b + 120, 1, CONFIG.tunnel.farKmh],              // 150: 120 m after the way in
+      [TUNNEL.c - CONFIG.tunnel.slowM, 1, CONFIG.tunnel.homeKmh], // 100: 600 m before the way back
+      [TUNNEL.c - 120, -1, CONFIG.tunnel.farKmh],             // ...and the other carriageway
+      [TUNNEL.b + CONFIG.tunnel.slowM, -1, CONFIG.tunnel.homeKmh],
+    ]) {
+      if (sSign >= s0 && sSign < s1 && sSign >= sFrom && inFarLand(sSign)) this.farSpeedSign(sSign, sg, kmh, group, ch, ox, oz, bucket, n);
     }
 
     // ---- junctions (F-20 slice 2): bridge, crossing road, ramp and exit roads,
@@ -1528,6 +1538,17 @@ export class Scenery {
     const t = TX.anwbTexture(places, route, w, h);
     bucket('signBack').addGeo(new THREE.BoxGeometry(w, h, 0.15), mat(x, 7.0, z, p.h));
     this.signMesh(group, ch, t, w, h, x - p.tx * 0.12, 7.0, z - p.tz * 0.12, p.h + Math.PI, 0.3);
+  }
+
+  /** F-48 slice 3: one far-land limit sign (150 or 100, no time plate) on the right-hand verge of carriageway `sg`. */
+  farSpeedSign(s, sg, kmh, group, ch, ox, oz, bucket, n = nLanes()) {
+    const p = this.cRoad.sample(s, {});
+    const lat = sg * (guardrailLat(n) + 1.0);
+    const x = p.x - ox + p.nx * lat, z = p.z - oz + p.nz * lat;
+    const posts = bucket('post');
+    posts.addGeo(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 6), mat(x, 1.5, z, 0));
+    const t = TX.speedSignTexture(kmh, '');
+    this.signMesh(group, ch, t, 0.9, 1.35, x + p.tx * 0.05 * sg, 2.75, z + p.tz * 0.05 * sg, p.h + (sg > 0 ? Math.PI : 0), 0.3);
   }
 
   speedSigns(s, group, ch, ox, oz, bucket, n = nLanes(), plain = false) {

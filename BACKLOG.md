@@ -986,6 +986,12 @@ Built 2026-12-30, slice 4 (Q-65): the airliner, one thick wing of 90 m with lit 
 shadow crosses you first, then it comes over at 110 m and climbs away ahead; the sound arrives after it. Later trips have it one time in six, higher and to the side.
 And what stayed old: a church between two terraces on the left, a canal's gables on the right.
 
+Built 2026-12-30, slice 3 (Q-64): the far land's own speed. Everybody there swells to 150 together, each keeping half of its own km/h over
+or under the limit; lorries and caravans go to 120. Over the last 600 m before the way back the limit falls smoothly to 100, the dash and
+your cruise follow it, and 150 and 100 signs stand on the right-hand verge of each carriageway. `tunneltest` measures it: median car
+140 to 147 km/h 2 km in at density 10, 104 to 108 at the way back, lorries 112 to 121, the gentle way back (at most 1.37 m/s² from the
+limit), no collision, and your car on cruise 150 reaches 145 in 14 s.
+
 Specced 2026-12-30 ([docs/specs/F-48-nroad-and-hill.md](docs/specs/F-48-nroad-and-hill.md)), from drawings the user said yes to: a junction in the far land
 (Q-76), a future N-road in pale concrete with planters and water (Q-77), two red guideway lanes each way where you may overtake, with a zip after them (Q-78), and the
 terrace hill they run through, with a café and a glass walkway (Q-79). Drawn for later: gate blocks, a pyramid on legs, a split where you choose the tunnel, and the big

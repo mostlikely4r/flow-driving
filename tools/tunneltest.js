@@ -9,13 +9,15 @@
 //  6. your car stays between the tube's walls;
 //  7. what stayed old: one on each side of the far land, clear of every road and never both in view; the airliner: clear
 //     of the hill, its shadow on you and then the wing over you, in your windscreen for 15 s, heard after it has passed.
+//  8. the far land's shared speed: the flow swells to 150 together, nobody far out of line, freight keeps up, the way
+//     back is gentle and over in the tube, it stays safe, and your own car can do it.
 // Usage: node tools/tunneltest.js [--seeds=1,2,3,4,5] [--min=10]
 import { spawn } from 'node:child_process';
 import { CONFIG } from '../src/config.js';
 import { Route, SPLIT } from '../src/route.js';
 import { Rails, bindRails } from '../src/rail.js';
 
-import { TUNNEL as T, inFarLand, inFarOpen, worldAt, bodyWorldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall } from '../src/tunnel.js';
+import { TUNNEL as T, inFarLand, inFarOpen, worldAt, bodyWorldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall, farLimit } from '../src/tunnel.js';
 import { junctionsNear, junction, overpassS, inSplitZone, junctionShut } from '../src/junctions.js';
 import { NroadNet } from '../src/nroad.js';
 import { parallelOf } from '../src/parallelRoad.js';
@@ -28,15 +30,25 @@ import { AIR, comes, planFlight, poseAt, heardAt } from '../src/farAirliner.js';
 import { plantsFor } from '../src/planting.js';
 import { guardrailLat, outerEdgeLine, pavementEdge, vergeY } from '../src/layout.js';
 import { trackUnder, lowSpans, riseLen } from '../src/futureScenery.js';
-import { Traffic } from '../src/traffic.js';
+import { Traffic, gapBetween, leaderIn, idm } from '../src/traffic.js';
 import { Player } from '../src/player.js';
 import { mulberry32 } from '../src/util.js';
 
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `=${d}`).split('=')[1];
 const SEEDS = arg('seeds', '1,2,3,4,5').split(',').map(Number), MIN = +arg('min', 10);
-// each seed in a process of its own, side by side
+const FAR = arg('far', ''); // "<seed>:<dir>": only the far land's flow checks, in this process
+const NOFAR = process.argv.includes('--nofar');
+const child = (args) => new Promise((r) => spawn(process.execPath, [process.argv[1], ...args], { stdio: 'inherit' }).on('close', r));
+if (FAR) {
+  const [fs, fd] = FAR.split(':').map(Number);
+  process.exit(farChecks(fs, fd));
+}
+// each seed in a process of its own, side by side; the far land's flow in three seeds' processes of their own
 if (SEEDS.length > 1) {
-  const codes = await Promise.all(SEEDS.map((s) => new Promise((r) => spawn(process.execPath, [process.argv[1], `--seeds=${s}`, `--min=${MIN}`], { stdio: 'inherit' }).on('close', r))));
+  const codes = await Promise.all([
+    ...SEEDS.map((s) => child([`--seeds=${s}`, `--min=${MIN}`, '--nofar'])),
+    ...SEEDS.slice(0, 3).flatMap((s) => [1, -1].map((d) => child([`--seeds=${s}`, `--far=${s}:${d}`]))),
+  ]);
   console.log(codes.every((c) => c === 0) ? `ok: ${SEEDS.length} seeds` : 'FAIL');
   process.exit(codes.every((c) => c === 0) ? 0 : 1);
 }
@@ -242,6 +254,123 @@ for (const seed of SEEDS) for (const dir of [1, -1]) {
 // a road without them has none of it
 CONFIG.tunnels = false;
 new Route(1);
-check(!nearTunnel(7000, 13000) && worldAt(9000, 'now') === 'now' && bodyWorldAt(9000, 1, 'now') === 'now' && !tunnelAt(7100) && innerLatAt(7100, 0.32) === 0.32 && railLatAt(7100, 16.25, 11.85) === 16.25 && trackLift(7700) === 0, 'tunnels off, and there is still one');
+check(!nearTunnel(7000, 13000) && worldAt(9000, 'now') === 'now' && bodyWorldAt(9000, 1, 'now') === 'now' && !tunnelAt(7100) && innerLatAt(7100, 0.32) === 0.32 && railLatAt(7100, 16.25, 11.85) === 16.25 && trackLift(7700) === 0 && farLimit(9000, 1) === null && farLimit(9000, -1) === null, 'tunnels off, and there is still one');
+if (!NOFAR) {
+  const codes = await Promise.all([1, -1].map((d) => child([`--seeds=${SEEDS[0]}`, `--far=${SEEDS[0]}:${d}`])));
+  if (codes.some((c) => c)) bad++;
+}
 console.log(`${bad ? 'FAIL' : 'ok'}: seed ${SEEDS[0]}: ${n} checks, ${bad} failed, ${seen.join(' and ')} cars through a tube`);
 process.exit(bad ? 1 : 0);
+
+// ---------------------------------------------------------------- 8. the far land's shared speed (slice 3)
+/**
+ * Ten minutes of traffic coming through the hill into the far land and down to the way back, going `dir` at
+ * `density`. The window stands still over the whole crossing (6800..13600): its upstream edge is 800 m before
+ * the way in, so every car has driven the tunnel, the far land and the slope down to 100 by itself. The first
+ * 150 s let the flow come through.
+ */
+function farRun(seed, dir, density, minutes = 10) {
+  CONFIG.seed = seed;
+  const road = new Route(seed), dt = 1 / 30;
+  const sPlayer = dir > 0 ? T.b : T.c;
+  const t = new Traffic({
+    dir, density, seed: seed * 10 + dir, limitKmh: 100,
+    ahead: dir > 0 ? 6000 : 800, behind: dir > 0 ? 800 : 6000, // (the window covers 6800..13600 either way)
+    spawnBehind: dir > 0, // (the flow comes from before the way in: the behind edge going 1, the ahead edge going -1)
+  });
+  t.places = true;
+  t.road = road;
+  t.initialFill(sPlayer, null);
+  const at2 = dir > 0 ? T.b + 2000 : T.c - 2000; // 2 km after the way in
+  const back = dir > 0 ? T.c : T.b; // the entrance of the way back
+  const kmh = (v) => v * 3.6;
+  const cross = (p, q, at) => (dir > 0 ? p < at && q >= at : p > at && q <= at);
+  const prev = new Map(), carAt2 = [], carBack = [], truckFree = [];
+  let minFree = 0, contacts = 0, slow1000 = 0;
+  const warm = 150, steps = Math.round((minutes * 60) / dt);
+  for (let i = 0; i < steps; i++) {
+    t.step(dt, sPlayer, null);
+    if (i * dt < warm) {
+      for (const v of t.vehicles) prev.set(v.id, dir * v.u);
+      continue;
+    }
+    if (i % 15 === 0) for (const lane of t.lanes) for (let k = 1; k < lane.length; k++) {
+      const a = lane[k - 1], b = lane[k];
+      if (a !== b && a.lane === b.lane && b.u - a.u < (a.len + b.len) / 2 - 0.05 && Math.abs(a.latLocal - b.latLocal) < 1.2) contacts++;
+    }
+    for (const v of t.vehicles) {
+      const s = dir * v.u, was = prev.get(v.id);
+      if (was != null) {
+        if (cross(was, s, at2)) {
+          if (v.type === 'car' || v.type === 'van') carAt2.push(kmh(v.v));
+          else if (v.type === 'truck') {
+            const ld = leaderIn(t.lanes[v.lane], v), g = ld ? gapBetween(ld, v) : Infinity;
+            // "unless a car ahead is slower": a leader within 100 m holds it, and a slower one within 200 m
+            if (!(g < 100 || (ld && g < 200 && ld.v < v.v))) truckFree.push(kmh(v.v));
+          }
+        }
+        if (cross(was, s, back) && (v.type === 'car' || v.type === 'van')) carBack.push(kmh(v.v));
+      }
+      prev.set(v.id, s);
+      const dBack = (back - s) * dir; // metres before the way back
+      if (dBack >= 0 && dBack <= 1000 && kmh(v.v) < 60) slow1000++;
+      if (dBack >= 0 && dBack <= 600) {
+        const ld = leaderIn(t.lanes[v.lane], v), g = ld ? gapBetween(ld, v) : Infinity;
+        if (g >= 100) minFree = Math.min(minFree, idm(v, null)); // (the driver's own braking from the limit, without traffic)
+      }
+    }
+  }
+  const med = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
+  const median2 = med(carAt2), medianBack = med(carBack);
+  const within25 = carAt2.length ? carAt2.filter((x) => Math.abs(x - median2) <= 25).length / carAt2.length : 0;
+  return { carAt2, carBack, truckFree, median2, medianBack, within25, minFree, contacts, slow1000 };
+}
+
+/** Requirements 2 to 8 of slice 3, one seed and one direction (both densities, ten minutes each). */
+function farChecks(seed, dir) {
+  CONFIG.tunnels = CONFIG.splits = true;
+  CONFIG.lanes = 3;
+  let n = 0, bad = 0, passed = null;
+  const check = (ok, what) => { n++; if (!ok) { bad++; console.log('FAIL', `seed ${seed}, going ${dir}: ${what}`); } };
+  const at = (density, what) => `density ${density}: ${what}`;
+  const notes = [];
+  for (const density of [10, 25]) {
+    const r = farRun(seed, dir, density);
+    notes.push(`d${density}: 2 km ${r.median2.toFixed(0)} km/h, ${(r.within25 * 100).toFixed(0)}% within 25, lorries ${r.truckFree.length ? Math.min(...r.truckFree).toFixed(0) + '..' + Math.max(...r.truckFree).toFixed(0) : '-'}, way back ${r.medianBack.toFixed(0)}, braking ${r.minFree.toFixed(2)}`);
+    // 5. the way back is gentle: 100 m free ahead in its lane, the driver's own braking from the limit
+    check(r.minFree >= -1.5, at(density, `a driver with 100 m free ahead brakes at ${r.minFree.toFixed(2)} m/s² in the last 600 m (at most 1.5)`));
+    // 7. it stays safe: no contact
+    check(r.contacts === 0, at(density, `${r.contacts} contacts`));
+    // (at density 25 the flow is a jam in this model, as on any 100 road: the free-flow numbers are at density 10)
+    if (density !== 10) continue;
+    // 2. the flow swells together: 2 km after the way in the median car is at 150, give or take
+    check(r.carAt2.length >= 30, at(density, `only ${r.carAt2.length} cars 2 km after the way in`));
+    check(r.median2 >= 138 && r.median2 <= 160, at(density, `median car speed 2 km after the way in is ${r.median2.toFixed(1)} km/h (138..160)`));
+    // 3. nobody is far out of line
+    check(r.within25 >= 0.9, at(density, `only ${(r.within25 * 100).toFixed(0)}% of cars are within 25 km/h of the median`));
+    // 4. freight keeps up
+    check(r.truckFree.length >= 10, at(density, `only ${r.truckFree.length} lorries with 100 m free ahead`));
+    const off = r.truckFree.filter((x) => x < 112 || x > 122);
+    check(off.length === 0, at(density, `${off.length} lorries with 100 m free ahead outside 112..122: ${off.slice(0, 6).map((x) => x.toFixed(0)).join(', ')}`));
+    // 6. it is over in the tube: 100 by the entrance of the way back
+    check(r.carBack.length >= 30, at(density, `only ${r.carBack.length} cars at the way back`));
+    check(r.medianBack >= 100 && r.medianBack <= 110, at(density, `median car speed at the entrance of the way back is ${r.medianBack.toFixed(1)} km/h (100..110)`));
+    // 7. no jam that starts in the last 1,000 m
+    check(r.slow1000 === 0, at(density, `${r.slow1000} car-steps under 60 km/h in the last 1,000 m before the way back`));
+  }
+  // 8. your car can do it: on cruise 150, from 100, it passes 145 within 60 s
+  {
+    const p = new Player(new Route(seed));
+    p.s = T.b + 300;
+    p.placeInLane(1, 100);
+    p.adjustCruise(CONFIG.tunnel.farKmh - CONFIG.tunnel.homeKmh);
+    const idle = { steer: 0, throttle: 0, brake: 0, analog: false };
+    for (let t = 0; t < 60; t += 1 / 60) {
+      p.update(1 / 60, idle, { vehicles: [], lanes: [] });
+      if (p.speedKmh >= 145) { passed = t; break; }
+    }
+    check(passed != null, `your car on cruise 150 only reached ${p.speedKmh.toFixed(1)} km/h in 60 s (145 needed)`);
+  }
+  console.log(`${bad ? 'FAIL' : 'ok'}: seed ${seed}, going ${dir}: ${n} checks, ${bad} failed · ${notes.join(' · ')} · 100 to 145 in ${passed.toFixed(1)} s`);
+  return bad ? 1 : 0;
+}

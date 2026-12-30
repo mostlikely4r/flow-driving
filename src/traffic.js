@@ -17,6 +17,7 @@ import { KMH, mulberry32, gauss, clamp, pickWeighted, lcProfile, lcProfileDeriv 
 import { laneLat, nLanes } from './layout.js';
 import { roundaboutOn } from './roundabout.js';
 import { gantryIndexAt, gantryS } from './msi.js';
+import { farLimit } from './tunnel.js';
 import { VARIANTS, TYPE_VARIANTS } from './variants.js';
 import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
 import { SPLIT, extraLanes } from './route.js';
@@ -171,6 +172,9 @@ export class Traffic {
     this.oncomingNear = null;
     this.control = null;
     this.phantoms = null;
+    // F-48 slice 3: this traffic drives on the road that has places with their own limit (the
+    // start road's far land). Off on branches and N-roads; set by main.js and session.js.
+    this.places = false;
   }
 
   /**
@@ -429,11 +433,27 @@ export class Traffic {
   }
 
   applyLimit(veh) {
+    const z = veh.zoneKmh ?? null;
     if (veh.type === 'car' || veh.type === 'van') {
-      veh.v0base = veh.limitFactor * this.limitKmh * KMH + veh.limitOffset * KMH;
+      if (z == null) {
+        veh.v0base = veh.limitFactor * this.limitKmh * KMH + veh.limitOffset * KMH;
+      } else {
+        // F-48 slice 3: at the far land's limit a driver keeps only `spread` of its own km/h
+        // over or under the limit; on the way back to home it gets all of it again
+        const T = CONFIG.tunnel;
+        const k = clamp((z - T.homeKmh) / (T.farKmh - T.homeKmh), 0, 1);
+        veh.v0base = (veh.limitFactor * z + veh.limitOffset * (1 - (1 - T.spread) * k)) * KMH;
+      }
       // F-24: in the rain an adapting driver sets the cruise a few km/h lower
       if (this.wet && veh.wetK) veh.v0base -= CONFIG.wet.underKmh * veh.wetK * KMH;
-    } else veh.v0base = Math.min(veh.ownMax, this.limitKmh) * KMH;
+    } else if (z == null) {
+      veh.v0base = Math.min(veh.ownMax, this.limitKmh) * KMH;
+    } else {
+      // F-48 slice 3: lorries and caravans swell to `freightKmh` (never past their own) or the limit
+      const T = CONFIG.tunnel;
+      const k = clamp((z - T.homeKmh) / (T.farKmh - T.homeKmh), 0, 1);
+      veh.v0base = Math.min(veh.ownMax + (Math.max(veh.ownMax, T.freightKmh) - veh.ownMax) * k, z) * KMH;
+    }
   }
 
   /**
@@ -654,7 +674,7 @@ export class Traffic {
     if (veh.type === 'truck') return r() < 0.93 || N < 2 ? 0 : 1;
     if (veh.type === 'caravan') return r() < 0.85 || N < 2 ? 0 : 1;
     // cars: faster drivers are further left
-    const fast = clamp((veh.v0base / KMH - this.limitKmh + 8) / 30, 0, 1);
+    const fast = clamp((veh.v0base / KMH - (veh.zoneKmh ?? this.limitKmh) + 8) / 30, 0, 1);
     const weights = [];
     for (let i = 0; i < N; i++) {
       const x = i / Math.max(1, N - 1); // 0 right .. 1 left
@@ -1842,6 +1862,11 @@ export class Traffic {
     }
     veh.lane = veh.targetLane = lane;
     veh.u = this.dir * s;
+    // F-48 slice 3: a car that appears in the far land already drives its speed (the zone its place has)
+    if (this.places) {
+      const z = farLimit(this.dir * s, this.dir);
+      if (z !== (veh.zoneKmh ?? null)) { veh.zoneKmh = z; this.applyLimit(veh); veh.v0 = veh.v0base; }
+    }
     const list = this.laneList(lane);
     const ld = leaderIn(list, veh);
     const fl = followerIn(list, veh);
@@ -1891,6 +1916,7 @@ export class Traffic {
       exit: null, exitDone: false, exitCross: null, exitArm: null, ramp: null, leg: null,
     });
     veh.u = this.dir * s;
+    veh.zoneKmh = this.places ? farLimit(this.dir * s, this.dir) : null; // F-48 slice 3
     resetWander(veh);
     veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
     this.applyLimit(veh);
@@ -2374,6 +2400,11 @@ export class Traffic {
     this.time += dt;
     this.buildLanes(player);
     for (const veh of this.vehicles) {
+      // F-48 slice 3: in the far land a place has its own limit; a driver notices when it changes
+      if (this.places) {
+        const z = farLimit(this.dir * veh.u, this.dir);
+        if (z !== (veh.zoneKmh ?? null)) { veh.zoneKmh = z; this.applyLimit(veh); }
+      }
       veh.v0 = veh.v0base * (1 + 0.012 * Math.sin(this.time * veh.jitterW + veh.jitterPh));
       // matrix signs: the number over your lane, give or take your habits
       if (this.msi) {

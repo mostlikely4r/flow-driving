@@ -42,7 +42,7 @@ import { CastViewer } from './castViewer.js';
 import { Journal, clock as clockText, sendJournal, journalHash } from './journal.js';
 import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
-import { TUNNEL, tunnelAt, otherWorld } from './tunnel.js';
+import { TUNNEL, tunnelAt, otherWorld, farLimit } from './tunnel.js';
 import { junction } from './junctions.js';
 import { TunnelView } from './tunnelView.js';
 import { AirlinerView } from './farAirlinerView.js';
@@ -549,6 +549,8 @@ function makeTraffic() {
     onRemove: (v) => view.remove(v),
   });
   msi = traffic.msi = new MSI(traffic);
+  traffic.places = true; // F-48 slice 3: the far land's own limit, on the start road
+  oncoming.places = true;
   player.update(0.001, { steer: 0, throttle: 0, brake: 0, analog: false }, { vehicles: [], lanes: [] });
   if (SCENARIO) startScenario();
   else traffic.initialFill(player.s, player.proxy);
@@ -1389,6 +1391,8 @@ let last = performance.now();
 const _t = {};
 const _tan = (r, s) => r.sample(s, _t);
 const camWorld = new THREE.Vector3();
+// F-48 slice 3: the limit your cruise last saw, and whether that was in the far land (null: not yet)
+let cruiseLimit = null, cruiseFar = false;
 function frame(now) {
   requestAnimationFrame(frame);
   // rAF's timestamp can be earlier than the performance.now() taken at start-up:
@@ -1413,6 +1417,18 @@ function frame(now) {
     stepSim(sim, dt, ctl);
     // F-30: taking a split's branch hands you to that road's traffic
     traffic = sim.traffic;
+    // F-48 slice 3: in the far land and at its two ends your cruise follows the limit; elsewhere it stays yours
+    {
+      const p = player;
+      const onStart = !(sim.net && sim.net.away) && (!sim.route || !sim.route.edgeAt(p.s).salt);
+      const far = onStart && farLimit(p.s, p.dir) != null;
+      const lim = playerLimit(sim);
+      if (cruiseLimit != null && lim !== cruiseLimit && (far || cruiseFar) && !isOver() && p.cc.on && Math.abs(p.cc.set - cruiseLimit) <= 15) {
+        p.adjustCruise(lim - cruiseLimit);
+      }
+      cruiseLimit = lim;
+      cruiseFar = far;
+    }
     // (the other carriageway is stepped inside stepSim, F-65: it can be yours)
     if (!isOver()) stats.update(dt, player, traffic, (t, k) => hud.toast(t, k));
     for (const n of sim.notices.splice(0)) {
@@ -1891,6 +1907,8 @@ window.__game = {
     player.s = s;
     player.placeInLane(player.lane, Math.max(60, player.v * 3.6));
     makeTraffic();
+    cruiseLimit = null;
+    cruiseFar = false;
     // the frame's sim points at the new traffic and signs; keep the closure clock
     const prev = sim;
     sim = bindSim({ road, player, traffic, msi, rng: Math.random, journal, scenario: SCENARIO, oncoming });

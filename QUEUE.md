@@ -121,16 +121,6 @@ Strong: judged by eye, and what it costs per frame is still unknown.
 
 Split off Q-63 by the user. Taxi, six-wheelers, racer, service car, crane truck, covered motorbikes: the plan, 2.0b. How rare each one is, is still open.
 
-## Q-64 · The tunnel to the future, slice 3: the shared new speed · build
-- state: in progress
-- who: cheap
-- after: Q-62
-- backlog: F-48
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-29
-
-Cheap: files, formulas and limits are written out, and `npm run tunneltest` measures each one.
-
 ## Q-66 · A car train through the tunnel · spec
 - state: queued
 - who: pair
@@ -280,6 +270,17 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-64 · The tunnel to the future, slice 3: the shared new speed · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- after: Q-62
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Built: the far land's own speed: 150 together (half of each driver's own km/h over the limit kept), lorries and caravans 120, down to 100 over the last 600 m before the way back; the dash and your cruise follow, and 150 and 100 signs stand on both verges. `npm run tunneltest` measures it ([plan](docs/specs/F-48-tunnel.md), slice 3). To try: P-35.
 
 ## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
 - state: done

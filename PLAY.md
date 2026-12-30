@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-35 · The shared new speed in the far land
+- from: Q-64
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-30
+- demo: far-speed
+
+`npm run dev`, menu, "Start before the tunnel", cruise on (C) and touch nothing. Does the swell to 150 out of the hill feel like being carried, or like racing? Then the way back: does it come down to 100 gently, and is it over by the time you enter the tube? The signs stand on both verges, 150 after the hill and 100 before the second tunnel.
+
 ## P-34 · The camper, in both worlds
 - from: Q-74
 - plan: docs/specs/F-48-freight.md
