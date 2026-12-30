@@ -1,0 +1,217 @@
+# F-48: the future off the motorway: a junction, its N-road, and a hill you drive through (spec)
+
+Date: 2026-12-30. Status: ready to build, A (Q-76), B (Q-77), C (Q-78), D (Q-79), in that order. Backlog: F-48.
+Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. Drawings to scale:
+[mockups/F-48-future-buildings.html](../../mockups/F-48-future-buildings.html), sections 2, 3 and 4. Its other sections are later work.
+
+## Why
+
+The far land is 5 km of motorway with nowhere to turn off. The future should have ordinary roads too, and buildings you drive past and through.
+
+**The picture.** Out of the tunnel, a few kilometres on, there is an exit. Down the ramp and round the roundabout the road is pale concrete, with planters along it and
+water behind them. Ahead a green hill of terraces stands across the road. Your lane swings away from the oncoming one and becomes two red lanes with a rail in the middle
+of each. You pass someone, drive in under the homes, and for a moment it sounds like a tunnel. Outside are a café terrace on the water and a glass walkway overhead with
+people in it. Then the two lanes zip back into one, and the road goes on.
+
+## What was decided
+
+*Decided* by the user on 2026-12-30:
+
+- The order: the junction, the future N-road and this hill first; then gate blocks and the pyramid; the split with the tunnel choice; the big station; driving on the guideways last.
+- The red roads with a rail are guideways. For now they are 2-wide roads that split the N-road's two directions into four lanes: two going in, two coming out.
+- The drawings match. **Overtaking is allowed** on the two lanes.
+- Who builds: A and C `cheap`, B and D `strong`.
+- The extras, marked *extra*: sound and light in the hill, future road signs, boats by the café, lit windows.
+
+*Proposals* (mine; the builder may change them if a look says so, and notes why here): every size not in the drawing, one hill on the first N-road each side of the
+junction, one in three further on, 80 km/h everywhere, no parallel road in the future.
+
+**A change from what was said in the chat:** the far land does not have to get longer. A junction already falls in the middle of it.
+
+| Premise | Source |
+|---|---|
+| A junction fits in the far land | measured: junction block 2 has its bridge at s 10,590 and is drawn from 8,770 to 11,605, for every seed; the far land is 7,600–12,800 |
+| Its N-roads stay clear of the motorway and of the old places | measured, seeds 1–5: after their first 700 m at least 729 m from the motorway, 1,166 m from the gables, 1,782 m from the church |
+| The hill fits on the first N-road | measured, seeds 1–12, both sides: there is a centre where the road turns at most 3.2° within 200 m either way (0° in 22 of 24) |
+| Cars use the second lane and zip back without touching | measured in a throwaway script with these lengths: no contacts in any run, both directions |
+| The zip is calm enough | **a guess in busy traffic.** At 7 cars a minute (normal is 6.7) braking stays around -3 to -4 m/s²; at 14 a minute cars brake at up to -7.6 and some stop at the end. C tunes it, with limits |
+| It feels good to drive through | **a guess**; the clip and the user's drive after D tell |
+
+## Baseline: what the code does now
+
+- `src/tunnel.js`: `nearTunnel(a, b)` keeps all of 5,900–14,500 clear. `src/route.js` passes it to `setSplitZones`, and `junctionsNear` (`src/junctions.js:151`) drops a junction whose span touches it.
+  The same test keeps away signs, gantries, viaducts, closures, railways, landmarks and estates. **Those stay away.**
+- `src/nroad.js`: a junction's two rings are the roots of two trees of `NEdge` and `NNode`, made as you drive. `edge.C` (from `NCLASS`) holds the cross-section: `off` 1.95 (the lane's middle),
+  `half` 3.62, `strip`, `ditch`. About every third roundabout is a *gate* to another motorway (`CONFIG.nroadBack`), and such a motorway has no tunnels.
+- `LiveEdge` runs two `Traffic`s per edge, one lane each, `single` (no lane changes) and `managed`. `latShift` moves the lane to where the N-road has it.
+- `src/traffic.js`: `closures` with `crossAhead`, `closedAhead`, `zipLeft`, `zipPoint` make cars leave a closing lane one by one. Two things there do not work on an N-road:
+  they measure in `s`, which runs backwards for `dir` -1; and `evaluate` (line 1088) lets nobody into a lane that closes within 700 m, so on a short stretch nobody ever overtakes (measured: 0 of 254 cars).
+- `src/nroadScenery.js` draws the road from `edge.C` and knows nothing of worlds. `src/roundaboutView.js:21` and `src/trafficView.js:231` dress N-road cars by the world at home.
+- `tunnelView.far` in `src/main.js` (`inFar()`) stays true on an N-road reached from the far land, so sky, weather and your own car are already right.
+
+---
+
+## Build A: the junction in the far land (Q-76, `cheap`)
+
+After this you can leave the motorway in the future and drive on, on a road that still looks like today's.
+
+1. **`src/tunnel.js`:** add `openA: 8700, openB: 11700` to `TUNNEL`, and `export const inFarOpen = (a, b) => a >= TUNNEL.openA && b <= TUNNEL.openB && on(TUNNEL.a)`. Leave `nearTunnel` as it is.
+2. **`src/junctions.js`:** a function `shut(j)`: `!!zoneTest && zoneTest(j.spanA, j.spanB) && !inFarOpen(j.spanA, j.spanB)`, exported as `junctionShut`. Use it in `junctionsNear` and in `src/futureScenery.js:726`
+   instead of their own test. Do not touch the test at line 82 (viaducts), nor `src/rail.js`.
+3. **Which N-roads are far:** `NEdge` and `NNode` get `far` (boolean). A root edge is far if its junction is: `inFarLand(j.sBridge)`, on a road with salt 0. Every edge and node made from a far one is far. No edge is far otherwise.
+4. **No gates from the future yet:** in `NEdge`, `gate` is false when `far`. Those roads go on for ever; you turn round at a roundabout. The random numbers drawn for other edges stay the same. (The split in a later build brings a way home from everywhere.)
+5. **No parallel road there:** `plan` in `src/parallelRoad.js` returns null for a far edge.
+6. **Cars wear the future there:** `roundaboutView.js:21` and `trafficView.js:231` ask for the world of the place, not of home: the other world if the car's edge or ring is far, home otherwise. For the two rings on the motorway junction, `worldAt(j.sBridge, home)`. The function there that calls `wear` gets the flag from its callers; do not guess it from positions.
+7. **A place to start:** `?tunnel=exit` starts 700 m before the exit lane of the far junction (`main.js`, `TUNNEL_START`), in the far land.
+8. **`tools/tunneltest.js`:** check 1 now wants exactly one junction in 5,900–14,500, block 2, with its span inside 8,700–11,700. All its other "clear" checks stay as they are.
+
+| # | Requirement | Check |
+|---|---|---|
+| A1 | One junction in the far land, nothing else new | `tunneltest`, five seeds |
+| A2 | Without tunnels nothing changes | `simtest`, `personas`, `moments`, `bottest`, `worldtest`, `junction`, `nroads`: same output as before, saved first |
+| A3 | You can leave, drive on and come back | new in `tunneltest`: a sim with `tunnels` and `nroads` on; place the bot at the `?tunnel=exit` spot with `route: 'nroad'` for 6 minutes, 3 seeds: at least 2 nodes, 0 collisions |
+| A4 | Far is inherited, and never leaks | new in `tunneltest`: walk each far tree 6 edges deep: all `far`, no gate, no parallel road; the trees of junctions 0 and 4: none far |
+| A5 | Cars do not change on the way | stills on the ramp, the ring and the N-road: every car a future one; F9 the other way round |
+| A6 | Budget | `perf` or `tunnelshots -- --drive` past the junction at density 25: at most 1,000 draw calls and 1.5 M triangles. **It was 619 and 1.39 M before the junction: measure this first** |
+
+**Do not touch:** the tunnels' own numbers, `src/crash.js`, `src/player.js`. **Stop and ask** if A2 changes a digit, or if A6 goes over 1.5 M.
+
+**Try it:** `?tunnel=exit`, take the exit, drive to the first roundabout and back. *Stop here for the user to try;* the answer does not change B.
+
+---
+
+## Build B: how the future N-road looks (Q-77, `strong`)
+
+Drawing: section 2, "ordinary stretch". One lane each way, a green middle, **no rail**, no overtaking.
+
+1. **Cross-section:** `NCLASS_FAR` in `src/nroad.js`; a far edge takes its `C` from it. `N-80`: as today but `strip` 3.8 and `ditch` [5.0, 5.4, 7.9, 8.3]. `N-minor`: today's numbers. Lanes, `off` and `half` stay, so traffic does not change.
+2. **The road:** pale concrete with a joint every 5 m, the lines as today. The materials `M.concrete` and the tube's rings are the family; a new material only if neither works. It must go through `markPaved`.
+3. **Beside it:** planters from 3.8 to 5.0 m, 0.45 m high, 12 m long with 3 m gaps, low green and some flowers in them; behind them water from 5.0 to 8.3 m; then the meadow. No reed, no reflector posts in the planters' gaps closer than today's posts.
+   A planter is soft: it slows you like grass. Near a node both fade out with `ditchK`, as the ditch does.
+4. **Trees:** the rows further out stay; round crowns, no pollard willows.
+5. **Nodes:** the same roundabouts in pale concrete, a planted island, cool-white lamps.
+6. *Extra:* **signs.** Direction boards, limit signs, warnings and hectometre signs keep their place, size and content. The boards become diamond-ended, the figures segment digits. A limit stays a white disc with a red rim, readable from as far as today's.
+7. **World switch (F9):** `NroadScenery` rebuilds what stands when the world changes, as `Scenery` does. The look follows `edge.far` and the world at home: `far` = the other one.
+
+| # | Requirement | Check |
+|---|---|---|
+| B1 | Traffic is the same as after A | `nroads` on three seeds, same output; A3 again |
+| B2 | Today's N-road does not change | `lookshots` or stills of `?scenario=nroad` before and after, compared |
+| B3 | It looks as drawn | stills from the cockpit and from 20 m up: a straight, a bend, a roundabout, at day; beside the drawing |
+| B4 | You can read the road | the oncoming lane, brake lights and the give-way line are as clear on pale concrete as on asphalt, in stills at 60 m |
+| B5 | Budget | on the N-road at density 25: at most 700 draw calls and 1.0 M triangles |
+
+**Try it:** `?tunnel=exit` again. Does it feel like the same country, later?
+
+---
+
+## Build C: two lanes each way, and the zip (Q-78, `cheap`)
+
+Drawing: section 3. The road alone; the hill comes in D, so this build ends with a gap in the middle.
+
+### C.1 Where, and the shape: `src/futureRoad.js` (new, no Three.js, no world)
+
+- `hillOf(edge)`: `{ c }` or null, kept on the edge. Only far `N-80` edges. `c` is tried every 10 m from 1,030 to `L` - 680; it takes the first `c` where the heading changes least from `c` - 200 to `c` + 200, and null if that is over 4°.
+  A root edge always has one if it fits; other edges if `hash01(edge.seed, 611) < 1/3`.
+- With `x = |s - c|` and `k = smooth01((330 - x) / 130)`, the same for both directions:
+
+| | formula | k = 0 | k = 1 (x ≤ 200) |
+|---|---|---|---|
+| middle of one direction's road, `off` | 1.95 + 8.5 k | 1.95 | 10.45 |
+| half its width, `w` | 1.67 + 1.78 k | 1.67 | 3.45 |
+| lane 0 (right) | off + 1.55 k | 1.95 | 12.0 |
+| lane 1 (left) | off - 1.55 k | 1.95 | 8.9 |
+
+- `roadAt(edge, s)` returns `{ k, off, w, lane0, lane1 }`; on an edge without a hill always the k = 0 column with the edge's own numbers.
+
+### C.2 Traffic
+
+1. **`src/traffic.js`, places across the road:** a field `latOf = null` and a method `laneLatAt(lane, s)`: `latOf ? latOf(lane, s) : laneLat(lane, this.N)`. Use it in `insertAt`, `adopt` and the lateral step (now lines 1874, 1895, 2458, 2491, 2493).
+2. **Closures in the travel direction:** `crossAhead`, `closedAhead`, `zipLeft` and the `calmed` test in `evaluate` compare in `u` (`this.dir * s`). The `s0`, `s1` and `sX` of a closure are then places in `u`. For `dir` 1 nothing changes.
+3. **Short stretches:** a field `enterM = 700`, used for the two 700s of line 1088. A field `zipAll = false`; when true, `zipPoint` is `sX` for everybody, also for those who normally ride on to the end.
+4. **`LiveEdge`:** on an edge with a hill both `Traffic`s get `lanes: 2`, `single = false`, `latOf` from `roadAt`, `latShift = 0`, `enterM = 100`, `zipAll = true`. With `m = dir * c`, one lasting closure of lane 1, put in `closures` directly and not with `addClosure`
+   (that one removes cars and looks for a gantry): `sX = m + 20`, `s0 = m + 247`, `s1 = s0 + 6000`, and an `obs` as `addClosure` makes, over `s0`–`s1`.
+   `laneRange` gives `[0, 0]` for a car with `u < m - 226`. Every other edge keeps one lane and `single`, to the digit.
+5. **Poses:** `eachCar` turns a car by the slope of its lane: `atan(d lat / d s)` from `roadAt`, at most 5.6°.
+6. **Lorries** stay in lane 0 there.
+
+### C.3 You
+
+1. `surface(p)`: on an edge with a hill, asphalt is where `| |lat| - off | <= w`, and where k < 0.1 the middle is asphalt too, as today; from k 0.1 on the strip between the two roads is planter (`grass`). `occ` and `lane` come from the nearest lane middle, both lanes when you are across the line.
+2. Rails, as `latLo` and `latHi` on your side of the middle (sign of `lat`): at x ≤ 200 from 6.25 to 14.65. Outside, for x 200 to 330, the outer one runs out in a straight line to `N_FIELD_OUT`; the inner one goes to 0 at x 250. No jump: your place changes at most as fast as the rail's slope.
+3. Your lane-half test (`x - hw < -0.15`) holds only where k < 0.1. Past that, being on the wrong side means standing on the other direction's road: the phantom goes in the lane you are in, or in both.
+4. The bot's line (`src/perceptionWay.js:94`) and `placeOnNroad` use `lane0` from `roadAt`.
+
+### C.4 Drawn: `src/nroadScenery.js`
+
+Each road by itself where k > 0, red (`RED` in `src/futureScenery.js`, to be exported) with a 0.3 m rail (`CHARGE`, the same) in the middle of each 2.7 m lane, from x 200 inward; between 200 and 330 pale concrete widening. The rail is flush: you drive over it. A broken line between the lanes. Guardrails where C.3 has them.
+A sign 400 m and 150 m before the zip ("2 → 1"), and arrows on lane 1 from x 20 on after the middle.
+
+### C.5 Requirements and checks
+
+New: `npm run hilltest` (`tools/hilltest.js`), under a minute, seeds run side by side. It runs one far edge with a hill, both directions, for 30 minutes, at 7 and at 14 cars a minute.
+
+| # | Requirement | Check |
+|---|---|---|
+| C1 | Nothing else changes | the seven outputs of A2, the same to the digit |
+| C2 | The shape is right | `hilltest`: `roadAt` at x 0, 200, 265, 330 and 400; no step over 0.1 m per metre |
+| C3 | People overtake | at 7 a minute at least 5 in 30 minutes over 3 seeds together; none outside `m - 226` to `m + 247` |
+| C4 | Nobody touches | 0 contacts, 0 cars in lane 1 outside it |
+| C5 | The zip is calm | at 7 a minute: no braking over -4.5 m/s², at most 20 s of standing in 30 minutes per direction. At 14: no braking over -6, at most 60 s |
+| C6 | You can drive it | the bot, 5 minutes on 3 seeds: 0 collisions, no jump over 5 cm |
+| C7 | `nroads` still holds | its overtakes count skips cars between `m - 226` and `m + 247` |
+
+**If C5 fails**, in this order, and note the numbers here: (a) `sX` at `m - 30`, `m - 80`; (b) a driver only starts to overtake if the car in front has 60 m free ahead of it, so there is a place to go back to; (c) `enterM` 150. The first trials had the same lengths with 100 and did not
+meet the limits at 14 a minute, so (b) will probably be needed; it is untried.
+
+**Stop and ask** if C5 still fails after (a) to (c), or if C1 changes a digit. Do not loosen a limit.
+
+**Try it:** drive to the split, pass a lorry, zip back. *Stop here for the user to try:* if two lanes feel too short, `c` ± 200 becomes longer before D is built on it.
+
+---
+
+## Build D: the hill, the walkway and the café (Q-79, `strong`)
+
+Drawing: section 4. A new file `src/futureHill.js` (view), called from `nroadScenery.js` at `hillOf(edge).c`. Start from `buildHill`, `Pieces` and `frontWall` in `src/tunnelScenery.js`.
+
+1. **The hill:** about 120 m wide, 60 m deep, 45 m to the top floor. Terraces step back on all sides, overgrown, with laundry, awnings and bicycles. A glass spine comes down to the ground between the two openings. Both long sides are fronts: you see one coming and one going.
+2. **The openings:** one per direction, lateral 6.25 to 14.65, 5.2 m high. A barrier stands open at the right of each way in; it never moves and stops nobody.
+3. **Inside:** 60 m of concrete ceiling with lamps, side doors, a few parked bicycles behind the rail. The rails of C.3 are the walls here.
+4. **The walkway:** glass, from the spine over the road going out, on trestles, 5.5 m clear. People in it, standing still or strolling.
+5. **The café:** on the right before the hill, 19.5 to 36 m from the middle, on the water, with tables, parasols and people.
+6. *Extra:* **sound and light inside.** `tube` in `audio.update` goes from 0 to 1 over the first 10 m and back over the last 10; lamps slide over the dashboard. No white-out: that belongs to the tunnel.
+7. *Extra:* **boats** by the café: a sailing boat with its sail down and a moored rowing boat, moving a little.
+8. *Extra:* **lit windows:** one in five homes has warm light and a curtain behind the glass; calm by day, clear at dusk with F9 turned round.
+9. **Far away:** beyond 500 m a simple version of the terraces' outline and colours. The change is not to be seen.
+
+| # | Requirement | Check |
+|---|---|---|
+| D1 | It looks as drawn | stills at 400, 150 and 40 m, inside, from the walkway's side and looking back; beside the drawing |
+| D2 | Room to drive | `hilltest`: no vertex of the hill, walkway or barrier within the openings' lateral 6.25–14.65 below 4.6 m |
+| D3 | Cars stay readable | brake lights of a car 25 m ahead are clear going in, inside and coming out |
+| D4 | Budget | the hill with all its pieces at most 120,000 triangles and 12 draw calls near, 5,000 and 3 far; the whole frame at most 1,000 and 1.5 M at density 25; no frame over 100 ms when it appears |
+| D5 | The sim is unchanged | the outputs of C1 and `hilltest` |
+| D6 | The sound closes in and opens | `tube` against `s`, printed at 5 m steps |
+
+**Try it:** the whole way: tunnel, exit, N-road, hill, roundabout and back. The play item gets a clip.
+
+---
+
+## Edge cases
+
+- **F9** turns the worlds round: the far junction then has today's N-road, and today's motorway at home has none of this. In today's look there is no hill: the split is drawn as two ordinary 2-lane roads with a planted middle, so the sim never changes with the world.
+- **A crash or a jam at the zip:** the queue stands on lane 0 and 1; the rules for a closed lane already handle that.
+- **You stand still in lane 1 at its end:** it closes; you are what the car behind brakes for, as anywhere.
+- **You turn round between the rails:** the rail holds you; at x > 250 there is room.
+- **Coming back onto the motorway** you may go on to either tunnel. Both already work in both directions.
+- **Fewer than 3 lanes:** no guideway on the motorway; everything here is the same.
+
+## Needs first
+
+Nothing unbuilt. A before B before C before D: B, C and D all change `src/nroadScenery.js`. Q-64 (the shared new speed) also works with the tunnel's numbers: do not build it at the same time as A.
+
+## Not in this build
+
+- Gate blocks, the pyramid on legs, the ring mast and the pavilion; the split with the tunnel choice; the station. Drawn, each its own plan.
+- Driving up on a raised guideway, or cars that chain together on the red lanes.
+- A longer far land, other motorways in the future, a map.

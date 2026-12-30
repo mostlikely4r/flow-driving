@@ -982,6 +982,11 @@ Built 2026-12-30, slice 4 (Q-65): the airliner, one thick wing of 90 m with lit 
 shadow crosses you first, then it comes over at 110 m and climbs away ahead; the sound arrives after it. Later trips have it one time in six, higher and to the side.
 And what stayed old: a church between two terraces on the left, a canal's gables on the right.
 
+Specced 2026-12-30 ([docs/specs/F-48-nroad-and-hill.md](docs/specs/F-48-nroad-and-hill.md)), from drawings the user said yes to: a junction in the far land
+(Q-76), a future N-road in pale concrete with planters and water (Q-77), two red guideway lanes each way where you may overtake, with a zip after them (Q-78), and the
+terrace hill they run through, with a café and a glass walkway (Q-79). Drawn for later: gate blocks, a pyramid on legs, a split where you choose the tunnel, and the big
+station; driving on the raised guideways after those.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>F-48 future N-road and buildings</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9e2d0;color:#23211c;font:16px/1.5 Figtree,system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 16px 48px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}h2{font-size:24px;line-height:1.2;margin:0}
+p{margin:4px 0 0;max-width:72ch}
+section{margin-top:44px}
+.pic{overflow-x:auto;margin-top:12px}
+svg{display:block;width:100%;min-width:680px;height:auto}
+text{font-family:Figtree,system-ui,sans-serif;font-weight:600;fill:#4a4538}
+</style></head><body><main>
+<h1>Future N-road and buildings</h1>
+<p>Drawn to scale in metres unless a drawing says otherwise, with cars of 4.4 m and people of 1.8 m. Sizes are proposals. Our own designs in the spirit of the books.</p>
+<div id="all"></div></main>
+<script>{
+let S=10,seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},pick=l=>l[Math.floor(rnd()*l.length)];
+const INK='#23211c',CON=['#d8cdb6','#cfc3aa','#ddd2bd','#c8bba1'],GRN=['#5f7f3c','#74934a','#4d6d35','#86a055'],GL='#7fb0c9',GL2='#4f86a5',ORA='#d9742c',RED='#a8443a',ASPH='#6f6d6a',PALE='#cbc4b4',WAT='#7fa9bd',GRASS='#a9b56c';
+const f=v=>(v*S).toFixed(1);
+/* y up, 0 = the road */
+const poly=(p,c,w=1.2,o='')=>`<path d="M${p.map(([x,y])=>f(x)+' '+f(-y)).join('L')}Z" fill="${c}" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" ${o}/>`;
+const box=(x0,y0,x1,y1,c,w)=>poly([[x0,y0],[x0,y1],[x1,y1],[x1,y0]],c,w);
+const ln=(p,c=INK,w=1.2,d='')=>`<path d="M${p.map(([x,y])=>f(x)+' '+f(-y)).join('L')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}"/>`;
+const tx=(x,y,t,a='middle',z=17)=>`<text x="${f(x)}" y="${f(-y)}" text-anchor="${a}" font-size="${z}">${t}</text>`;
+const blob=(x,y,rx,ry)=>`<ellipse cx="${f(x)}" cy="${f(-y)}" rx="${f(rx)}" ry="${f(ry)}" fill="${pick(GRN)}"/>`;
+const tree=(x,y,h)=>ln([[x,y],[x,y+h*.4]],'#5b4630',3)+blob(x,y+h*.65,h*.3,h*.38)+blob(x+h*.12,y+h*.5,h*.24,h*.24);
+const man=(x,y,c='#3c5f8a')=>box(x-.2,y,x+.2,y+1.45,c,.5)+`<circle cx="${f(x)}" cy="${f(-y-1.65)}" r="${f(.17)}" fill="#b98a68"/>`;
+const carEnd=(x,y,c,rear)=>box(x-.8,y,x-.55,y+.4,INK,0)+box(x+.55,y,x+.8,y+.4,INK,0)+poly([[x-.88,y+.25],[x-.9,y+.75],[x-.62,y+1.35],[x+.62,y+1.35],[x+.9,y+.75],[x+.88,y+.25]],c,1)+poly([[x-.72,y+.78],[x-.55,y+1.27],[x+.55,y+1.27],[x+.72,y+.78]],'#3f5a66',.6)+box(x-.82,y+.5,x-.5,y+.66,rear?'#d3342a':'#fff3c4',.4)+box(x+.5,y+.5,x+.82,y+.66,rear?'#d3342a':'#fff3c4',.4);
+const lorry=(x,y,c)=>box(x-1.1,y,x-.7,y+.8,INK,0)+box(x+.7,y,x+1.1,y+.8,INK,0)+box(x-1.25,y+.7,x+1.25,y+4,c,1)+box(x-1.25,y+.7,x+1.25,y+1.1,'#d49b3c',.8)+box(x-1.1,y+.76,x-.6,y+1.02,'#d3342a',.4)+box(x+.6,y+.76,x+1.1,y+1.02,'#d3342a',.4);
+const dim=(x0,x1,y,t)=>ln([[x0,y],[x1,y]])+ln([[x0,y-.03*170/S],[x0,y+.03*170/S]])+ln([[x1,y-.03*170/S],[x1,y+.03*170/S]])+tx((x0+x1)/2,y+7/S,t,'middle',15);
+const svg=(s,vb,label,fn)=>{S=s;const [x0,y0,x1,y1]=vb;return `<div class="pic"><svg viewBox="${f(x0)} ${f(-y1)} ${f(x1-x0)} ${f(y1-y0)}" role="img" aria-label="${label}">${fn(vb)}</svg></div>`};
+const sky=([x0,y0,x1,y1])=>`<rect x="${f(x0)}" y="${f(-y1)}" width="${f(x1-x0)}" height="${f(y1)}" fill="#dfe5e2"/><rect x="${f(x0)}" y="0" width="${f(x1-x0)}" height="${f(-y0)}" fill="#c9bf9f"/>`;
+
+/* a lane with its rail, in section */
+const railLane=(x,y=0,c=RED)=>box(x-1.35,y,x+1.35,y+.05,c,.4)+box(x-.15,y+.02,x+.15,y+.09,'#f0c9b8',.5);
+const guideway=()=>poly([[-.45,0],[-.45,2.2],[-3.6,4.3],[3.6,4.3],[.45,2.2],[.45,0]],'#b9b4a8')+box(-4.55,4.3,4.55,4.7,'#cfcabd')+railLane(-1.85,4.7)+railLane(1.85,4.7)+box(-4.55,4.7,-4.3,5.3,'#cfcabd')+box(4.3,4.7,4.55,5.3,'#cfcabd');
+const PE=15.55; // the motorway's asphalt edge
+const motorway=()=>box(-PE,-.4,PE,0,ASPH)+[1,-1].map(s=>[0,1,2].map(i=>'').join('')+box(s*16.25-.15,0,s*16.25+.15,.75,'#b9bcbc',.6)).join('')+guideway()+carEnd(6.6,0,'#6f9a4e',1)+lorry(10.1,0,'#a9a6cf')+carEnd(-6.6,0,'#d9742c')+carEnd(-10.1,0,'#e8e4da')+carEnd(1.85,4.75,'#a9c8e6',1)+carEnd(-1.85,4.75,'#d2a24c');
+
+const items=[];
+/* 1 the choice */
+items.push(['Choosing: a split before the tunnel','Not to scale. Every motorway gets such a split now and then. The left lanes stay in the world you are in. The right lanes go through the tunnel to the other one. An orange sign with a sun points to the future, a blue one to the present. It works the same way on the way back, so you need no map to choose.',
+()=>svg(10,[0,0,116,44],'A motorway splits, left stays in the present, right goes through a tunnel to the future',()=>{
+ const road=(d,w)=>`<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w+4}"/><path d="${d}" fill="none" stroke="${ASPH}" stroke-width="${w}"/>`;
+ const sign=(x,y,arrow,a,b,c)=>`<g transform="translate(${x} ${y})"><rect width="172" height="74" rx="7" fill="${c}" stroke="#fff" stroke-width="3"/><text x="14" y="32" font-size="19" style="fill:#fff">${a}</text><text x="14" y="58" font-size="15" style="fill:#fff">${b}</text><text x="144" y="46" font-size="30" style="fill:#fff">${arrow}</text></g>`;
+ return `<rect y="-440" width="1160" height="440" fill="#bdc48c"/><path d="M700 -170 L1160 -170 V0 H760Z" fill="#d3d58d"/>`
+ +road('M0 -240 H330 C520 -240 600 -330 760 -340 H1160',46)+road('M0 -204 H350 C520 -204 580 -110 720 -104 H1160',40)
+ +`<path d="M0 -222 H372" stroke="#fff" stroke-width="3" stroke-dasharray="16 14"/>`
+ +`<rect x="770" y="-150" width="190" height="92" rx="10" fill="#98a55b" stroke="${INK}" stroke-width="2"/><path d="M770 -104H960" stroke="${INK}" stroke-width="26" stroke-dasharray="6 6" opacity=".45"/>`
+ +tx(86.5,17,'tunnel')+tx(103,38,'the present')+tx(105,14.4,'the future')
+ +sign(40,-400,'','2000 m','A12 | the future','#1d4f91')+sign(380,-425,'↖','A12','Utrecht','#1d4f91')+sign(400,-100,'↘','A 2090','the future ☀','#c9762a')
+ +tx(12.5,30.5,'2 km before')}
+)]);
+/* 2 cross-sections */
+const planter=(x,s)=>box(x,-.35,x+s*1.2,.55,'#d8cdb6')+[.25,.65,1].map(d=>blob(x+s*d,.8,.4,.38)).join('');
+const water=(a,b)=>poly([[a,-.35],[a,-.75],[b,-.75],[b,-.35]],WAT,.6);
+const LANES=[8.9,12];
+const twin=()=>[1,-1].map(s=>box(s*7,-.35,s*13.9,0,PALE)+LANES.map(x=>railLane(s*x)).join('')).join('');
+items.push(['The future N-road, seen from the front','Above, the ordinary stretch: one lane each way, no overtaking, no rail, the same widths as today. Below, at a building: the road splits into two guideways of two lanes each, yours on the right going in, the other on the left coming out. These lanes are red with an electric rail in the middle. Planters and water take the place of the verge and the ditch.',
+()=>svg(28,[-20,-1.3,20,4],'Section of the ordinary future N-road',vb=>sky(vb)+box(-3.62,-.35,3.62,0,PALE)+[1,-1].map(s=>planter(s*3.8,s)+water(s*5,s*8.3)).join('')+box(-.32,0,.32,.06,'#6d9a55',.4)+carEnd(1.95,0,'#6f9a4e',1)+carEnd(-1.95,0,'#d9742c')+dim(-3.62,3.62,2.2,'7.2 m, as today')+tx(-19.5,3.3,'Ordinary stretch','start',20))
+ +svg(28,[-20,-1.3,20,4],'Section of the two guideways at a building',vb=>sky(vb)+twin()+[1,-1].map(s=>planter(s*14.1,s)+planter(s*6.8,-s)+water(s*15.3,s*18.6)).join('')+tree(0,0,2.6)+carEnd(8.9,.05,'#a9c8e6',1)+carEnd(12,.05,'#6f9a4e',1)+carEnd(-8.9,.05,'#d2a24c')+carEnd(-12,.05,'#e8e4da')+dim(7,13.9,2.2,'6.9 m, in')+dim(-13.9,-7,2.2,'6.9 m, out')+dim(-7,7,2.9,'14 m apart')+tx(-19.5,3.3,'At a building','start',20))]);
+/* 3 plan */
+items.push(['The N-road splits in two and comes together again, seen from above','The width is drawn four times too large. Over 130 m each direction gets a second lane and the two directions move apart. They pass the hill on either side of its glass spine. Past the hill it is the other way round, and there your two lanes zip into one, as at any Dutch lane end.',
+()=>svg(1.6,[-360,-112,360,112],'Plan of the N-road splitting into two guideways through the hill',()=>{
+ const T=x=>{const t=Math.max(0,Math.min(1,(330-Math.abs(x))/130));return t*t*(3-2*t)},C=x=>1.95+8.5*T(x),H=x=>1.67+1.78*T(x);
+ const run=g=>{const p=[];for(let x=-360;x<=360;x+=5)p.push([x,g(x)*4]);return p};
+ const road=s=>poly(run(x=>s*(C(x)+H(x))).concat(run(x=>s*(C(x)-H(x))).reverse()),PALE)+[1,-1].map(k=>ln(run(x=>s*(C(x)+k*1.55*T(x))).filter(q=>Math.abs(q[0])<=255),RED,2.4)).join('');
+ return `<rect x="${f(-360)}" y="${f(-112)}" width="${f(720)}" height="${f(224)}" fill="${GRASS}"/>`
+ +poly([[-160,-84],[-34,-80],[-34,-112],[-235,-112],[-220,-92]],WAT)+poly([[40,64],[190,66],[240,86],[200,112],[40,112]],WAT)
+ +road(1)+road(-1)+[-1,1].map(s=>blob(s*190,0,34,10)+blob(s*120,0,26,12)).join('')
+ +poly([[-30,-112],[30,-112],[30,112],[-30,112]],'#d8cdb6',1.4,'fill-opacity=".84"')+[56,28,-28,-56].map(y=>ln([[-30,y],[30,y]],INK,1.2,'5 5')).join('')+box(-34,-14,30,14,GL)
+ +ln([[-34,0],[-88,8],[-128,88]],INK,13)+ln([[-34,0],[-88,8],[-128,88]],GL,10)+box(-100,-77,-46,-63,'#e6d9bd')
+ +tx(0,84,'hill')+tx(0,-4,'spine','middle',15)+tx(-134,94,'walkway','end')+tx(-73,-74,'café','middle',15)
+ +tx(-335,-28,'→ in','middle',18)+tx(335,20,'out ←','middle',18)+tx(-300,34,'1 lane each way')+tx(-215,-72,'2 lanes')+tx(130,-76,'2 lanes')+tx(275,-60,'zip to 1 lane')+dim(-330,-200,66,'130 m')+dim(30,200,-92,'170 m')})]);
+/* 4 hill */
+function hill(half,F,open){let o='';const FL=3.3,C=6;
+ for(let i=-half;i<half;i++){const m=Math.abs(i+.5),n=Math.max(2,Math.round(F*(1-Math.pow(m/(half+.8),1.8))+(rnd()-.5)*1.6)),x=i*C,c=pick(CON);
+  for(let k=0;k<n;k++){const y=k*FL;if(m*C<open&&k<2)continue;
+   o+=box(x,y,x+C,y+FL,c,.6);if(m<1)continue;
+   o+=box(x+.5,y+.35,x+C-.5,y+2.6,rnd()<.15?'#e8c98a':pick([GL,GL2,'#5f7f90']),.6)+ln([[x+C/2,y+.35],[x+C/2,y+2.6]],INK,.6)+box(x-.1,y+2.75,x+C+.1,y+FL+.2,'#e2d8c4',.5);
+   for(let q=0;q<4;q++)if(rnd()<.8)o+=blob(x+.6+q*1.6,y+FL-.1-rnd()*.5,.95,.35+rnd()*.5)}
+  if(m>1.2&&rnd()<.7)o+=tree(x+3,n*FL,3+rnd()*3)}
+ return o}
+items.push(['The terrace hill you drive through','About 120 m wide and 45 m high, so less than half as wide as the hill at the tunnel. The glass spine comes down to the ground between two openings, each 8.4 m wide and 5.2 m high. Yours is the right one, beside the café. The barrier always stands open.',
+()=>svg(9,[-72,-4,72,56],'Front of the terrace hill, with one opening either side of the glass spine',vb=>{let o=sky(vb)+hill(10,13,17);
+ o+=box(-18,0,18,6.6,'#d8cdb6')+[1,-1].map(s=>box(s*6.25,0,s*14.65,5.2,'#2f2d2b')+box(s*8.6,1.7,s*12.3,3.6,'#f3ecd2',.5)).join('')+blob(-12,6.6,3,.6)+blob(12,6.6,3,.6);
+ o+=poly([[-5,0],[-2.6,45],[2.6,45],[5,0]],'#cfe0e6');for(let y=2.6;y<45;y+=2.6)o+=ln([[-5+2.4*y/45,y],[5-2.4*y/45,y]],INK,.8);o+=ln([[0,0],[0,45]],INK,.8)+poly([[-3.4,45],[0,52],[3.4,45]],'#cfe0e6');
+ o+=twin()+carEnd(8.9,0,'#a9c8e6',1)+carEnd(12,0,'#6f9a4e',1)+carEnd(-8.9,0,'#d2a24c')+carEnd(-12,0,'#e8e4da');
+ o+=ln([[15,.9],[18.4,8.6]],'#fff',5)+ln([[15,.9],[18.4,8.6]],'#c63b2f',5,'9 9')+box(14.7,0,15.4,1.3,'#c63b2f');
+ o+=box(19.5,0,36,.4,'#e6d9bd')+[22,27,32].map(x=>box(x-1.2,2.5,x+1.2,2.7,pick(['#d9742c','#d8a83c','#3f7466']))+ln([[x,.4],[x,2.5]])+man(x+.9,.4,pick(['#3c5f8a','#a8443a']))+man(x-.8,.4)).join('')+tx(27.5,-2.8,'café','middle',15);
+ o+=box(40,-1,72,-.1,WAT)+tree(-60,0,9)+tree(-67,0,7)+tree(-53,0,6)+tree(66,0,8);
+ return o+tx(10.45,-2.8,'in','middle',15)+tx(-10.45,-2.8,'out','middle',15)+tx(-70,51,'45 m to the top floor','start')})
+ +svg(16,[-40,-2,40,15],'The glass walkway from the spine over the outgoing lanes',vb=>{let o=sky(vb)+twin()+carEnd(-12,0,'#e8e4da')+carEnd(-8.9,0,'#d9742c')+carEnd(8.9,0,'#6f9a4e',1)+lorry(12,0,'#a9a6cf');
+ const y=x=>5.5+(x+14)*.07;o+=[-34,-18.5,-3].map(x=>ln([[x-1.4,0],[x,y(x)]],'#8d8677',5)+ln([[x+1.4,0],[x,y(x)]],'#8d8677',5)).join('');
+ o+=box(-1,0,6,15,'#cfe0e6')+[3,6,9,12].map(v=>ln([[-1,v],[6,v]],INK,.8)).join('')+ln([[2.5,0],[2.5,15]],INK,.8);
+ o+=poly([[-38,y(-38)],[-1,y(-1)],[-1,y(-1)+.5],[-38,y(-38)+.5]],'#d8cdb6')+poly([[-38,y(-38)+.5],[-1,y(-1)+.5],[-1,y(-1)+3.2],[-38,y(-38)+3.2]],'#cfe0e6aa');
+ for(let x=-38;x<=-1;x+=3.36)o+=ln([[x,y(x)+.5],[x,y(x)+3.2]],INK,.9);o+=[-31,-24,-13,-6].map(x=>man(x,y(x)+.5,pick(['#3c5f8a','#a8443a','#3f7466']))).join('');return o+tx(-19,10.8,'walkway, 5.5 m clear over the outgoing lanes')+tx(7,12.5,'foot of the spine','start')+tx(10.45,-1.5,'in','middle',15)+tx(-10.45,-1.5,'out','middle',15)})]);
+/* 5 gates */
+const block=(s,h=46)=>{let o='';const a=s*21,b=s*43;o+=poly([[a,0],[a,h-16],[b,h],[b,0]],'#d3c5a6');
+ for(let y=3;y<h-20;y+=3)for(let x=22.2;x<42;x+=2.6)o+=box(s*x,y,s*(x+1.4),y+1.3,rnd()<.12?'#e8c98a':'#6d8792',.4);
+ o+=poly([[s*22.2,h-17],[s*22.2,h-15.9],[s*41.8,h-1.6],[s*41.8,h-15]],GL2);for(let i=1;i<7;i++){const x=22.2+i*2.8;o+=ln([[s*x,h-17+(x-22.2)*.1],[s*x,h-15.9+(x-22.2)*.73]],'#bfe0ee',1)}
+ return o+[24,29,34,39].map(x=>tree(s*x,0,4+rnd()*2)).join('')};
+items.push(['The gate blocks over the motorway','Two blocks of 46 m stand 42 m apart, with slanted glass tops facing each other. An orange bridge joins them, 9.5 m above the road, so it clears the signs and the cars on the guideway. You pass three pairs in a row, 90 m apart: a few seconds each at 100.',
+()=>svg(9,[-66,-4,66,52],'Front of a gate block pair over the motorway',vb=>sky(vb)+box(-66,-1,-46,-.1,WAT)+block(1)+block(-1)
+ +box(-21,9.5,21,13,ORA)+Array.from({length:13},(_,i)=>box(-19.4+i*3,10.4,-17.4+i*3,12.3,'#f1dcae',.5)).join('')+box(-21,27,21,28.6,ORA)
+ +motorway()+dim(-21,21,36,'42 m')+ln([[17.6,0],[17.6,9.5]])+tx(18.1,4.4,'9.5','start',14)+tx(0,31,'cables and a footbridge','middle',14))
+ +svg(4.6,[-10,-52,250,52],'Three pairs of gate blocks from above',()=>`<rect x="${f(-10)}" y="${f(-52)}" width="${f(260)}" height="${f(104)}" fill="${GRASS}"/>`+box(-10,-PE,250,PE,ASPH)+box(-10,-4.55,250,4.55,'#cfcabd')+box(-10,.5,250,3.2,RED,.5)+box(-10,-3.2,250,-.5,RED,.5)
+ +[20,110,200].map(x=>box(x,21,x+30,43,'#d3c5a6')+box(x+3,23,x+27,41,GL2)+box(x,-43,x+30,-21,'#d3c5a6')+box(x+3,-41,x+27,-23,GL2)+box(x+11,-21,x+19,21,ORA)).join('')+dim(50,110,30,'60 m')+tx(2,-8.8,'you →','middle',17))]);
+/* 6 pyramid */
+items.push(['The pyramid on legs, seen across the water','The one you see from far off, about 90 m high. Homes in terraces at its foot, two pairs of legs over them, and a glass tower hanging in between. It stands 300 m or more from the road, on the right, because the guideway hides low things on the left. The mast with its ring, at 35 m, can stand anywhere along the road.',
+()=>svg(7,[-100,-8,100,98],'The pyramid on legs by the water',vb=>{let o=sky(vb);
+ for(let k=0;k<8;k++){const w=70-k*5.4,y=k*3.3;o+=box(-w,y,w,y+3.3,CON[k%4],.7);for(let x=-w+1.5;x<w-4;x+=5)o+=box(x,y+.4,x+3.6,y+2.5,pick([GL,GL2,'#5f7f90']),.4);for(let x=-w;x<w;x+=2.6)if(rnd()<.75)o+=blob(x+1,y+3.2,1.5,.5+rnd()*.5)}
+ for(const s of[1,-1])o+=poly([[s*46,0],[s*38,0],[s*5,80],[s*9,80]],'#e2d8c4')+poly([[s*25,26],[s*19,26],[s*3,80],[s*6,80]],'#d3c8b0');
+ for(let k=0;k<13;k++){const y=36+k*3.3,w=17-k*1.05;o+=box(-w,y,w,y+3.3,'#dcd2bd',.6)+box(-w+.8,y+.6,w-.8,y+2.6,k%3?GL:GL2,.5);if(k%2==0)for(let x=-w;x<w;x+=2.4)o+=blob(x+1,y+3.2,1.2,.5)}
+ o+=poly([[-4,78.9],[0,90],[4,78.9]],'#cfe0e6')+ln([[0,90],[0,95]],INK,2);
+ o+=[-88,-80,78,86,93].map(x=>tree(x,0,9+rnd()*4)).join('');
+ o+=box(-100,-8,100,-.2,WAT)+[52,58,64].map(x=>ln([[x,-2],[x+1,4]],'#d8cdb6',5)).join('')+poly([[48,4],[52,9],[64,9],[69,4]],'#cfe0e6')+ln([[48,4],[69,4]],INK,2);
+ o+=poly([[-52,-3],[-44,-3],[-43,-1.8],[-53,-1.8]],'#e0b03c')+poly([[-48,-1.5],[-48,8],[-43.5,-1.5]],'#fbf7ea');
+ o+=ln([[-92,0],[-92,35]],'#8aa7b5',4)+`<ellipse cx="${f(-92)}" cy="${f(-31)}" rx="${f(5)}" ry="${f(1)}" fill="none" stroke="#8aa7b5" stroke-width="4"/>`+ln([[-97,31],[-92,27]],'#8aa7b5',2)+ln([[-87,31],[-92,27]],'#8aa7b5',2);
+ return o+tx(-60,88,'about 90 m high, 140 m wide')})]);
+/* 7 station */
+items.push(['The big station (built last, a first idea)','Where the guideways and the motorway meet. The motorway runs through at ground level. Chains of cars come in on the raised red lanes at both sides, stop at a platform, and join another chain or take a ramp down to the motorway. About 130 m wide, 25 m high and 300 m long, with a control tower at each end.',
+()=>svg(8,[-82,-4,82,48],'Section of the station over the motorway and the guideways',vb=>{let o=sky(vb);
+ o+=[-60,-36,-19.5,19.5,36,60].map(x=>box(x-.5,0,x+.5,18,'#b9b4a8')).join('');
+ for(const s of[1,-1]){o+=box(s*22,4.3,s*58,4.9,'#cfcabd')+[27,31,49,53].map(x=>railLane(s*x,4.9)+carEnd(s*x,4.95,pick(['#a9c8e6','#d2a24c','#6f9a4e','#d9742c']),s>0)).join('')+box(s*34.5,4.9,s*45.5,5.8,'#e2d8c4')+[36,38.4,41,43.5].map(x=>man(s*x,5.8,pick(['#3c5f8a','#a8443a','#3f7466','#d8a83c']))).join('')}
+ o+=motorway()+box(-34,12,34,12.7,'#d8cdb6')+[-28,-20,-7,-2,8,17,27].map(x=>man(x,12.7,pick(['#3c5f8a','#a8443a','#3f7466']))).join('');
+ for(let i=-3;i<3;i++){const a=i*22,h=25-Math.abs(i+.5)*1.6;o+=poly([[a,18],[a+7,h],[a+22,18]],GL,1.4,'fill-opacity=".75"')+[4,10,16].map(d=>ln([[a+7,h],[a+d+1,18]],INK,.8)).join('')}
+ o+=box(-66,17.4,66,18,'#d8cdb6');
+ o+=poly([[72.6,0],[73.4,32],[76.6,32],[77.4,0]],'#d8cdb6')+poly([[70,36],[72,32],[78,32],[80,36]],GL2)+poly([[70,36],[75,40],[80,36]],'#d8cdb6')+ln([[75,40],[75,46]],INK,2);
+ return o+tx(-80,43,'Section, looking along the road','start')+tx(40,8.6,'platform','middle',13)+tx(-40,8.6,'platform','middle',13)})]);
+document.getElementById('all').innerHTML=items.map(([n,t,d])=>`<section><h2>${n}</h2><p>${t}</p>${d()}</section>`).join('');
+}</script></body></html>

@@ -2,6 +2,45 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-76 · The future off the motorway, build A: a junction in the far land · build
+- state: queued
+- who: cheap
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Cheap: files, functions and numbers are written out, and `npm run tunneltest` measures them.
+
+## Q-77 · The future off the motorway, build B: how its N-road looks · build
+- state: queued
+- who: strong
+- after: Q-76
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Strong: a new look for a whole road, judged by eye.
+
+## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
+- state: queued
+- who: cheap
+- after: Q-77
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Cheap: formulas, limits and what to try in which order are written out, and a new `npm run hilltest` measures them.
+
+## Q-79 · The future off the motorway, build D: the hill you drive through · build
+- state: queued
+- who: strong
+- after: Q-78
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Strong: a large building with people, judged by eye, within a tight triangle budget.
+
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
 - who: strong
