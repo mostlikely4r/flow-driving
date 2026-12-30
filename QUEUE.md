@@ -13,7 +13,7 @@
 Strong: a new look for a whole road, judged by eye.
 
 ## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-72
 - backlog: F-48
