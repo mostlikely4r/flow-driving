@@ -62,7 +62,7 @@ Split off Q-63 by the user. Taxi, six-wheelers, racer, service car, crane truck,
 Cheap: files, formulas and limits are written out, and `npm run tunneltest` measures each one.
 
 ## Q-65 · The tunnel to the future, slice 4: the airliner, and what stayed old · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-63
 - backlog: F-48
