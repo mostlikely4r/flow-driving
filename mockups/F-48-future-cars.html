@@ -44,6 +44,31 @@ const wheel=(x,r)=>`<circle cx="${f(x)}" cy="${f(G-r)}" r="${f(r+.045)}" fill="#
 /* a smooth cover over the upper part of a wheel */
 const cover=(x,r,col,y=r*.95)=>{const w=r+.07;return shp([[x-w,y,1],[x-w*.8,r+w*.66],[x,r+w],[x+w*.8,r+w*.66],[x+w,y,1]],col)};
 const RED='#d3342a',ORA='#f09a2c',LAMP='#fff3c4';
+/* Estate and SUV share one drawing: x is a share of the length L, y of the height H above the lift. */
+function onebox(c,{L,H,lift=0,wr,open}){
+  const q=a=>a.map(([x,y,k])=>[x*L,lift+y*(H-lift),k]),sill=.11;
+  const wf=.225*L,wb=.835*L;
+  return (open?'':wheel(wf,wr)+wheel(wb,wr))
+  +shp(q([[.06,.14,1],[0,.225],[.027,.365],[.128,.565],[.26,.745],[.39,.86],[.6,.965],[.75,.99],[.936,1,1],[.99,.665],[1,.48],[1,.29,1],[.93,sill+.03],[.88,sill,1],[.35,.1]]),c)
+  +shp(q([[.03,.368,1],[.128,.56],[.26,.738],[.39,.853],[.6,.957],[.75,.982],[.931,.992,1],[.985,.672,1],[.65,.6,1],[.6,.435,1],[.35,.39],[.16,.368]]),'url(#gb)')
+  +line(q([[.14,.56],[.26,.7],[.42,.82],[.6,.89],[.8,.92],[.93,.925]]),0,'#f4f7f5',7)
+  +line(q([[.16,.368,1],[.128,.56,1]]))+line(q([[.35,.39,1],[.39,.853,1]]),0,'#23211c',3)
+  +line(q([[.65,.6,1],[.6,.957,1]]))+line(q([[.68,.605,1],[.632,.963,1]]))
+  +shp(q([[.634,.43,1],[.668,.545,1],[.975,.6,1],[.985,.485,1]]),'#31474c')+shp(q([[.955,.485,1],[.945,.598,1],[.99,.605,1],[1,.485,1]]),RED)
+  +line(q([[.35,.39,1],[.35,.15,1],[.56,.15,1],[.6,.435,1]]))
+  +shp(q([[.008,.285,1],[.022,.36,1],[.15,.36,1],[.15,.29,1]]),LAMP)+shp(q([[.06,.287,1],[.06,.36,1],[.085,.36,1],[.085,.288,1]]),ORA)
+  +(open?shp(q([[.06,.1,1],[.055,.16],[.07,.2,1],[.95,.2,1],[.97,.17],[.93,.1,1]]),'#3d3c42')+wheel(wf,wr)+wheel(wb,wr):'')}
+const oneRear=(c,{W,H,lift=0,dark})=>{const y=v=>lift+v*(H-lift);
+  return shp(mir([[0,H],[W*.63,H-.03],[W*.85,y(.665)],[W,y(.48)],[W*.98,y(.22)],[W*.92,y(.11),1]]),c)
+  +shp(mir([[0,H-.015],[W*.61,H-.045],[W*.83,y(.675),1]]),'url(#gb)')+line([[-W*.5,y(.93)],[0,y(.945)],[W*.5,y(.93)]],0,'#f4f7f5',6)
+  +shp(mir([[W*.4,y(.605),1],[W*.4,y(.48),1]]),'#31474c')+[-1,1].map(s=>box(s*W*.4,y(.48),s*W*.56,y(.605),ORA)+box(s*W*.56,y(.48),s*W*.93,y(.605),RED)).join('')
+  +(dark?shp(mir([[W,y(.2),1],[W*.94,y(.1),1]]),'#3d3c42'):'')};
+const oneFront=(c,{W,H,lift=0,dark})=>{const y=v=>lift+v*(H-lift);
+  return shp(mir([[0,H],[W*.63,H-.03],[W*.85,y(.62)],[W,y(.4)],[W*.98,y(.22)],[W*.92,y(.11),1]]),c)
+  +shp(mir([[0,H-.015],[W*.61,H-.045],[W*.83,y(.6)],[W*.88,y(.375),1]]),'url(#gb)')+line([[-W*.6,y(.7)],[0,y(.76)],[W*.6,y(.7)]],0,'#f4f7f5',6)
+  +line([[-W*.85,y(.52),1],[W*.85,y(.52),1]])+[-1,1].map(s=>box(s*.32,y(.285),s*W*.72,y(.36),LAMP)+box(s*W*.72,y(.285),s*W*.92,y(.36),ORA)).join('')
+  +(dark?shp(mir([[W,y(.2),1],[W*.94,y(.1),1]]),'#3d3c42'):'')};
+const EST={L:4.8,W:.92,H:1.5,wr:.32},SUV={L:4.65,W:.95,H:1.7,lift:.14,wr:.37,open:1,dark:1};
 const cars=[
 {n:'Hatch: the orange wedge',t:'One glass bubble over the whole front, without pillars or front side windows, up to an orange hoop. Behind the hoop the side window, with a smaller one under it, and a high tail cut off in dark glass. Dark lower body, covered rear wheel. Only the flat nose and its lamp strips come from the blue car.',
  len:4.1,W:.89,H:1.47,col:'#e2622a',wr:.31,vb:[510,710],
@@ -83,26 +108,14 @@ const cars=[
  front:c=>shp(mir([[0,1.45],[.6,1.42],[.78,1.15],[.84,.8],[.915,.5],[.85,.22,1]]),c)
   +[-1,1].map(s=>shp([[s*.05,.84],[s*.05,1.2],[s*.14,1.36],[s*.38,1.33],[s*.56,1.08],[s*.52,.84],[s*.28,.76]],'url(#gl)')+shp([[s*.66,1.2],[s*.74,1.08],[s*.76,.9],[s*.7,.92]],'url(#gl)')
    +shp([[s*.62,.22,1],[s*.62,.5],[s*.76,.66],[s*.9,.5],[s*.88,.22,1]],c)+box(s*.02,.54,s*.32,.64,ORA)+box(s*.32,.54,s*.62,.64,LAMP)).join('')},
-{n:'Estate: the calm one-box, and your own car',t:'One line from the nose to the tail with glass nearly all the way. Tall lamp strips up both sides of the rear window. In your blue.',
- len:4.8,W:.92,H:1.5,col:'#2d62a8',wr:.32,
+{n:'Estate: the glass one-box, and your own car',t:'One curve from the nose to the tail, and everything above the waistline is glass, the roof too. The waistline steps up behind the front door, with a narrow window under it that runs to the tail lamp. Closed sides, covered wheels. In your blue.',
+ len:4.8,W:.92,H:1.5,col:'#2d62a8',wr:.32,vb:[510,710],
  today:[[0,.3,1],[0,.7],[.25,.8],[1.12,.97],[1.3,1.01],[2.2,1.43],[2.8,1.5],[4.03,1.47],[4.4,1.41],[4.67,1.07],[4.8,.99],[4.8,.3,1]],
- side:c=>shp([[.14,.22,1],[0,.44],[.45,.73],[1.25,1.13],[2.2,1.43],[3.2,1.5],[4.58,1.47,1],[4.79,.92],[4.74,.46],[4.5,.27,1]],c)
-  +shp([[.5,.75,1],[1.27,1.1],[2.2,1.385],[3.2,1.455],[4.46,1.425,1],[4.6,1.03,1],[3,.95],[1.6,.83]],'url(#gl)')
-  +line([[1.45,1.17,1],[1.85,.86,1]],0,c,7)+line([[2.95,1.45,1],[2.8,.94,1]],0,c,7)+line([[3.95,1.45,1],[3.8,.98,1]],0,c,7)
-  +line([[1.85,.86],[1.72,.5,1],[2.75,.44,1],[2.8,.94,1]])+line([[.2,.55],[2.4,.66],[4.75,.8]],0,'#1d4478')
-  +shp([[4.5,1.44,1],[4.6,1.44,1],[4.78,.78,1],[4.66,.78,1]],RED)+shp([[.04,.46,1],[.3,.65,1],[.62,.66,1],[.4,.48,1]],LAMP)+wheel(.82,.32)+wheel(4.02,.32)+cover(4.02,.32,c,.42),
- rear:c=>shp(mir([[0,1.5],[.56,1.46],[.74,1.05],[.9,.8],[.91,.4],[.84,.22,1]]),c)+shp(mir([[0,1.43],[.46,1.4],[.58,.93,1]]),'url(#gl)')
-  +[-1,1].map(s=>shp([[s*.51,1.42,1],[s*.6,1.38,1],[s*.8,.9,1],[s*.8,.68,1],[s*.64,.68,1],[s*.64,.93,1]],RED)+box(s*.64,.68,s*.8,.78,ORA)).join('')},
-{n:'SUV: tall, with a split waistline',t:'The windscreen dips low at the front, then the waistline steps up behind the front door with a second narrow window under it.',
- len:4.65,W:.95,H:1.7,col:'#b98a35',wr:.36,
+ side:c=>onebox(c,EST),rear:c=>oneRear(c,EST),front:c=>oneFront(c,EST)},
+{n:'SUV: the same car, standing taller',t:'The same glass and the same stepped waistline, 20 cm higher, on bigger open wheels and with a dark lower edge.',
+ len:4.65,W:.95,H:1.7,col:'#b98a35',wr:.37,vb:[510,710],
  today:[[0,.35,1],[0,.89],[.22,1],[1.12,1.13],[1.3,1.17],[2.13,1.62],[2.73,1.7],[3.73,1.67],[4.18,1.58],[4.5,1.21],[4.65,1.11],[4.65,.35,1]],
- side:c=>shp([[.14,.3,1],[0,.55],[.2,.84],[.9,1.23],[1.7,1.56],[2.6,1.7],[4.32,1.67,1],[4.62,1.0],[4.6,.52],[4.42,.34,1]],c)
-  +shp([[.3,.88,1],[.92,1.2],[1.7,1.51],[2.5,1.645],[2.88,1.655,1],[2.56,.88,1],[1.4,.78]],'url(#gl)')
-  +shp([[3.02,1.655,1],[4.24,1.625,1],[4.38,1.3,1],[2.87,1.28,1]],'url(#gl)')+shp([[2.8,1.13,1],[4.3,1.15,1],[4.33,.99,1],[2.72,.96,1]],'url(#gl)')
-  +line([[1.5,1.44,1],[1.7,.79,1]],0,c,7)+line([[1.7,.79,1],[1.65,.45,1],[2.58,.45,1],[2.56,.88,1]])
-  +shp([[4.36,.98,1],[4.34,1.16,1],[4.55,1.16,1],[4.62,.98,1]],RED)+box(.05,.62,.36,.74,LAMP)+wheel(.82,.36)+wheel(3.87,.36),
- rear:c=>shp(mir([[0,1.7],[.62,1.66],[.8,1.25],[.94,.95],[.94,.5],[.88,.3,1]]),c)+shp(mir([[0,1.63],[.54,1.6],[.69,1.27,1]]),'url(#gl)')
-  +shp(mir([[.52,1.14,1],[.52,.98,1]]),'url(#gl)')+[-1,1].map(s=>box(s*.54,.98,s*.68,1.14,ORA)+box(s*.68,.98,s*.92,1.14,RED)).join('')},
+ side:c=>onebox(c,SUV),rear:c=>oneRear(c,SUV),front:c=>oneFront(c,SUV)},
 {n:'Van: a plain one-box',t:'Nose and windscreen in one slope, then a smooth box. As long, wide and tall as today\'s, so it still hides the road ahead of you.',
  len:5.9,W:1,H:2.5,col:'#eceae2',wr:.34,
  today:[[0,.35,1],[0,1.0],[.25,1.07],[.62,1.24],[1.3,2.38],[1.5,2.49],[2.55,2.5],[5.85,2.47,1],[5.9,.35,1]],
@@ -112,7 +125,7 @@ const cars=[
   +[3.2,3.95,4.7].map(x=>line([[x,2.42,1],[x,1.3,1]],0,'#b5b2a6')).join('')+box(.06,.64,.42,.78,LAMP)+box(5.72,.62,5.88,.98,RED)+wheel(.85,.34)+wheel(4.75,.34),
  rear:c=>shp(mir([[0,2.5],[.7,2.47],[.88,2.2],[.99,1.5],[.99,.6],[.93,.3,1]]),c)+shp(mir([[0,2.2],[.6,2.17],[.7,1.5,1]]),'url(#gl)')+line([[0,2.5,1],[0,.36,1]])
   +shp(mir([[.98,1.24,1],[.98,1.04,1]]),'#e2a11f')+[-1,1].map(s=>box(s*.72,.56,s*.96,.8,RED)+box(s*.72,.8,s*.96,.96,ORA)).join('')}];
-const defs=`<defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f2cf"/><stop offset=".45" stop-color="#c3bd6d"/><stop offset="1" stop-color="#5d6b4a"/></linearGradient></defs>`;
+const defs=`<defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f2cf"/><stop offset=".45" stop-color="#c3bd6d"/><stop offset="1" stop-color="#5d6b4a"/></linearGradient><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fbcd6"/><stop offset=".5" stop-color="#5d8ca6"/><stop offset="1" stop-color="#2e4850"/></linearGradient></defs>`;
 const plate=ox=>box(-.26,.4,.26,.5,'#f3c62b',ox);
 const tyres=(W,ox)=>[-1,1].map(s=>box(s*(W-.26),0,s*(W-.05),.34,'#23211c',ox)).join('');
 function oldRear({W,H},ox){const c='#aaa594',b=H*.62;
