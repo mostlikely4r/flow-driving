@@ -874,13 +874,14 @@ export class Scenery {
       if (onEstate(s, lat) || inJunction(s, lat, 25)) return;
       if (onRail(s, lat, 25)) return;
       if (SP && (s < sFrom || SP.blocked(s, lat))) return; // (F-30: not on the other road, its connector or the new lanes)
+      if (this.keepClear && this.keepClear(road.toWorld(s, lat, {}), 13, s)) return; // (F-31: an N-road runs there)
       addTreeRaw(s, lat, kind, scale);
     };
     // F-68: the belts, the polder's rows and reeds and the far tree lines (planting.js)
     const shut = SP ? (s, lat) => s < sFrom || SP.blocked(s, lat) : null;
     for (const q of plantsFor(s0, s1, { road, blocked: shut, salt, n, rails: this.rails })) {
       const p = road.sample(q.s);
-      if (this.keepClear && Math.abs(q.lat) > 270 && this.keepClear({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat }, 13)) continue;
+      if (this.keepClear && this.keepClear({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat }, 13, q.s)) continue;
       trees.push({ x: p.x + p.nx * q.lat, z: p.z + p.nz * q.lat, y: q.y - SINK, kind: q.kind, scale: q.scale, rot: q.rot, shade: q.shade });
     }
     this.buildDitches(s0, s1, { bucket, local, E, salt, shut, noRoad: tracks.length > 0 });
@@ -889,7 +890,7 @@ export class Scenery {
         const fs = s0 + rng() * CHUNK, fd = 70 + rng() * 160, fl = sg * (E + fd);
         const row = landRow(fs, sg, salt);
         const clear = row.enc === 0 && !(row.dyke > 0 && Math.abs(fd - row.dykeD) < 45); // (F-68: on the flat, not on a dyke)
-        if (clear && !onEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !onRail(fs, fl, 58) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40)))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
+        if (clear && !onEstate(fs, fl, 40) && !inJunction(fs, fl, 40) && !onRail(fs, fl, 58) && !(SP && (fs < sFrom || SP.blocked(fs, fl) || SP.blocked(fs, fl + 40) || SP.blocked(fs, fl - 40))) && !(this.keepClear && this.keepClear(road.toWorld(fs, fl, {}), 45, fs))) this.farm(fs, fl, rng, local, bucket, addTree, road, ox, oz);
       }
     }
     // F-31 5.4: a poplar corridor along each end of the crossing road, out past
@@ -937,7 +938,7 @@ export class Scenery {
     this.trees.set(key, trees);
 
     // F-68: a far landmark is built whole by the chunk that holds its place
-    for (const m of landmarksNear(s0, s1, { road, salt, n, rails: this.rails })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
+    for (const m of landmarksNear(s0, s1, { road, salt, n, rails: this.rails })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40, m.s))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
     // F-48: and in the promised far land, what stayed old
     if (world === 'promised') for (const m of relicsNear(s0, s1, { road, salt, n })) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
 
@@ -949,7 +950,7 @@ export class Scenery {
       for (let s = Math.ceil(Math.max(s0, sFrom) / 420) * 420; s < s1; s += 420) {
         const lt = latBase + (hash01(Math.round(s), 34) - 0.5) * 60;
         if (SP && SP.blocked(s, lt)) continue;
-        if (this.keepClear && this.keepClear(road.toWorld(s, lt, {}), 90)) continue; // (F-31: an N-road runs there)
+        if (this.keepClear && this.keepClear(road.toWorld(s, lt, {}), 90, s)) continue; // (F-31: an N-road runs there)
         if (onRail(s, lt, 75)) continue; // (F-49: the blades reach 45 m)
         if (landmarksNear(s - 400, s + 400, { road, salt, n, rails: this.rails }).some((m) => Math.hypot(m.s - s, m.lat - lt) < m.r + 120)) continue; // (F-68)
         const local3 = local(s, lt, -1.7);

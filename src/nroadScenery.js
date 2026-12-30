@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { innerEdge, pavementEdge } from './layout.js';
 import { ARM_END, RING } from './junctionDrive.js';
-import { NCLASS, NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt } from './nroad.js';
+import { junctionsNear } from './junctions.js';
+import { NCLASS, NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt, rootLine } from './nroad.js';
 import { PARALLEL, armLimit, parallelOf } from './parallelRoad.js';
 import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
 import { speedSignTexture } from './textures.js';
@@ -306,21 +307,32 @@ export class NroadScenery {
     return (at.far ? otherWorld(this.world) : this.world) === 'promised';
   }
 
-  /** The junctions' N-roads keep the motorway's own turbines, landmarks and far trees off them. */
+  /**
+   * The junctions' N-roads keep the motorway's own turbines, landmarks, farms and trees off them:
+   * is a road within `r` of `w`, a place beside the motorway at `s`? The land is built before the
+   * junction's roads are, so a road that is not there yet is worked out from its seed.
+   */
   static keepClear(net) {
-    return (w, r) => {
-      for (const roots of net.roots.values()) {
-        for (const sg of [1, -1]) {
-          const e = roots[sg];
-          if (!e) continue;
-          const at = e.root.end ? e.b : e.a;
-          const dx = w.x - at.x, dz = w.z - at.z;
-          if (dx * dx + dz * dz > 1500 * 1500) continue;
-          for (let d = 120; d < Math.min(1300, e.L); d += 20) {
-            const p = e.line.sample(e.root.end ? e.L - d : d, _t);
-            if (Math.abs(p.x - w.x) < r && Math.abs(p.z - w.z) < r) return true;
-          }
+    const lines = new Map(); // way, junction, side -> its middle every 20 m
+    const pointsOf = (j, sg) => {
+      const e = (net.roots.get(j.b) || {})[sg], key = `${net.way.salt}:${j.b}:${sg}:${e ? e.id : ''}`;
+      let pts = lines.get(key);
+      if (!pts) {
+        if (!e && j.sBridge < net.road.sStart) return []; // (the motorway there is gone already)
+        const { line, L } = e || rootLine(net.road, net.seed + net.way.salt, j, sg), back = !!e && !!e.root.end;
+        pts = [];
+        for (let d = 40; d < Math.min(2900, L); d += 20) {
+          const p = line.sample(back ? L - d : d, _t);
+          pts.push(p.x, p.z);
         }
+        lines.set(key, pts);
+      }
+      return pts;
+    };
+    return (w, r, s) => {
+      for (const j of junctionsNear(s - 3000, s + 3000)) for (const sg of [1, -1]) {
+        const pts = pointsOf(j, sg);
+        for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - w.x) < r && Math.abs(pts[i + 1] - w.z) < r) return true;
       }
       return false;
     };

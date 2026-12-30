@@ -611,9 +611,15 @@ rails.way = () => (sim.net ? sim.net.way.salt : 0); // (F-31: an N-road can brin
 let debriefOpen = false;
 // F-31: the N-roads, drawn beside the motorway's own chunks
 const nroads = CONFIG.nroads ? new NroadScenery(scene, scenery) : null;
+let clearOf = null; // the net scenery.keepClear is for
+/** The motorway's land keeps off the N-roads: before any of it is built. */
+function clearNroads() {
+  const net = sim && sim.net;
+  if (net && net !== clearOf) scenery.keepClear = NroadScenery.keepClear((clearOf = net));
+}
 function updateScenery(budget) {
   const net = sim && sim.net;
-  if (net) scenery.keepClear = NroadScenery.keepClear(net);
+  clearNroads();
   if (net && net.asleep) scenery.sleep();
   else scenery.update(sim ? motorwayS(sim) : player.s, budget);
   if (net && nroads) nroads.update(net, player, sim.rings, budget);
@@ -775,6 +781,7 @@ function swapWorld(w) {
 
 wearWorld();
 // prebuild nearby scenery
+clearNroads();
 scenery.update(player.s, 999);
 if (CONFIG.tunnels) {
   tunnelView = new TunnelView({
@@ -1756,6 +1763,7 @@ async function replayThenStart() {
   // the other carriageway, for the picture only (bot runs never simulate it)
   oncoming.initialFill(player.s, null);
   // the scene the driver would see: everything within the streaming range, now
+  clearNroads();
   scenery.update(player.s, 999);
   startEl.classList.add('hidden');
   started = true;

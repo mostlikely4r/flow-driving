@@ -161,6 +161,9 @@ Drawing: section 2, "ordinary stretch". One lane each way, a green middle, **no 
 - **Kept small for the budget:** planters are drawn to 340 m and flowers to 120 m, flowers not in the mirrors; a plant
   under 0.38 of full size turns into its picture at half the usual distance (`SMALL` in `src/trees.js`).
 - **F9** rebuilds everything within 900 m at once (0.2 to 0.4 s, with both ways tried), the rest at the usual pace.
+- **No more trees on an N-road** (after the build, both worlds). The motorway's land is built before its junctions' N-roads are,
+  so its trees could not know about them. `NroadScenery.keepClear` now works such a road out from its seed (`rootLine`), follows
+  it for 2,900 m instead of 1,300, and holds for farms and near trees too. On six seed runs: none left, where up to 11 stood.
 - **B1:** `nroads` on seeds 1 to 3 gives the same output as before; `tunneltest` passes its 5 seeds with the same numbers.
 - **B2:** 16 stills of today's N-road before and after are the same but for the vehicles and turbines that moved.
 - **B5** (density 25, 1280 x 720, day, whole frame with mirrors): at most 647 draw calls and 0.95 M triangles. At the
