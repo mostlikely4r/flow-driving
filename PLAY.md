@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-30 · The airliner over the hill, and what stayed old
+- from: Q-65
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-30
+- demo: airliner
+
+`npm run dev`, sound on, menu, "Start before the tunnel", and look up when you come out. Do you notice the shadow before the aircraft? Is it big enough, and does its sound
+fit? Drive on: a church on the left after a kilometre, old gables on the right just before the second tunnel. Do they belong there?
+
 ## Passed
 
 ## P-29 · The cars of the future, yours too

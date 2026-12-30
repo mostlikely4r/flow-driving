@@ -141,6 +141,59 @@ export class AudioEngine {
       this.voices.push({ src, filt, gain, pan, veh: null });
     }
     for (let i = 0; i < 2; i++) this.trains.push(this.trainVoice());
+    this.air = this.airVoice();
+  }
+
+  /** F-48: the airliner's rush: a deep roll, the air torn behind the engines, and a low note under them. */
+  airVoice() {
+    const ctx = this.ctx, cabin = ctx.createBiquadFilter(), pan = ctx.createPanner(), srcs = [];
+    cabin.type = 'lowpass';
+    pan.panningModel = 'equalpower';
+    pan.rolloffFactor = 0; // (how loud it is comes from farAirliner.js)
+    cabin.connect(pan).connect(this.master);
+    const noise = (buffer, type, freq, q) => {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = buffer;
+      src.loop = true;
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      g.gain.value = 0;
+      src.connect(f).connect(g).connect(cabin);
+      src.start(0, Math.random() * 2);
+      srcs.push(src);
+      return g;
+    };
+    const roll = noise(this.brown, 'lowpass', 240, 0.4), tear = noise(this.white, 'bandpass', 520, 0.35);
+    const note = ctx.createOscillator(), low = ctx.createGain();
+    note.type = 'triangle';
+    note.frequency.value = 52;
+    low.gain.value = 0;
+    note.connect(low).connect(cabin);
+    note.start();
+    return { cabin, pan, srcs, roll, tear, note, low, on: false };
+  }
+
+  /** `n`: what farAirliner.js `heardAt` gives ({ k, x, z, closing }), or null when there is none. */
+  updateAir(n, inside) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, a = this.air;
+    if (!n && !a.on) return;
+    a.on = !!n;
+    const k = n ? n.k * (inside ? 0.6 : 1) : 0;
+    a.roll.gain.setTargetAtTime(k * 0.8, t, 0.2);
+    a.tear.gain.setTargetAtTime(k * k * 0.16, t, 0.2); // (the air's own noise is gone first, far off)
+    a.low.gain.setTargetAtTime(k * 0.05, t, 0.2);
+    if (!n) return;
+    const rate = Math.min(1.25, Math.max(0.8, 343 / (343 - n.closing)));
+    for (const s of a.srcs) s.playbackRate.setTargetAtTime(rate, t, 0.1);
+    a.note.frequency.setTargetAtTime(52 * rate, t, 0.1);
+    a.cabin.frequency.setTargetAtTime(inside ? 700 : 5000, t, 0.1);
+    if (a.pan.positionX) {
+      a.pan.positionX.setTargetAtTime(n.x, t, 0.05);
+      a.pan.positionY.setTargetAtTime(120, t, 0.05); // (from above: hardly to one side when it is over you)
+      a.pan.positionZ.setTargetAtTime(n.z, t, 0.05);
+    } else a.pan.setPosition(n.x, 120, n.z);
   }
 
   /** A train: a hum, the wheels over the joints and the air, heard from its front, middle and rear. */

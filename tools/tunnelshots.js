@@ -3,8 +3,11 @@
 //   the stills: on the way in, in the tube, before and after the opening, the hill in the mirror, and the same going home;
 //   each with a car 25 m ahead that brakes, so its lamps can be judged against the light
 //   --view=chase|bonnet  from another place than the seat;  --at=<metres>,... your own places (in the far land from there)
-//   --world=promised  that one at home;  --set='{"lanes":2}'  any other setting
+//   --turn=<px>  your head turned, as dragged with the mouse: left below 0 (150 px is about 35 degrees)
+//   --seed=<n>  another road;  --world=promised  that one at home;  --set='{"lanes":2}'  any other setting
 //   --drive  no stills: drive through both tunnels at 100 and report the frames, draw calls and triangles
+//   --pass[=later]  no stills either: come out of the hill at 100 and take the airliner every 2 s (later: as on a trip after the first);
+//            --from=<s> --every=<s> --shots=<n> other moments;  --look=up|back  with your head up, or over your shoulder
 // Builds the working tree in a temp folder first. Needs Edge or Chrome.
 import puppeteer from 'puppeteer-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -46,7 +49,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     page.on('console', (m) => m.type() === 'error' && errors.push('error: ' + m.text()));
-    const cfg = { seed: 7, overlay: 'off', laneMap: 0, trafficDensity: +(flags.density || (flags.drive ? 25 : 14)), timeOfDay: light.split('-')[0], rain: light.includes('rain'), ...(flags.world && { world: flags.world }), ...(flags.set && JSON.parse(flags.set)) };
+    const cfg = { seed: +(flags.seed || 7), overlay: 'off', laneMap: 0, trafficDensity: +(flags.density || (flags.drive ? 25 : 14)), timeOfDay: light.split('-')[0], rain: light.includes('rain'), ...(flags.pass && { adaptiveCruise: true }), ...(flags.world && { world: flags.world }), ...(flags.set && JSON.parse(flags.set)) };
     await page.evaluateOnNewDocument((c) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(c)), cfg);
     await page.goto(`${url}?dev&tunnel=${flags.drive === 'back' ? 'back' : 1}`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction(() => window.__game, { timeout: 60000 });
@@ -54,8 +57,9 @@ try {
     await page.mouse.click(640, 360);
     await sleep(500);
     if (flags.drive) await drive(page, light);
-    if (flags.view) await page.evaluate((v) => window.__game.setView(v), flags.view);
-    if (!flags.drive) for (const [name, s, from] of SHOTS) {
+    if (flags.view || flags.pass) await page.evaluate((v) => window.__game.setView(v), flags.view || 'cockpit');
+    if (flags.pass) await pass(page, light);
+    if (!flags.drive && !flags.pass) for (const [name, s, from] of SHOTS) {
       await page.evaluate((x, from, T) => {
         const g = window.__game;
         // (the look is that of the land you last came out in)
@@ -77,6 +81,7 @@ try {
         if (b) Object.assign(b, { u: p.u + 52, latLocal: p.latLocal + 3.5, indicator: -1, brake: false, v: 0 });
         p.v = 0; p.cc.on = false;
       });
+      if (flags.turn) { await page.mouse.move(640, 300); await page.mouse.down({ button: 'right' }); await page.mouse.move(640 + +flags.turn, 300, { steps: 5 }); }
       await sleep(900);
       await page.screenshot({ path: `${out}/${light}-${name}.png` });
       const info = await page.evaluate(() => { const v = window.__game.tunnelView; return { white: +v.white.toFixed(2), inside: +v.inside.toFixed(2), far: v.far }; });
@@ -92,6 +97,44 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0);
+
+/** Out of the hill at 100: a still every 2 s from the airliner's start, and how high over the horizon it stands. */
+async function pass(page, light) {
+  await page.evaluate((s, later) => {
+    const g = window.__game;
+    g.teleport(s);
+    g.player.placeInLane(1, 100);
+    if (later) { g.airliner.always = false; localStorage.setItem('flow.airliner', '1'); Math.random = () => 0.1; }
+  }, T.b - 60, flags.pass === 'later');
+  await page.waitForFunction(() => window.__game.airliner.flight, { timeout: 20000 });
+  if (flags.look === 'back') await page.keyboard.down('KeyB');
+  if (flags.look === 'up') { await page.mouse.move(640, 360); await page.mouse.down({ button: 'right' }); await page.mouse.move(640, 100, { steps: 5 }); }
+  const every = +(flags.every || 2), from = +(flags.from || 0.2);
+  for (let i = 0; i < +(flags.shots || 14); i++) {
+    await page.waitForFunction((t) => !window.__game.airliner.flight || window.__game.airliner.t >= t, { polling: 'raf', timeout: 30000 }, from + i * every);
+    const info = await page.evaluate(() => {
+      const g = window.__game, a = g.airliner, p = a.group.position, d = Math.hypot(p.x - g.player.x, p.z - g.player.z), i = g.renderer.info.render;
+      return { t: +a.t.toFixed(1), t2: +a.flight?.t2.toFixed(1), out: Math.round(g.player.s - 7600), away: Math.round(d), high: Math.round(p.y), angle: Math.round((Math.atan2(p.y, d) * 180) / Math.PI), kmh: Math.round(g.player.v * 3.6), calls: i.calls };
+    });
+    await hold(page, true);
+    await page.screenshot({ path: `${out}/${light}-pass-${String(Math.round((from + i * every) * 10)).padStart(3, '0')}.png` });
+    await hold(page, false);
+    console.log(light, JSON.stringify(info));
+  }
+}
+
+/** Nothing moves while the picture is taken. */
+function hold(page, on) {
+  return page.evaluate((on) => {
+  const g = window.__game, a = g.airliner, p = g.player, still = (o) => { o.step = on ? () => {} : Object.getPrototypeOf(o).step; };
+  still(g.traffic);
+  still(g.oncoming);
+  if (on) window.__held = { v: p.v, set: p.cc.set };
+  a.update = on ? (dt, ...more) => Object.getPrototypeOf(a).update.call(a, 0, ...more) : Object.getPrototypeOf(a).update;
+  if (on) { p.v = 0; p.cc.on = false; } else { p.v = window.__held.v; p.cc.on = true; p.cc.set = window.__held.set; }
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }, on);
+}
 
 /** Both tunnels at 100, the far land skipped: the longest frames and where, the most calls and triangles. */
 async function drive(page, light) {

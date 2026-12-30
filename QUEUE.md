@@ -61,16 +61,6 @@ Split off Q-63 by the user. Taxi, six-wheelers, racer, service car, crane truck,
 
 Cheap: files, formulas and limits are written out, and `npm run tunneltest` measures each one.
 
-## Q-65 · The tunnel to the future, slice 4: the airliner, and what stayed old · build
-- state: in progress
-- who: strong
-- after: Q-63
-- backlog: F-48
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-29
-
-Strong: graphics, judged by eye. Ask first: one thick wing, or the wide body with separate wings from the user's pictures.
-
 ## Q-66 · A car train through the tunnel · spec
 - state: queued
 - who: pair
@@ -220,6 +210,18 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-65 · The tunnel to the future, slice 4: the airliner, and what stayed old · build
+- state: done
+- done: 2026-12-30
+- who: strong
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+The user chose the one thick wing, with lit decks and a door for cars from the pictures. Shadow, pass, sound, later passes, the church and the gables
+([plan](docs/specs/F-48-tunnel.md)).
 
 ## Q-63 · The tunnel to the future, slice 2A: everyday cars, yours too · build
 - state: done

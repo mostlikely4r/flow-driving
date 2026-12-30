@@ -44,6 +44,7 @@ import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
 import { TUNNEL, tunnelAt, otherWorld } from './tunnel.js';
 import { TunnelView } from './tunnelView.js';
+import { AirlinerView } from './farAirlinerView.js';
 import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, classLimit } from './session.js';
 
 // ---------------------------------------------------------------- renderer
@@ -696,6 +697,7 @@ function applyTime(home = homeMode) {
 }
 let dashT = 0; // until the dash is drawn again
 let tunnelView = null; // (made below, once there is a world to look at)
+let airliner = null, airHeard = null; // F-48 slice 4
 applyTime(CONFIG.timeOfDay);
 
 /** F-24: rain on or off: the drivers (both carriageways), the sky, the spray, the wipers. */
@@ -774,6 +776,7 @@ if (CONFIG.tunnels) {
   });
   scenery.convoys.shows = view.shows = crashView.shows = tunnelView.shows;
   if (tunnelView.place(player.s)) applyLook();
+  airliner = new AirlinerView({ scene, road, always: TUNNEL_START != null, keep: !REPLAY });
 }
 
 hud.buildMenu((key, v) => {
@@ -1493,6 +1496,12 @@ function frame(now) {
   glow.begin(camWorld);
   // (before the wet road's streaks listen in: these lamps are 50 m off it)
   railView.update({ x: player.x, z: player.z, s: motorwayS(sim), fx: Math.sin(player.yaw), fz: Math.cos(player.yaw), salt: rails.saltAt(motorwayS(sim)) }, glow, mode, lookRain());
+  if (airliner) {
+    const fx = Math.sin(player.yaw) * player.v, fz = Math.cos(player.yaw) * player.v;
+    airHeard = airliner.update(paused ? 0 : dt, { x: player.x, z: player.z, v: player.v, s: motorwayS(sim), dir: player.dir, vx: fx, vz: fz }, {
+      there: inFar() && !away && lookWorld() === 'promised', tube: inTube || tunnelView.tube, sun: env.sunDir, glow,
+    });
+  }
   beams.begin(camWorld);
   wetK = clamp(wetK + (wetSeen ? dt : -dt) * 1.5, 0, 1);
   scenery.setWet(wetK);
@@ -1589,6 +1598,7 @@ function frame(now) {
     audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, off: player.engineOff, tube: inTube ? 1 : 0, rain: lookRain() && !inTube }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
     const vx = Math.sin(player.yaw) * player.v, vz = Math.cos(player.yaw) * player.v;
     audio.updateTrains(paused ? [] : trains.seen().map((t) => ({ ...trainHeard(t, camWorld.x, camWorld.z, vx, vz), id: t.id })), VIEWS[viewIdx] === 'cockpit');
+    audio.updateAir(paused ? null : airHeard, VIEWS[viewIdx] === 'cockpit');
   }
 
   // HUD
@@ -1781,6 +1791,9 @@ window.__game = {
   rails, trains, railView, // F-49
   get tunnelView() {
     return tunnelView; // F-48
+  },
+  get airliner() {
+    return airliner;
   },
   player, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
   mirrors, // (tools/lookshots.js reads their pictures)

@@ -45,7 +45,7 @@ import { plantsFor, onEstate } from './planting.js';
 import { TreeField } from './trees.js';
 import { partAt, worldAt, tunnelAt, nearTunnel, toPortal, railLatAt } from './tunnel.js';
 import { tunnelMaterials, buildTube, buildApproach, TUNNEL_RECEIVE, TUNNEL_CAST } from './tunnelScenery.js';
-import { landmarksNear } from './landmarks.js';
+import { landmarksNear, relicsNear } from './landmarks.js';
 import { landmarkMaterials, landmarkNight, buildLandmark } from './landmarkScenery.js';
 
 export const CHUNK = 200;
@@ -897,6 +897,8 @@ export class Scenery {
 
     // F-68: a far landmark is built whole by the chunk that holds its place
     for (const m of landmarksNear(s0, s1, { road, salt, n, rails: this.rails })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
+    // F-48: and in the promised far land, what stayed old
+    if (world === 'promised') for (const m of relicsNear(s0, s1, { road, salt, n })) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);

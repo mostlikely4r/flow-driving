@@ -6,7 +6,9 @@
 //     no plant stands in a tube, on a dyke's way in or at a hill's foot; the walls close in and open out smoothly;
 //  4. the guideway comes out of the hills higher, over every lane, without a kink;
 //  5. ten minutes of traffic both ways through both tunnels: nobody touches, nobody is lost.
-//  6. your car stays between the tube's walls.
+//  6. your car stays between the tube's walls;
+//  7. what stayed old: one on each side of the far land, clear of every road and never both in view; the airliner: clear
+//     of the hill, its shadow on you and then the wing over you, in your windscreen for 15 s, heard after it has passed.
 // Usage: node tools/tunneltest.js [--seeds=1,2,3,4,5] [--min=10]
 import { spawn } from 'node:child_process';
 import { CONFIG } from '../src/config.js';
@@ -16,7 +18,8 @@ import { Rails, bindRails } from '../src/rail.js';
 import { TUNNEL as T, inFarLand, worldAt, bodyWorldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall } from '../src/tunnel.js';
 import { junctionsNear, overpassS, inSplitZone } from '../src/junctions.js';
 import { landH, landRow, rowH, estatesNear } from '../src/land.js';
-import { landmarksNear } from '../src/landmarks.js';
+import { landmarksNear, relicsNear } from '../src/landmarks.js';
+import { AIR, comes, planFlight, poseAt, heardAt } from '../src/farAirliner.js';
 import { plantsFor } from '../src/planting.js';
 import { guardrailLat, outerEdgeLine, pavementEdge, vergeY } from '../src/layout.js';
 import { trackUnder } from '../src/futureScenery.js';
@@ -99,6 +102,42 @@ for (const seed of SEEDS) {
   // 4. the guideway
   for (let s = T.b; s < T.c; s++) check(trackUnder(s) >= CONFIG.future.highUnder - 1e-9 && Math.abs(trackUnder(s + 1) - trackUnder(s)) < 0.02, at(`the guideway at ${s}: ${trackUnder(s)}`));
   check(Math.abs(trackLift(T.b) - 1.4) < 1e-9, at('the guideway at the mouth'));
+  // 7. what stayed old
+  const old = relicsNear(T.clearA, T.clearB, { road, salt: 0, n: 3 });
+  check(old.length === 2 && old[0].sg !== old[1].sg, at(`${old.length} old places`));
+  if (old.length === 2) check(old[1].s - old[0].s > 2600 + 650, at('both old places in view at once')); // (the haze ahead, the mirrors behind)
+  for (const m of old) {
+    check(inFarLand(m.s - m.r) && inFarLand(m.s + m.r) && m.d >= 400 && m.d <= 900, at(`the ${m.kind} at ${m.s}, ${m.d} m`));
+    const p = road.toWorld(m.s, m.lat, {});
+    for (let s = m.s - 2400; s <= m.s + 2400; s += 20) check(Math.hypot(road.sample(s).x - p.x, road.sample(s).z - p.z) > 340, at(`the ${m.kind} by the road at ${s}`));
+  }
+  check(relicsNear(T.clearA, T.clearB, { road, salt: 5, n: 3 }).length === 0, at('old places on another road'));
+  // ...and the airliner, at three speeds, by the sun of a day (environment.js: 36 degrees up, from 205)
+  const el = (36 * Math.PI) / 180, az = (205 * Math.PI) / 180, sun = { x: Math.cos(el) * Math.sin(az), y: Math.sin(el), z: Math.cos(el) * Math.cos(az) };
+  for (const kmh of [80, 100, 150]) for (const kind of ['first', 'later']) {
+    const v = kmh / 3.6, s0 = T.b + AIR.from + 5, me = (t) => road.toWorld(s0 + v * t, 8, {});
+    const f = planFlight({ road, s: s0, dir: 1, ...(({ x, z }) => ({ x, z }))(me(0)), v, sun, kind });
+    const what = (x) => at(`the ${kind} airliner at ${kmh}: ${x}`), A = road.sample(T.b, {}), h = A.h;
+    let shade = [1e9], over = [1e9], loud = [0], seen = 0;
+    for (let t = 0; t < 70; t += 0.05) {
+      const a = poseAt(f, t), m = me(t), c = a.y / sun.y, dx = a.x - m.x, dz = a.z - m.z, d = Math.hypot(dx, dz);
+      const out = (a.x - A.x) * Math.sin(h) + (a.z - A.z) * Math.cos(h);
+      if (out > -175 && out < 25) check(a.y > 92, what(`${a.y.toFixed(0)} m high over the hill`));
+      const sh = Math.hypot(a.x - sun.x * c - m.x, a.z - sun.z * c - m.z), k = heardAt(f, t, m.x, m.z).k;
+      if (sh < shade[0]) shade = [sh, t];
+      if (d < over[0]) over = [d, t];
+      if (k > loud[0]) loud = [k, t];
+      const up = Math.atan2(a.y, d), mh = road.sample(s0 + v * t, {}).h, side = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - mh), Math.cos(Math.atan2(dx, dz) - mh)));
+      if (up < 0.5 && side < 0.75 && d < 2300) seen += 0.05;
+      if (side < 0.75) check(up > 0.09, what(`${((up * 180) / Math.PI).toFixed(1)} degrees over the road at ${t.toFixed(0)} s`)); // (over every car and sign)
+    }
+    if (kind === 'first') {
+      check(shade[0] < 45 && over[0] < AIR.asideMost + 5 && over[1] > shade[1] + 0.8, what(`shadow ${shade[0].toFixed(0)} m off at ${shade[1].toFixed(1)}, wing ${over[0].toFixed(0)} m at ${over[1].toFixed(1)}`));
+      check(loud[1] > over[1] + 0.5, what(`loudest at ${loud[1].toFixed(1)}, over you at ${over[1].toFixed(1)}`));
+    } else check(over[0] > 300 && loud[0] < 0.45, what(`${over[0].toFixed(0)} m off, loud ${loud[0].toFixed(2)}`));
+    check(seen >= 15, what(`in view for ${seen.toFixed(0)} s`));
+  }
+  check(comes(false, 0.99) === 'first' && comes(true, 0.1) === 'later' && comes(true, 0.2) === null, at('when it comes'));
   // 6. you, pushed against either wall in mid-tube, both ways
   for (const steer of [1, -1]) {
     const p = new Player(road);

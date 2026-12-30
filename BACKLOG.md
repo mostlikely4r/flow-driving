@@ -970,6 +970,10 @@ wing (saloon), a one-box in glass (estate and SUV) and the container van. The sa
 body changes, just before the end of the tube. Yours is the estate, with two ochre grips instead of a wheel, a long strip of figures and a glass roof.
 Lorries, caravans and the rare ones still look like today (Q-70, Q-71).
 
+Built 2026-12-30, slice 4 (Q-65): the airliner, one thick wing of 90 m with lit decks along its front and a door for cars under its tail. Out of the hill its
+shadow crosses you first, then it comes over at 110 m and climbs away ahead; the sound arrives after it. Later trips have it one time in six, higher and to the side.
+And what stayed old: a church between two terraces on the left, a canal's gables on the right.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

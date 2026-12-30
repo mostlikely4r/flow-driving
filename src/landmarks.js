@@ -11,6 +11,7 @@ import { hash01 } from './util.js';
 import { pavementEdge, nLanes } from './layout.js';
 import { inSplitZone } from './junctions.js';
 import { openBetween, estatesNear } from './land.js';
+import { TUNNEL, hasTunnels } from './tunnel.js';
 
 export const LANDMARK_GAP = [4000, 6000];
 const FIRST = [1500, 3500];
@@ -85,13 +86,42 @@ export function landmarksNear(sa, sb, { road, salt = 0, n = nLanes(), rails = nu
   return out;
 }
 
+/**
+ * F-48 slice 4: what stayed old in the far land: a church between two terraces on the left, tall enough to
+ * show past the guideway, and the gables of a canal city on the right. Same shape as `landmarksNear`. They
+ * stand further apart than you can see, so never both at once. The first open place of each window has it.
+ */
+const RELICS = [
+  { kind: 'church', sg: -1, from: 8400, to: 8700, d: [560, 760], r: 170 },
+  { kind: 'gables', sg: 1, from: 12000, to: 12300, d: [410, 520], r: 150 },
+];
+export function relicsNear(sa, sb, { road, salt = 0, n = nLanes() }) {
+  const out = [];
+  if (salt || !hasTunnels() || sb <= TUNNEL.b || sa >= TUNNEL.c) return out;
+  RELICS.forEach((R, i) => {
+    for (let s = R.from; s <= R.to; s += 50) for (let d = R.d[0]; d <= R.d[1]; d += 50) {
+      const lat = R.sg * (pavementEdge(n) + d), p = road.sample(s, {});
+      const x = p.x + p.nx * lat, z = p.z + p.nz * lat;
+      let near = false;
+      for (let q = s - 2400; q <= s + 2400 && !near; q += 60) {
+        const o = road.sample(q);
+        near = Math.hypot(o.x - x, o.z - z) < CLEAR;
+      }
+      if (near) continue;
+      if (s >= sa && s < sb) out.push({ s, sg: R.sg, d, lat, r: R.r, kind: R.kind, look: ((CONFIG.seed | 0) * 31 + i * 7919) >>> 0 });
+      return;
+    }
+  });
+  return out;
+}
+
 /** Does a tree at (s, d) on side sg stand on a landmark's grounds, or in front of a low one? */
 export function onLandmark(list, s, sg, d) {
   for (const m of list) {
     if (m.sg !== sg) continue;
     if (Math.hypot(s - m.s, d - m.d) < m.r) return true;
-    // (greenhouses and a pumping station are lower than a tree line: keep the view open)
-    if (m.kind !== 'village' && d > 340 && d < m.d && s > m.s - 700 && s < m.s + m.r) return true;
+    // (greenhouses, a pumping station and the old gables are lower than a tree line: keep the view open)
+    if (m.kind !== 'village' && m.kind !== 'church' && d > 340 && d < m.d && s > m.s - 700 && s < m.s + m.r) return true;
   }
   return false;
 }

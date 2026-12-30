@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B and 2C need a spec; slices 3 and 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65, Q-70, Q-71.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B and 2C need a spec; slice 3 ready to build; slice 4 built 2026-12-30, waits for a try. Backlog: F-48. Queue: Q-62 to Q-65, Q-70, Q-71.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -403,9 +403,10 @@ All in `npm run tunneltest`, 3 seeds, densities 10 and 25, 10 minutes each, both
 
 ---
 
-## Slice 4: the airliner, and what stayed old
+## Slice 4: the airliner, and what stayed old (*built* 2026-12-30)
 
-- **Open:** the user's pictures show a wide body with separate wings (2.0b). Ask before building.
+- *Decided* by the user on 2026-12-30: the one thick wing, not the wide body with separate wings of the pictures (2.0b). From the picture it takes the
+  lit passenger decks, here along its front edge, and the door cars drive in by, under its tail.
 - **The airliner** is one thick wing: seats inside the wing, engines on top at the back, small upright tips. Our own design. About 90 m across.
 - It has just taken off. The first time you come out of the hill, its shadow comes from behind and crosses the road, then it passes over
   you at about 120 m, climbing away ahead and to one side. You see it for 15 s or more. The start is tied to your place on the road,
@@ -419,6 +420,26 @@ All in `npm run tunneltest`, 3 seeds, densities 10 and 25, 10 minutes each, both
 - Checks: stills of the pass every 2 s from the cockpit; it hides no car and no sign; the budgets; `worldtest`, `landtest`.
 
 **Try it:** "Start before the tunnel", and look up when you come out.
+
+### As built (slice 4)
+
+- **The flight** is in `src/farAirliner.js`, only numbers; the shape, the lamps and when it comes in `src/farAirlinerView.js`. It starts 60 m out of the hill.
+  Its shadow is on you after 2.2 s, the wing over you after about 5, and it comes into the windscreen after about 10.
+- **Lower than written:** 110 m over you instead of 120, and nearly level at first, so that it fills more of the windscreen. Then it climbs, to the right,
+  where no guideway hides it. Its wheels are folding in as it passes.
+- **The shadow is the sun's own**, on the road, the cars and you. It comes first because the sun stands behind you there. Where the road runs across the sun (seed 7)
+  the wing passes up to 100 m to one side, so that the shadow still crosses you. It shows to 70 m from you, as far as the game draws any shadow.
+- **What you hear** left the aircraft when it was where it was then, and most of it goes out behind: loudest about 2 s after it passed. In the cockpit it
+  comes up to your own tyres at 100 and not over them (dB(A), rendered through the game's own sound).
+- **After the first** it passes 380 m to the right, 310 m up, and crosses the road far ahead. That you have seen the first is kept in the browser's storage.
+- **Only when the far land is the promised one:** with F9 turned round there is no airliner, and no old places.
+- **What stayed old:** the church on the left at 8.4 km, a village at its foot and a terrace on either side; its tower shows under the guideway. The gables on the right at 12 km,
+  with a canal, a hump bridge and boats, low from the road. `relicsNear` in `src/landmarks.js`, built in `src/landmarkScenery.js`.
+- `tunneltest` holds the flight at 80, 100 and 150 (slice 3's speed): clear of the hill, over every car and sign, 15 s in view.
+  `npm run tunnelshots -- <dir> --pass` takes the stills.
+
+Measured at density 25, 1280 × 720, through both tunnels at 100 by day: longest frame 57 ms (59 before), at most 618 draw calls and 1.39 M triangles, no shader
+made for the airliner on the way. No sim file changed.
 
 ---
 

@@ -105,6 +105,8 @@ Everything below is how the simulation works, what to tune, and the tools that c
   light covers the change, laid behind the cars so you never lose the one ahead. **Start before the tunnel** in the menu takes you there
   (in dev also `?tunnel=1`, and `?tunnel=back` for the way home). Where it is: `src/tunnel.js`; its light and what you can see:
   `src/tunnelView.js`; the tubes, dyke, ship and hill: `src/tunnelScenery.js`. `CONFIG.tunnels` is on in free play only.
+  When you come out an airliner takes off over you, its shadow first (`src/farAirliner.js`, `src/farAirlinerView.js`): always from the menu's button and
+  the first time, after that on about one trip in six. A church and a canal's gables stayed old (`relicsNear` in `src/landmarks.js`).
   Cars and vans have a second body there, yours and its cockpit too, with the same driver, colour and lamps: `src/farCars.js`, `src/farCockpit.js`.
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
@@ -195,9 +197,10 @@ reach a future module or read `CONFIG.world`, the guideway spine stops at every 
 and nothing below 4.6 m stands outside the median barrier.
 `npm run tunneltest` checks the tunnel to the future (F-48) over five seeds: the stretch from 5.9 to 14.5 km clear of junctions,
 viaducts, railways, landmarks and splits; which world lies where; the verge unchanged and the land rising to the dyke without a step; no
-plant in the way; the guideway in the far land; your car between the tube's walls; ten minutes of traffic each way without a contact.
+plant in the way; the guideway in the far land; your car between the tube's walls; ten minutes of traffic each way without a contact; the old places clear of the road;
+the airliner clear of the hill, its shadow on you, in view for 15 s and heard after it has passed.
 `npm run tunnelshots -- <dir>` takes stills of the way through and back, with a braking car 25 m ahead, by day, at dusk in rain and at night
-(`--only=`, `--light=`, `--view=`, `--at=<m>`); with `--drive` it drives through both tunnels at 100 instead and reports the longest
+(`--only=`, `--light=`, `--view=`, `--at=<m>`, `--turn=<px>`, `--seed=`); with `--pass` it takes the airliner every 2 s; with `--drive` it drives through both tunnels at 100 instead and reports the longest
 frames, the shaders made on the way, draw calls and triangles.
 `node tools/shot.js <dir> [day|dusk|night]` takes screenshots in headless Chrome or Edge (run `npm run build` first).
 `npm run perf` (after `npm run build`) times the frame in headless Edge per setting and prints
