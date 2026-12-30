@@ -32,7 +32,7 @@ Strong: new shader work, judged by eye.
 Strong: judged by eye, and what it costs per frame is still unknown.
 
 ## Q-70 · The tunnel to the future, slice 2B: trucks, caravans, campers · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-63
 - backlog: F-48
