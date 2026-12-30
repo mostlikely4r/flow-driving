@@ -4,6 +4,16 @@
 
 ## Passed
 
+## P-19 · Lamps doubled in the wet road
+- from: Q-45
+- plan: docs/specs/F-69-sound-and-wet-road.md
+- added: 2026-12-28
+- demo: wet-road
+- passed: 2026-12-28
+
+Dusk with **Rain**, and stop at the back of a queue. The tail lamps should stand double in the road. Then drive on at night: do the
+streaks stay calm at speed, and does every brake lamp still stand out from its own streak?
+
 ## P-18 · The N-road: off the motorway, round the roundabouts
 - from: Q-23
 - plan: docs/specs/F-31-nroad.md

@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-29 · The cars of the future, yours too
 - from: Q-63
 - plan: docs/specs/F-48-tunnel.md
 - added: 2026-12-30
 - blocks: yes
 - demo: future-cars
+- passed: 2026-12-30
 
 `npm run dev`, menu, "Start before the tunnel". Follow one car you can recognise through it. Is it still the same driver? Is your own car a place
 you like to sit in: the grips, the strip, the glass roof? Look back (B) and from outside (V) too. Lorries and caravans are still today's.
-
-## Passed
 
 ## P-28 · Your own crash
 - from: Q-59
@@ -114,13 +115,3 @@ enough? Do the cars stop where they should? At 80 and over it should feel as it 
 
 `node spikes/crash/build.js`, open `spikes/crash/crash.html`, sound on. Do 1, 2, 3 and 8 from the seat, then 9 a few times (arrow keys). Does
 it make you wince? Does anything look like a toy? Is the silence afterwards right? No tool could judge the sound: is it a crash, or a noise?
-
-## P-19 · Lamps doubled in the wet road
-- from: Q-45
-- plan: docs/specs/F-69-sound-and-wet-road.md
-- added: 2026-12-28
-- demo: wet-road
-- passed: 2026-12-28
-
-Dusk with **Rain**, and stop at the back of a queue. The tail lamps should stand double in the road. Then drive on at night: do the
-streaks stay calm at speed, and does every brake lamp still stand out from its own streak?
