@@ -31,7 +31,7 @@ Strong: new shader work, judged by eye.
 
 Strong: judged by eye, and what it costs per frame is still unknown.
 
-## Q-63 · The tunnel to the future, slice 2: wedges, yours too · build
+## Q-63 · The tunnel to the future, slice 2A: everyday cars, yours too · build
 - state: in progress
 - who: strong
 - after: Q-62
@@ -39,7 +39,27 @@ Strong: judged by eye, and what it costs per frame is still unknown.
 - plan: docs/specs/F-48-tunnel.md
 - added: 2026-12-29
 
-Strong: car bodies and a cockpit, judged by eye.
+Strong: car bodies and a cockpit, judged by eye. Drawings first (mockups/F-48-future-cars.html); no 3D before the user says yes to them.
+
+## Q-70 · The tunnel to the future, slice 2B: trucks, caravans, campers · spec
+- state: queued
+- who: pair
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-30
+
+Split off Q-63 by the user. What the book pictures show is in the plan, 2.0b. Drawings first, as for the cars.
+
+## Q-71 · The tunnel to the future, slice 2C: exotics and work vehicles · spec
+- state: queued
+- who: pair
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-30
+
+Split off Q-63 by the user. Taxi, six-wheelers, racer, service car, crane truck, covered motorbikes: the plan, 2.0b. How rare each one is, is still open.
 
 ## Q-64 · The tunnel to the future, slice 3: the shared new speed · build
 - state: queued
@@ -59,7 +79,7 @@ Cheap: files, formulas and limits are written out, and `npm run tunneltest` meas
 - plan: docs/specs/F-48-tunnel.md
 - added: 2026-12-29
 
-Strong: graphics, judged by eye.
+Strong: graphics, judged by eye. Ask first: one thick wing, or the wide body with separate wings from the user's pictures.
 
 ## Q-66 · A car train through the tunnel · spec
 - state: queued
@@ -68,7 +88,7 @@ Strong: graphics, judged by eye.
 - backlog: F-80
 - added: 2026-12-29
 
-Park on it, look out, and the iron around you turns to glass. Never a black screen or an outside camera; boarding and leaving only while it stands still.
+Park on it, look out, and the iron around you turns to glass. Never a black screen or an outside camera; boarding and leaving only while it stands still. The user's picture of a tube under water: F-48's plan, 2.0b.
 
 ## Q-60 · Crash, slice 2: the traffic past a wreck · build
 - state: queued

@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: slice 1 built 2026-12-29, waits for a try; slices 2 to 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29, waits for a try; slices 2 to 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65, Q-70, Q-71.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -199,6 +199,57 @@ Full check, about 2 minutes in all: build 4 s, simtest 9, personas 2, moments 1,
 
 ## Slice 2: wedges, yours too
 
+*Split* 2026-12-30, after the user shared about thirty pictures from the books. The user asked for the trucks and the more exotic cars to be split off:
+
+| Part | Queue | What |
+|---|---|---|
+| 2A | Q-63 | hatch, saloon, estate, SUV, a plain van, your own car and cockpit |
+| 2B | Q-70, its own spec | lorries, caravans, campers |
+| 2C | Q-71, its own spec | rare sights and work vehicles, covered motorbikes |
+
+Until 2B and 2C are built, their vehicles keep today's bodies in the far land.
+
+### 2.0 The shapes: drawings first
+
+Drawings to scale: [mockups/F-48-future-cars.html](../../mockups/F-48-future-cars.html), side and rear of each car next to today's, and the view from your
+seat. **The user agreed to see drawings before any 3D. Model nothing until the user has said yes to them.** All of this table is a *proposal* until then.
+
+| Body | Future form |
+|---|---|
+| hatch | the city car: short and upright, a dark bumper band all round, a glass cabin with one coloured hoop, wide lamp blocks low in the corners |
+| saloon | the teardrop: glass bubble, pinched waist, pods over the wheels, a wing on two uprights with the brake lights along it |
+| estate, and your own car | the calm one-box: one line from nose to tail, glass nearly all the way, tall lamp strips beside the rear window; yours in your blue |
+| SUV | tall one-box with a split waistline and a second narrow window under it |
+| van | nose and windscreen in one slope, then a smooth box |
+
+Your cockpit: two ochre hand grips on a central column instead of a wheel, a small screen beside it, speed, limit and cruise on a long thin strip under the
+windscreen, a pale blocky dash, a thin slanted pillar on the right. Where 2.1 to 2.4 say otherwise (a low sharp nose, tan leather, a screen in the hub of the
+wheel), the drawings win once the user agrees.
+
+### 2.0b What the pictures show
+
+Read from the user's photos, which are not in the repo. Our own designs in this spirit, never copies.
+
+- **The main car:** a teardrop cabin under one big bubble of tinted glass, front wheels in rounded bulges, a pinched waist, rear wheels in their own pods, a wing on
+  two uprights with lamps in its ends. A lamp bar across the nose, ribbed covers over the front wheels. Drawn 4.40 m long.
+- **Coupled:** the nose fits a notch in the tail of the car ahead, in trains of mixed colours, each with a small orange fin on the roof. *Proposal:* only the convoys
+  on the guideway do this; cars on the road keep normal gaps.
+- **A range from calm to wild:** a smooth one-box (1995), more glass and a split waistline (2015), upright fins and a pointed red tail lamp (2035).
+- **A sharper type:** long pointed nose, straight lines, half-covered wheels, a tall fin behind the doors in a second colour. *Proposal:* 2C.
+- **The city car:** 3.10 m long and 1.90 wide, red with a dark bumper band, the driver near the middle.
+- **Rears:** wide red and orange lamp blocks low in both corners under a rounded glass tail; or tall strips beside the rear window.
+- **Cockpit:** hand grips on a column with arrow buttons, a small screen beside it, a display strip under the windscreen. Other pictures have a wheel.
+- **Freight (2B):** a low, sloping glass nose, an air deflector on the roof, plain containers with a pressed cross in each panel; also smooth box lorries.
+- **Campers and caravans (2B):** a rounded one-box; a camper of 6.25 m; a six-wheeled car with a matching caravan joined by a bellows; car and caravan
+  3.90 + 3.50 m, 2.35 high; the largest 7.80 m, 3.00 high, with a small car inside the back.
+- **Exotics and work vehicles (2C):** a taxi with a lit roof sign, an amphibious six-wheeler, a six-wheeled holiday car, a blue racer with lamps in its wing, a yellow
+  service car with a workshop at the back, an orange six-wheeled crane truck (*idea:* at roadworks), covered two-wheelers and a rescue motorbike with a clear dome.
+- **The aircraft (slice 4):** a broad, fat body with separate wings and engines, passenger decks above; cars seem to drive in underneath. A second picture shows a
+  long slim jet. The decided "one thick wing" differs: ask the user before slice 4.
+- **The car train (F-80):** a tube that seems to lie under water on a bed of stones, a round train in it, freight below.
+- **The land, for later:** a bundle of coloured tubes with coupled cars beside it, stations with planted balconies, pink domes on tree-shaped columns, a dairy
+  factory with a landing deck, terraced towers, a roundabout with a covered commuter lane.
+
 ### 2.1 Cars
 
 - One wedge per passenger body (hatch, saloon, estate, SUV) in `src/carBody.js`'s way: new curves, same length and width from
@@ -206,9 +257,9 @@ Full check, about 2 minutes in all: build 4 s, simtest 9, personas 2, moments 1,
   A guess at today's cars made in 1990, each still telling its type.
 - Each light signature gets a wedge form (a full-width bar, slots, pop-up lamps), so every archetype stays recognisable by lamps,
   colour and driving. Brake lights and indicators are at least as large as on the present car.
-- Van and caravan: a one-box van, and a rounded living trailer behind its tow car. Motorway bikes: a covered bike with the same width.
+- Van: a one-box van. The caravan is part of 2B, the covered motorbike of 2C.
 
-### 2.2 Freight
+### 2.2 Freight (2B, Q-70: not in this build)
 
 Lorries become long, low-nosed freight units with containers behind a smooth front, same length, width and height. The freight in troughs along the
 verge is not in this build.
@@ -329,6 +380,7 @@ All in `npm run tunneltest`, 3 seeds, densities 10 and 25, 10 minutes each, both
 
 ## Slice 4: the airliner, and what stayed old
 
+- **Open:** the user's pictures show a wide body with separate wings (2.0b). Ask before building.
 - **The airliner** is one thick wing: seats inside the wing, engines on top at the back, small upright tips. Our own design. About 90 m across.
 - It has just taken off. The first time you come out of the hill, its shadow comes from behind and crosses the road, then it passes over
   you at about 120 m, climbing away ahead and to one side. You see it for 15 s or more. The start is tied to your place on the road,

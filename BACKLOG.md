@@ -961,6 +961,10 @@ bicycles, in the other world on a sunny day. At 12.8 km a second hill takes you 
 swell of white that follows your distance and lies behind the cars; the world changes in the one frame at its top. Sound closes in inside the tube.
 "Start before the tunnel" in the menu. New `npm run tunneltest` and `npm run tunnelshots`. The cars are still today's (slice 2).
 
+2026-12-30: the user shared about thirty pictures from the books. Slice 2 is split: everyday cars and your own car (Q-63), trucks, caravans and campers
+(Q-70), exotics and work vehicles (Q-71). What the pictures show, also of the aircraft, the car train and the land, is in the plan, 2.0b. Drawings to scale
+come before any 3D: mockups/F-48-future-cars.html.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1
