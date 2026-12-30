@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-26 · Cars that drift in their lane
+- from: Q-57
+- plan: docs/specs/F-53-lane-drift.md
+- added: 2026-12-29
+- blocks: yes
+- demo: lane-drift
+- passed: 2026-12-29
+
+`?scenario=drift`, then 5 minutes of free play at your usual density. Do the cars look steered? Is the drift too much, too little or too
+regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
+
 ## P-24 · Wheels that turn
 - from: Q-53
 - plan: docs/specs/F-36-wheels.md

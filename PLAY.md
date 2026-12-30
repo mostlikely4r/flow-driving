@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-35 · The shared new speed in the far land
 - from: Q-64
 - plan: docs/specs/F-48-tunnel.md
 - added: 2026-12-30
 - demo: far-speed
+- passed: 2026-12-30
 
 `npm run dev`, menu, "Start before the tunnel", cruise on (C) and touch nothing. Does the swell to 150 out of the hill feel like being carried, or like racing? Then the way back: does it come down to 100 gently, and is it over by the time you enter the tube? The signs stand on both verges, 150 after the hill and 100 before the second tunnel.
-
-## Passed
 
 ## P-36 · The N-road of the future
 - from: Q-77
@@ -104,14 +105,3 @@ come at the right moment? Backspace, and now only clip the car: can you drive on
 `npm run dev`, menu, rain on, "Start before the tunnel". Drive through at 100, look round, drive on to the second tunnel and out again. Does the
 light carry you over, or do you see a trick? Does the hill hold up? Sound on: does it close in and open up again? The cars are still today's in
 this slice, yours too: the wedges come next, and your answer decides how.
-
-## P-26 · Cars that drift in their lane
-- from: Q-57
-- plan: docs/specs/F-53-lane-drift.md
-- added: 2026-12-29
-- blocks: yes
-- demo: lane-drift
-- passed: 2026-12-29
-
-`?scenario=drift`, then 5 minutes of free play at your usual density. Do the cars look steered? Is the drift too much, too little or too
-regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
