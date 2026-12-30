@@ -32,7 +32,7 @@ Strong: new shader work, judged by eye.
 Strong: judged by eye, and what it costs per frame is still unknown.
 
 ## Q-63 · The tunnel to the future, slice 2: wedges, yours too · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-62
 - backlog: F-48
