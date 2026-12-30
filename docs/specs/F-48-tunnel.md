@@ -212,11 +212,11 @@ Until 2B and 2C are built, their vehicles keep today's bodies in the far land.
 ### 2.0 The shapes: drawings first
 
 Drawings to scale: [mockups/F-48-future-cars.html](../../mockups/F-48-future-cars.html), side and rear of each car next to today's, and the view from your
-seat. **The user agreed to see drawings before any 3D. Model nothing until the user has said yes to them.** All of this table is a *proposal* until then.
+seat. **The user agreed to see drawings before any 3D. Model nothing until the user has said yes to them.** All of this table is a *proposal* until then, except where it says *decided*.
 
 | Body | Future form |
 |---|---|
-| hatch | the city car: short and upright, a dark bumper band all round, a glass cabin with one coloured hoop, wide lamp blocks low in the corners |
+| hatch | *decided* by the user 2026-12-30: the orange wedge, with the nose of the blue car (2.0b). One slope to a high tail cut off in dark glass, a coloured frame over a dark lower body, a second window strip under the waistline, a covered rear wheel, a small roof fin, a flat nose with lamp strips along the bonnet edges. How it is drawn still waits for a yes |
 | saloon | the teardrop: glass bubble, pinched waist, pods over the wheels, a wing on two uprights with the brake lights along it |
 | estate, and your own car | the calm one-box: one line from nose to tail, glass nearly all the way, tall lamp strips beside the rear window; yours in your blue |
 | SUV | tall one-box with a split waistline and a second narrow window under it |
@@ -236,7 +236,10 @@ Read from the user's photos, which are not in the repo. Our own designs in this 
   on the guideway do this; cars on the road keep normal gaps.
 - **A range from calm to wild:** a smooth one-box (1995), more glass and a split waistline (2015), upright fins and a pointed red tail lamp (2035).
 - **A sharper type:** long pointed nose, straight lines, half-covered wheels, a tall fin behind the doors in a second colour. *Proposal:* 2C.
-- **The city car:** 3.10 m long and 1.90 wide, red with a dark bumper band, the driver near the middle.
+- **The orange wedge (the hatch):** half hidden behind a wall in the picture: orange frame, amber glass, dark lower body, high cut-off tail in dark glass, red lamp blocks low at
+  the corners, an orange roof fin. Its front is not visible, so the user takes that from **the blue car** beside it: a flat, truck-like nose in one plane with a huge
+  windscreen, lamp strips up both bonnet edges, a dark lower body with orange corner lamps, a second window strip low in the doors.
+- **The city car** (no longer the hatch; free for 2C): 3.10 m long and 1.90 wide, red with a dark bumper band, the driver near the middle.
 - **Rears:** wide red and orange lamp blocks low in both corners under a rounded glass tail; or tall strips beside the rear window.
 - **Cockpit:** hand grips on a column with arrow buttons, a small screen beside it, a display strip under the windscreen. Other pictures have a wheel.
 - **Freight (2B):** a low, sloping glass nose, an air deflector on the roof, plain containers with a pressed cross in each panel; also smooth box lorries.
