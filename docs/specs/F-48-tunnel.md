@@ -216,7 +216,7 @@ seat. **The user agreed to see drawings before any 3D. Model nothing until the u
 
 | Body | Future form |
 |---|---|
-| hatch | *decided* by the user 2026-12-30: the orange wedge, with the nose of the blue car (2.0b). One slope to a high tail cut off in dark glass, a coloured frame over a dark lower body, a second window strip under the waistline, a covered rear wheel, a small roof fin, a flat nose with lamp strips along the bonnet edges. How it is drawn still waits for a yes |
+| hatch | *decided* by the user 2026-12-30: the orange wedge, with the nose of the blue car (2.0b). The whole front is **one glass bubble**, with no pillars and no separate front side windows, up to a coloured hoop. Behind the hoop the side window, with a smaller one under it. A high tail cut off in dark glass, a dark lower body, a covered rear wheel, a small roof fin, a flat nose with lamp strips along the bonnet edges. How it is drawn still waits for a yes |
 | saloon | the teardrop: glass bubble, pinched waist, pods over the wheels, a wing on two uprights with the brake lights along it |
 | estate, and your own car | the calm one-box: one line from nose to tail, glass nearly all the way, tall lamp strips beside the rear window; yours in your blue |
 | SUV | tall one-box with a split waistline and a second narrow window under it |
