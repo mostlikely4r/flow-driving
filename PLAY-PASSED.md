@@ -4,6 +4,16 @@
 
 ## Passed
 
+## P-21 · Slow steering, and turning round on the N-road
+- from: Q-50
+- added: 2026-12-28
+- demo: turnround
+- passed: 2026-12-29
+
+`?scenario=nroad`, on the keyboard. Take the roundabout at about 25: can you hold the lane without fighting it? Then turn round in the N-road
+with a car coming: left as far as it goes, hold the brake for reverse, right, and on. Is a tap small enough, and does holding turn in fast
+enough? Do the cars stop where they should? At 80 and over it should feel as it always did. The numbers are `slowSteer` in `src/config.js`.
+
 ## P-20 · A crash that convinces: the test
 - from: Q-46
 - plan: docs/specs/F-70-crash.md

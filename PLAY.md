@@ -3,16 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-30 · The airliner over the hill, and what stayed old
 - from: Q-65
 - plan: docs/specs/F-48-tunnel.md
 - added: 2026-12-30
 - demo: airliner
+- passed: 2026-12-30
 
 `npm run dev`, sound on, menu, "Start before the tunnel", and look up when you come out. Do you notice the shadow before the aircraft? Is it big enough, and does its sound
 fit? Drive on: a church on the left after a kilometre, old gables on the right just before the second tunnel. Do they belong there?
-
-## Passed
 
 ## P-31 · The lorries of the future
 - from: Q-72
@@ -113,13 +114,3 @@ on the hard shoulder beside the track (km 18 or so): it should be clear, swell a
 `npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
 once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
 enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
-
-## P-21 · Slow steering, and turning round on the N-road
-- from: Q-50
-- added: 2026-12-28
-- demo: turnround
-- passed: 2026-12-29
-
-`?scenario=nroad`, on the keyboard. Take the roundabout at about 25: can you hold the lane without fighting it? Then turn round in the N-road
-with a car coming: left as far as it goes, hold the brake for reverse, right, and on. Is a tap small enough, and does holding turn in fast
-enough? Do the cars stop where they should? At 80 and over it should feel as it always did. The numbers are `slowSteer` in `src/config.js`.
