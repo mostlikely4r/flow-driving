@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-32 · A car that turns on its wheels
 - from: Q-75
 - added: 2026-12-30
 - demo: steering
+- passed: 2026-12-30
 
 `npm run dev -- --open "/?scenario=nroad"`, with the arrow keys. Turn round in the road, take a roundabout, then change lanes on the motorway. Look from outside (V) too.
 Does the nose swing in with the tail following, or does it still drift? Is the wheel too slow now, or too quick? Is the lean too much from the driver's seat?
-
-## Passed
 
 ## P-30 · The airliner over the hill, and what stayed old
 - from: Q-65
@@ -110,15 +111,3 @@ arriving somewhere else? Do lorries that pull onto a roundabout leave you enough
 Sound on. `npm run dev -- --open "/?rail=night"` at 100: do you hear the train come, and does it stay under your own tyres? Then again, and stop
 on the hard shoulder beside the track (km 18 or so): it should be clear, swell and die away, and the next one comes after 4 to 7 minutes. Then
 `/?rail=freight` at 100: a long dark goods train that you slowly overtake. (The clip has no sound.)
-
-## P-22 · The train beside the motorway
-- from: Q-48
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-29
-- blocks: yes
-- demo: train
-- passed: 2026-12-29
-
-`npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
-once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
-enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
