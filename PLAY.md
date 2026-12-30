@@ -5,6 +5,14 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 ## Passed
 
+## P-33 · The exit in the far land
+- from: Q-76
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+- passed: 2026-12-30
+
+`npm run dev -- --open "/?tunnel=exit"`, take the exit, drive to the first roundabout and back. The N-road still looks like today's (B changes that); its cars, the roundabout's and the exit's are the future's, and with F9 turned round they are today's. Does the exit read well at a glance, and does the guideway passing under the bridge look right?
+
 ## P-32 · A car that turns on its wheels
 - from: Q-75
 - added: 2026-12-30
@@ -100,14 +108,3 @@ front wheels steer too, but the chase view hides them behind the car.)
 `?scenario=nroad`. Up the exit, round the roundabout and along the N-road: do the cyclists and tractors beside it look at home, by day and
 at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
 arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
-
-## P-25 · The train: its sound, trains the other way, and freight
-- from: Q-49
-- plan: docs/specs/F-49-train.md
-- added: 2026-12-29
-- demo: train-freight
-- passed: 2026-12-29
-
-Sound on. `npm run dev -- --open "/?rail=night"` at 100: do you hear the train come, and does it stay under your own tyres? Then again, and stop
-on the hard shoulder beside the track (km 18 or so): it should be clear, swell and die away, and the next one comes after 4 to 7 minutes. Then
-`/?rail=freight` at 100: a long dark goods train that you slowly overtake. (The clip has no sound.)
