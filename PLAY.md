@@ -4,7 +4,6 @@
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
 ## P-32 · A car that turns on its wheels
-- from: F-88
 - added: 2026-12-30
 - demo: steering
 
