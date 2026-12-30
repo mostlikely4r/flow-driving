@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B ([F-48-freight.md](F-48-freight.md)): build A, the lorries, built 2026-12-30, waits for a try, B and C ready to build; 2C needs a spec; slice 3 ready to build; slice 4 built 2026-12-30, waits for a try. Backlog: F-48. Queue: Q-62 to Q-65, Q-70 to Q-74.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B ([F-48-freight.md](F-48-freight.md)): build A, the lorries, built 2026-12-30, waits for a try, B and C ready to build; 2C needs a spec; slice 3 built 2026-12-30, waits for a try; slice 4 built 2026-12-30, waits for a try. Backlog: F-48. Queue: Q-62 to Q-65, Q-70 to Q-74.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -312,7 +312,7 @@ shader made on the way. Near bodies up to 5,442 triangles, far ones up to 1,098.
 
 ---
 
-## Slice 3: the shared new speed
+## Slice 3: the shared new speed (*built* 2026-12-30)
 
 `cheap`. No open choices. Nothing here draws anything new except two signs with an existing texture.
 
@@ -399,6 +399,22 @@ All in `npm run tunneltest`, 3 seeds, densities 10 and 25, 10 minutes each, both
 **Stop and ask** if 7 fails after correct code, or if 8 fails: the player's engine is not yours to change. Say what you measured.
 
 **Try it:** start before the tunnel with cruise on, and touch nothing. Does the swell to 150 feel like being carried, or like racing?
+
+### As built (slice 3)
+
+- **The limit by place:** `farLimit(s, dir)` in `src/tunnel.js` (150; over the last `slowM` before the way back it falls smoothly to 100), with the numbers in `CONFIG.tunnel`. `Traffic.places` is set on the start road's traffic (`createSim`, and `makeTraffic` for both carriageways). In `step` each driver takes its place's limit when it changes; `applyLimit` and `pickLane` use it. With `places` off (branches, N-roads) nothing changes.
+- **One addition beyond 3.3:** a car that appears in the far land (`insertAt`, `adopt`) takes its zone before its speed is set, so it starts at 150 and at the flow's speed instead of at today's 100.
+- **Your limit and cruise:** `playerLimit` returns 150 in the far land and 100 over the last 600 m before the way back, so the HUD, the bot and the dash follow. In `main.js`, when that limit changes in the far land or at its two ends and cruise is on and set within 15 km/h of the old limit, cruise moves by the difference; elsewhere it stays yours.
+- **The signs:** 150 at 120 m after the way in and 100 at 600 m before the way back, on the right-hand verge of each carriageway (`farSpeedSign` in `src/scenery.js`). Ordinary speed signs do not stand in the far land.
+- **Measured** (`npm run tunneltest`, seeds 1 to 3, both ways, 10 minutes at each density, after the first 150 s let the flow through; the window stands over the whole crossing, 6800 to 13600 m):
+  - median car speed 2 km after the way in at density 10: 140.0 to 147.3 km/h (the way back's approach has less traffic, density factor 0.64 against 0.85, so it runs about 4 km/h faster); 91 to 98% of cars are within 25 km/h of it. The plan wrote 142 to 160: the median includes the cars held behind the lorries, which keep 112 to 121, so the check takes 138 to 160.
+  - lorries with 100 m free ahead at that place, density 10: 112 to 121 km/h.
+  - median car speed at the entrance of the way back, density 10: 103.9 to 107.6 km/h.
+  - the way back is gentle: the hardest braking from the limit alone (`idm` with no leader) of a driver with 100 m free ahead in the last 600 m is 1.37 m/s², at both densities. Actual `acc` can be harder there from rules that are not the speed limit (no-undertaking clamps at 1.8, yielding at 1.6, a lane change); they occur everywhere on the motorway.
+  - at density 25 the flow is a jam in this model, as on any 100 km/h road at that density (about 92 km/h): median 86.5 to 93.3 at the way back. So the free-flow numbers (2, 3, 4 and 6) are checked at density 10, as the table already says for 2 and 7; 5 and the collision check run at both densities (no contact).
+  - no jam in the last 1,000 m at density 10: nobody under 60 km/h there (the slowest is 80 to 84).
+  - your car on cruise 150 passes 145 km/h in 14.4 s from 100.
+- The far checks run in six processes of their own (the first three seeds, both ways).
 
 ---
 

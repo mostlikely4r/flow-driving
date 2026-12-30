@@ -30,7 +30,7 @@
 // mirror passes stop drawing the whole motorway. (Measured 2026-11: the three
 // mirror passes were 793 of 1302 draw calls at density 25.)
 import * as THREE from 'three';
-import { pickVehicleLook, isCar, lampSig, wheelState, farPaint2 } from './vehicles.js';
+import { pickVehicleLook, isCar, isCamper, lampSig, wheelState, farPaint2 } from './vehicles.js';
 import { farBody } from './farCars.js';
 import { carGeometry, carMaterial, carEmitters, contactShadowGeometry, contactShadowMaterial, shadowScale, NEAR_M, FAR_M } from './carBody.js';
 import { kindsOf, workGeometry, workMaterial, workEmitters, workShadow, HITCH } from './workBody.js';
@@ -97,13 +97,15 @@ export class VehicleInstances {
   /** A pose-only visual for one vehicle, plus its batches. Returns the visual. */
   add(veh, look, rng) {
     const variant = veh.variant;
-    const pick = pickVehicleLook(variant, rng, look ? { color: look.color } : {});
+    const camper = isCamper(variant, look, veh.id ?? 0);
+    const pick = pickVehicleLook(variant, rng, camper ? { camper: true } : look ? { color: look.color } : {});
     const front = new THREE.Object3D();
     front.rotation.order = 'YXZ';
     const vis = {
       variant,
       look,
       pick,
+      camper, // F-48 build C: the white camper, in both worlds
       instanced: true,
       root: new THREE.Object3D(), // only the visible flag: nothing is in the scene graph
       front,
@@ -127,7 +129,7 @@ export class VehicleInstances {
       trailerBodies: null, // and its trailer: { now, far }, each { part, em } (far null: it keeps today's)
     };
     const sigWork = lampSig(variant, look?.lights);
-    const now = kindsOf(variant, sigWork, pick, vis.plate), then = kindsOf(variant, sigWork, pick, vis.plate, true);
+    const now = kindsOf(variant, sigWork, pick, vis.plate, false, camper), then = kindsOf(variant, sigWork, pick, vis.plate, true, camper);
     if (isCar(variant)) {
       const low = !!look?.low && variant !== 'caravan';
       const tint = !!look?.tint;
@@ -138,7 +140,7 @@ export class VehicleInstances {
     } else {
       vis.wheels = wheelState(workGeometry(now.front, 'near'));
       const work = (k, paint2) => ({ part: this.workPart(k, front), em: workEmitters(k), base: workGeometry(k, 'near').userData.wheelbase, paint2 });
-      vis.bodies = { now: work(now.front, vis.colors.paint2), far: then.front === now.front ? null : work(then.front, new THREE.Color(farPaint2(variant, sigWork, pick, vis.plate))) };
+      vis.bodies = { now: work(now.front, vis.colors.paint2), far: then.front === now.front ? null : work(then.front, new THREE.Color(farPaint2(variant, sigWork, pick, vis.plate, camper))) };
     }
     vis.emFront = vis.bodies.now.em;
     vis.parts.push(vis.bodies.now.part);

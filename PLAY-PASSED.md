@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-23 · The N-road: cyclists, and onto another motorway
+- from: Q-24
+- plan: docs/specs/F-31-nroad.md
+- added: 2026-12-29
+- demo: nroad-cyclists
+- passed: 2026-12-29
+
+`?scenario=nroad`. Up the exit, round the roundabout and along the N-road: do the cyclists and tractors beside it look at home, by day and
+at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
+arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
+
 ## P-25 · The train: its sound, trains the other way, and freight
 - from: Q-49
 - plan: docs/specs/F-49-train.md

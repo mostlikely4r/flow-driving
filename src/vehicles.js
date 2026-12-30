@@ -50,8 +50,12 @@ const TRUCK_TRAILERS = [['box', 4], ['curtain', 4], ['reefer', 2]];
 // F-48: the containers and boxes of the future's vans and lorries, by number plate (no draw from anyone's rng)
 const FAR_BOX = [0x2f6f9f, 0xd4d2c8, 0xb0843a, 0x5b7a58, 0x8e3f36, 0x87929a, 0xa9a6cf, 0xd4d2c8];
 const FAR_TANK = 0xdde2e5;
+/** F-48 build C: one ordinary van in eight (id ≡ 3 mod 8) is the holiday camper; a van with a look never is. */
+export const isCamper = (variant, look, id) => variant === 'van' && !look && ((id % 8) + 8) % 8 === 3;
+
 /** The second paint in the far land: a van's firm's colour if it has one, a container's, or the milk tank's. */
-export function farPaint2(variant, sig, pick, plate) {
+export function farPaint2(variant, sig, pick, plate, camper = false) {
+  if (camper) return pick.paint2;
   if (variant === 'truck' && pick.trailerKind === 'reefer') return FAR_TANK;
   if (variant === 'truck' || variant === 'rigid') return FAR_BOX[plate % FAR_BOX.length];
   return variant === 'van' && sig !== 'rack' ? FAR_BOX[plate % FAR_BOX.length] : pick.paint2 ?? pick.color;
@@ -68,7 +72,7 @@ export function pickVehicleLook(variant, rng, opts = {}) {
   // rng stream per vehicle exactly what it was before the look was applied
   const rolled = pickWeighted(rng, variant === 'truck' || variant === 'rigid' ? TRUCK_CAB : CAR_COLORS);
   const farm = variant === 'tractor' || variant === 'tractorcart';
-  const color = opts.color ?? (farm ? pickWeighted(rng, TRACTOR) : rolled);
+  const color = opts.color ?? (farm ? pickWeighted(rng, TRACTOR) : opts.camper ? 0xecebe4 : rolled);
   const flatPaint = variant === 'truck' || variant === 'rigid' || variant === 'van';
   let paint2 = null;
   let trailerKind = null;
@@ -113,9 +117,9 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   const plate = opts.plate ?? 0;
   const roll = new THREE.Vector3(), lean = new THREE.Vector2(); // (lean: how far the body pitches and rolls over its wheels)
   const root = new THREE.Group();
-  const car = isCar(variant), far = !!opts.far;
-  const kinds = kindsOf(variant, lampSig(variant, opts.lights), v, plate, far);
-  const paint2 = far ? farPaint2(variant, lampSig(variant, opts.lights), v, plate) : v.paint2 ?? v.color;
+  const car = isCar(variant), far = !!opts.far, camper = !!opts.camper;
+  const kinds = kindsOf(variant, lampSig(variant, opts.lights), v, plate, far, camper);
+  const paint2 = far ? farPaint2(variant, lampSig(variant, opts.lights), v, plate, camper) : v.paint2 ?? v.color;
   let made, emFront;
   if (car) {
     const low = !!opts.low && variant !== 'caravan';

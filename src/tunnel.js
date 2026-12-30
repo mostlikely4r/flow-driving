@@ -4,6 +4,7 @@
 // `CONFIG.tunnels` off, there is no tunnel and every function here says so.
 //
 // The sim reads this file, so it knows places and never the world: `worldAt` is told yours.
+import { CONFIG } from './config.js';
 import { clamp, smooth01 } from './util.js';
 
 export const TUNNEL = {
@@ -45,6 +46,18 @@ export function tunnelAt(s) {
 
 /** Is s in the far land, between the two hills? */
 export const inFarLand = (s) => s >= TUNNEL.b && s < TUNNEL.c && on(s);
+
+/**
+ * F-48 slice 3: the limit (km/h) that applies at s going `dir` (1: along s, -1: the other
+ * carriageway): null outside the far land and with the tunnels off. In the far land it is
+ * `farKmh`; over the last `slowM` before the way back it falls smoothly to `homeKmh`.
+ */
+export function farLimit(s, dir) {
+  if (!CONFIG.tunnels || !inFarLand(s)) return null;
+  const T = CONFIG.tunnel;
+  const left = dir > 0 ? TUNNEL.c - s : s - TUNNEL.b; // metres to the end this direction leaves by
+  return left >= T.slowM ? T.farKmh : T.homeKmh + ((T.farKmh - T.homeKmh) * left) / T.slowM;
+}
 
 /** Does [a, b] reach into the stretch that is kept clear? */
 export const nearTunnel = (a, b = a) => a < TUNNEL.clearB && b > TUNNEL.clearA && on(TUNNEL.a);
