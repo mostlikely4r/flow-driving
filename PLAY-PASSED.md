@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-24 · Wheels that turn
+- from: Q-53
+- plan: docs/specs/F-36-wheels.md
+- added: 2026-12-29
+- demo: wheels
+- passed: 2026-12-29
+
+`?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
+come in at the right moment, and do the front wheels follow the ring? (Your own
+front wheels steer too, but the chase view hides them behind the car.)
+
 ## P-23 · The N-road: cyclists, and onto another motorway
 - from: Q-24
 - plan: docs/specs/F-31-nroad.md

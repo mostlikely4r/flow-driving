@@ -11,16 +11,17 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 `npm run dev`, menu, "Start before the tunnel", cruise on (C) and touch nothing. Does the swell to 150 out of the hill feel like being carried, or like racing? Then the way back: does it come down to 100 gently, and is it over by the time you enter the tube? The signs stand on both verges, 150 after the hill and 100 before the second tunnel.
 
+## Passed
+
 ## P-36 · The N-road of the future
 - from: Q-77
 - plan: docs/specs/F-48-nroad-and-hill.md
 - added: 2026-12-30
 - demo: future-nroad
+- passed: 2026-12-30
 
 `npm run dev -- --open "/?tunnel=exit"`, take the exit and drive past the first roundabout. Does it feel like the same country, later?
 Do the planters make the road feel narrow, or calm? Can you read the lines, the brake lights and the limit signs as easily as on asphalt?
-
-## Passed
 
 ## P-34 · The camper, in both worlds
 - from: Q-74
@@ -114,14 +115,3 @@ this slice, yours too: the wedges come next, and your answer decides how.
 
 `?scenario=drift`, then 5 minutes of free play at your usual density. Do the cars look steered? Is the drift too much, too little or too
 regular? Can you still tell who is about to change lane? Do you see the car behind the lorry look past it?
-
-## P-24 · Wheels that turn
-- from: Q-53
-- plan: docs/specs/F-36-wheels.md
-- added: 2026-12-29
-- demo: wheels
-- passed: 2026-12-29
-
-`?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
-come in at the right moment, and do the front wheels follow the ring? (Your own
-front wheels steer too, but the chase view hides them behind the car.)
