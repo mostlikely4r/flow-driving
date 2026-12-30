@@ -968,11 +968,15 @@ come before any 3D: mockups/F-48-future-cars.html.
 Built 2026-12-30, slice 2A (Q-63): the everyday cars of the future, after the pictures the user chose. The orange wedge (hatch), the green teardrop with its
 wing (saloon), a one-box in glass (estate and SUV) and the container van. The same drivers in the same colours with the same lamps: only the
 body changes, just before the end of the tube. Yours is the estate, with two ochre grips instead of a wheel, a long strip of figures and a glass roof.
-Lorries, caravans and the rare ones still look like today (Q-70, Q-71).
+Caravans and the rare ones still look like today (Q-73, Q-71).
 
 Specced 2026-12-30, slice 2B ([docs/specs/F-48-freight.md](docs/specs/F-48-freight.md)), from drawings the user said yes to: lorries with square
 containers, a low cab or a milk tank (Q-72), a six-wheeled car with its caravan and an open-backed estate with a home on a trailer (Q-73), and a camper you can
 follow from one world to the other (Q-74).
+
+Built 2026-12-30, slice 2B build A (Q-72): the lorries. A lorry keeps its driver and its colour and comes out with five square containers in a trough, sometimes
+with one place empty, with two large boxes behind a low cab and a bellows between them, or with a milk tank; the rigid carries three containers. The big lamps
+sit in the beam at the back. In both worlds one cab in ten is now ochre.
 
 Built 2026-12-30, slice 4 (Q-65): the airliner, one thick wing of 90 m with lit decks along its front and a door for cars under its tail. Out of the hill its
 shadow crosses you first, then it comes over at 110 m and climbs away ahead; the sound arrives after it. Later trips have it one time in six, higher and to the side.

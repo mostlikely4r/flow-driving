@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-72 · The tunnel to the future, slice 2B, build A: the lorries · build
-- state: in progress
-- who: strong
-- after: Q-63
-- backlog: F-48
-- plan: docs/specs/F-48-freight.md
-- added: 2026-12-30
-
-Strong: new shapes and a bellows judged by eye in motion, and trailers that change body in the tunnel.
-
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
 - who: strong
@@ -230,6 +220,18 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-72 · The tunnel to the future, slice 2B, build A: the lorries · build
+- state: done
+- done: 2026-12-30
+- who: strong
+- after: Q-63
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+Five containers in a trough (sometimes four), a low cab with two boxes and a bellows, a milk tank, and the rigid with three containers; trailers change in the tunnel too
+([plan](docs/specs/F-48-freight.md)).
 
 ## Q-65 · The tunnel to the future, slice 4: the airliner, and what stayed old · build
 - state: done

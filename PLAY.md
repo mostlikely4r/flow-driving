@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-31 · The lorries of the future
+- from: Q-72
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+- demo: future-lorries
+
+`npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from
+afar? Caravans and campers are still today's.
+
 ## P-30 · The airliner over the hill, and what stayed old
 - from: Q-65
 - plan: docs/specs/F-48-tunnel.md

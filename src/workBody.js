@@ -18,27 +18,39 @@
 // A trailer's origin is its king pin (the caravan's: its hitch), as before.
 import * as THREE from 'three';
 import { HITCH } from './variants.js';
+import { FAR_LORRIES, farTrailer, farLorryInfo, buildFarLorry, paintFarLorry, farLorryLamps, farLorryShadow, farLorrySide } from './farLorries.js';
+import {
+  L, P_BODY, P_WHEEL, P_DARK, P_PAINT, P_BODY2, P_TRIM, P_CHROME, P_PAINT2,
+  P_THIGH_L, P_SHIN_L, P_THIGH_R, P_SHIN_R, P_SKIN, P_HEADLAMP, P_SHOE_L, P_SHOE_R, P_TAILLAMP, P_BEACON,
+} from './workParts.js';
 import { curve, canvas2d, plateAtlas, contactShadowGeometry, contactShadowMaterial, setWheelbase, WHEEL_VERT, WHEEL_NORMAL, WHEEL_BEGIN, WHEEL_FRAG } from './carBody.js';
-
-// Parts of the merged geometry (the aPart attribute)
-const P_BODY = 0, P_WHEEL = 1, P_DARK = 2, P_PAINT = 3, P_BODY2 = 4, P_TRIM = 5, P_CHROME = 6, P_PAINT2 = 7;
-// (F-31, the parallel road's) a cyclist's thighs and shins, left and right, which the
-// vertex shader puts between hip, knee and pedal; skin, lamps, shoes, the beacon
-const P_THIGH_L = 8, P_SHIN_L = 9, P_THIGH_R = 10, P_SHIN_R = 11, P_SKIN = 12, P_HEADLAMP = 13, P_SHOE_L = 14, P_SHOE_R = 15, P_TAILLAMP = 16, P_BEACON = 17;
 
 /** The kinds drawn here: a van (plain or the bestelbus with its rack), the lorry's
  * tractor and its three trailers, the rigid lorry, and the caravan behind its car.
- * `van:far`: the future's container van (F-48). */
-export const WORK_KINDS = ['van', 'van:rack', 'van:far', 'van:far:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper'];
+ * `van:far`: the future's container van; FAR_LORRIES: its lorries (F-48). */
+export const WORK_KINDS = ['van', 'van:rack', 'van:far', 'van:far:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper', ...FAR_LORRIES];
 
 /** The articulation (variants.js: the crash bodies use it too, without Three.js). */
 export { HITCH };
 
+/**
+ * The two parts a vehicle is drawn as, which go together: { front, trailer }. `pick` is its vehicles.js pick, `far`
+ * asks for the far land's. A front that is a car is null here, and so is a trailer it does not have; a trailer
+ * without a far form keeps today's.
+ */
+export function kindsOf(variant, sig, pick, plate, far = false) {
+  const t = pick.trailerKind;
+  return {
+    front: frontKind(variant, sig, far, t),
+    trailer: t ? (far && farTrailer(t, plate)) || `trailer:${t}` : null,
+  };
+}
+
 /** The kind for a vehicle's front body (cars are not drawn here). `far`: as it looks in the far land. */
-export function frontKind(variant, sig, far = false) {
+export function frontKind(variant, sig, far = false, trailerKind = null) {
   if (variant === 'van') return (far ? 'van:far' : 'van') + (sig === 'rack' ? ':rack' : '');
-  if (variant === 'truck') return 'tractor';
-  if (variant === 'rigid') return 'rigid';
+  if (variant === 'truck') return !far ? 'tractor' : trailerKind === 'curtain' ? 'tractor:low' : 'tractor:far';
+  if (variant === 'rigid') return far ? 'rigid:far' : 'rigid';
   if (variant === 'bike') return 'bike';
   if (variant === 'tractor' || variant === 'tractorcart') return 'farm';
   return null;
@@ -480,13 +492,16 @@ function buildTipper(A, d) {
   for (const s of [1, -1]) for (const z of [-4.1, -5.2]) A.wheel(d, s * 0.9, 0.5, z, 0.5, 0.42);
 }
 
+const isFarLorry = (kind) => FAR_LORRIES.includes(kind);
+
 const geoCache = new Map();
 /** The merged geometry of one kind, near or far. */
 export function workGeometry(kind, lod) {
   const key = `${kind}:${lod}`;
   if (geoCache.has(key)) return geoCache.get(key);
   const A = new Acc(), d = LOD[lod];
-  if (kind === 'van' || kind === 'van:rack') buildVan(A, d, kind === 'van:rack');
+  if (isFarLorry(kind)) buildFarLorry(A, d, kind);
+  else if (kind === 'van' || kind === 'van:rack') buildVan(A, d, kind === 'van:rack');
   else if (kind.startsWith('van:far')) buildFarVan(A, d, kind === 'van:far:rack');
   else if (kind === 'tractor') buildTractor(A, d);
   else if (kind === 'rigid') buildRigid(A, d);
@@ -520,7 +535,7 @@ export function workExtent(kind) {
 // ---------------------------------------------------------------- the kinds
 // proj: the projection (side from zMin over SL metres, SH high; front and rear HW
 // either side of the centre line), PX pixels a metre along the side.
-// arch: the wheel arches cut out of the body [z1, z2, centre y, radius].
+// arch: the wheel arches cut out of the body [z1, z2, centre y, radius]; arch2: a third and a fourth.
 const KINDS = {
   van: { proj: [-3.0, 6.0, 2.7, 1.1], PX: 110, arch: [VAN.f - 0.85, VAN.r + 1.15, 0.34, 0.41], rim: [0.32, 0.33, 0.35], front: 2.95, rear: -2.95 },
   tractor: { proj: [-3.1, 6.2, 4.0, 1.35], PX: 100, arch: [2.15, -1.45, 0.52, 0.58], rim: [0.6, 0.61, 0.63], front: 3.05, rear: 0.75 },
@@ -532,10 +547,12 @@ KINDS['van:far'] = KINDS['van:far:rack'] = { ...KINDS.van, arch: [VAN.f - FAR_VA
 KINDS.bike = { proj: [-1, 2, 2, 0.4], PX: 32, arch: [99, 99, 0, 0], rim: [0.5, 0.5, 0.5], front: 0.46, rear: -0.78 };
 KINDS.farm = { proj: [-2.3, 4.6, 3.0, 1.1], PX: 90, arch: [99, 99, 0, 0], rim: [0.62, 0.5, 0.06], front: 2.05, rear: -2.2 };
 KINDS['trailer:tipper'] = { proj: [-6.7, 6.8, 2.6, 1.25], PX: 60, arch: [99, 99, 0, 0], rim: [0.5, 0.42, 0.08], front: -1.0, rear: -6.6 };
+for (const k of FAR_LORRIES) KINDS[k] = farLorryInfo(k, KINDS[k.split(':')[0]]);
 const kindInfo = (kind) => KINDS[kind] || KINDS[kind.startsWith('van') ? 'van' : kind === 'trailer:caravan' ? 'caravan' : kind.startsWith('trailer') ? 'trailer' : kind];
 
 /** The contact shadow under one part: [width, length, centre z]. */
 export function workShadow(kind) {
+  if (isFarLorry(kind)) return farLorryShadow(kind);
   if (kind.startsWith('van')) return [2.5, 6.3, 0];
   if (kind === 'tractor') return [3.0, 6.4, 0];
   if (kind === 'rigid') return [3.0, 10.6, 0];
@@ -547,11 +564,7 @@ export function workShadow(kind) {
 }
 
 // ---------------------------------------------------------------- lamps
-// A lamp: k (head, tail, ind, marker), view (front, rear or side), x (z on the side)
-// and y of its centre, w and h; drawn on both sides unless `mid`. `em` are the glow
-// emitters (TrafficView.glowPart): [x, y, size, z?], the z defaulting to just off the face.
-const L = (k, view, x, y, w, h, em, o = {}) => ({ k, view, x, y, w, h, em, ...o });
-
+// (what a lamp is: `L` in workParts.js)
 function cabFrontLamps(fz, w) {
   return [
     L('head', 'front', w - 0.32, 1.02, 0.44, 0.17, [[w - 0.32, 1.02, 1.1]]),
@@ -572,7 +585,14 @@ function sideMarkers(zA, zB, step, y) {
   for (let z = zA; z > zB; z -= step) out.push(L('marker', 'side', z, y, 0.1, 0.05, [], { sideEm: 0.6 }));
   return out;
 }
+/** For tools/carcheck.js: m2 of a kind's tail lamps and indicators, by the side they are seen from. */
+export function workLampAreas(kind) {
+  const out = {};
+  for (const l of lampsOf(kind)) if (l.k === 'tail' || l.k === 'ind') out[`${l.view} ${l.k}`] = (out[`${l.view} ${l.k}`] || 0) + l.w * l.h * (l.mid ? 1 : 2);
+  return out;
+}
 function lampsOf(kind) {
+  if (isFarLorry(kind)) return farLorryLamps(kind);
   if (kind.startsWith('van:far')) {
     return [
       L('head', 'front', 0.5, 0.6, 0.44, 0.145, [[0.5, 0.6, 1]]),
@@ -616,10 +636,10 @@ const emCache = new Map();
 export function workEmitters(kind) {
   if (emCache.has(kind)) return emCache.get(kind);
   const K = kindInfo(kind), em = [];
-  const hw = SIDE_W[kind] ?? (kind.startsWith('van') ? VAN.w : TRAILER.w);
+  const hw = isFarLorry(kind) ? farLorrySide(kind) : SIDE_W[kind] ?? (kind.startsWith('van') ? VAN.w : TRAILER.w);
   for (const l of lampsOf(kind)) {
     if (l.view === 'side') {
-      for (const s of [1, -1]) {
+      if (l.sideEm) for (const s of [1, -1]) {
         const k = l.k === 'ind' ? (s > 0 ? 'indL' : 'indR') : l.k;
         em.push({ kind: k, pos: new THREE.Vector3(s * (hw + 0.03), l.y, l.x), dir: new THREE.Vector3(s, 0, 0), size: l.sideEm });
       }
@@ -936,7 +956,8 @@ function texOf(ctx, srgb) {
 function workTextures(kind) {
   if (texCache.has(kind)) return texCache.get(kind);
   const S = new Sheet(kind);
-  if (kind.startsWith('van:far')) paintFarVan(S);
+  if (isFarLorry(kind)) paintFarLorry(S, kind);
+  else if (kind.startsWith('van:far')) paintFarVan(S);
   else if (kind.startsWith('van')) paintVan(S, kind === 'van:rack');
   else if (kind === 'tractor') paintCab(S, 3.05, 1.24);
   else if (kind === 'rigid') paintRigid(S);
@@ -964,7 +985,7 @@ export function paintAllWork() {
 // ---------------------------------------------------------------- material
 const GLSL = `
 uniform sampler2D tCol, tEmi, tMat, tPlate;
-uniform vec4 uProj, uArch, uPlateR, uPlateF;
+uniform vec4 uProj, uArch, uArch2, uPlateR, uPlateF;
 uniform vec3 uRim, uTailC, uIndC, uHeadC, uMarkC;
 uniform float uHead, uMarker, uReflect;
 varying vec3 vP, vN, vPaint2; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;
@@ -1008,6 +1029,7 @@ export function workMaterial(kind, { color = 0xffffff, inst = true, lamps = null
     tPlate: { value: plateAtlas() },
     uProj: { value: new THREE.Vector4(...K.proj) },
     uArch: { value: new THREE.Vector4(...K.arch) },
+    uArch2: { value: new THREE.Vector4(...(K.arch2 || [99, 99, 0, 0])) },
     uPlateR: { value: tx.plates.rear },
     uPlateF: { value: tx.plates.front },
     uRim: { value: new THREE.Vector3(...K.rim) },
@@ -1116,11 +1138,13 @@ else if (vPart > 7.5) {
   else if (vPart < 13.5) { col = vec3(.5); lamp.z = 1.; }
   else if (vPart < 15.5) { col = vec3(.02); wRough = .7; }
   else if (vPart < 16.5) { col = vec3(.25, .01, .01); lamp.x = 1.; }
-  else { col = vec3(.5, .18, .01); wRough = .15; beacon = max(vLamp.y, vLamp.z); }
+  else if (vPart < 17.5) { col = vec3(.5, .18, .01); wRough = .15; beacon = max(vLamp.y, vLamp.z); }
+  else { col = vec3(.04, .041, .046); wRough = .7; }
 }
 else if (vPart > 6.5) { col = vPaint2; }
 else {
-  if (abs(vP.x) > .45 && (distance(vP.zy, vec2(uArch.x, uArch.z)) < uArch.w || distance(vP.zy, vec2(uArch.y, uArch.z)) < uArch.w)) discard;
+  if (abs(vP.x) > .45 && (distance(vP.zy, vec2(uArch.x, uArch.z)) < uArch.w || distance(vP.zy, vec2(uArch.y, uArch.z)) < uArch.w
+    || distance(vP.zy, vec2(uArch2.x, uArch2.z)) < uArch2.w || distance(vP.zy, vec2(uArch2.y, uArch2.z)) < uArch2.w)) discard;
   project();
   if (vPart > 4.5) { // trim: dark plastic, carrying only the plate and the lamps painted on it
     col = cPlate ? cC.rgb : vec3(.03, .032, .035); wRough = cPlate ? .45 : .6; wMetal = 0.;

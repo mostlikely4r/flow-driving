@@ -20,8 +20,8 @@
 // Counts are compacted every frame: TrafficView poses the cars it wants drawn and
 // writes them in order, so a car out of range is simply not written.
 //
-// F-48: a car or a van has two front bodies, today's and the far land's, and `wear` picks
-// the one it is written with. It stays the same vehicle: pose, paint, lamps and wheels.
+// F-48: a vehicle has two front bodies, today's and the far land's, and a lorry two trailers; `wear`
+// picks what it is written with. It stays the same vehicle: pose, paint, lamps and wheels.
 //
 // Every batch has two sets. The main set holds every car in the 1700/1100 m range
 // and sits on LAYER_TRAFFIC. The mirror set holds only the cars near enough to
@@ -33,7 +33,7 @@ import * as THREE from 'three';
 import { pickVehicleLook, isCar, lampSig, wheelState, farPaint2 } from './vehicles.js';
 import { farBody } from './farCars.js';
 import { carGeometry, carMaterial, carEmitters, contactShadowGeometry, contactShadowMaterial, shadowScale, NEAR_M, FAR_M } from './carBody.js';
-import { frontKind, workGeometry, workMaterial, workEmitters, workShadow, HITCH } from './workBody.js';
+import { kindsOf, workGeometry, workMaterial, workEmitters, workShadow, HITCH } from './workBody.js';
 
 // Layers: the main-view instances and the mirror-only ones are on layers of their
 // own, and each camera looks at exactly one of them (plus the world on layer 0),
@@ -124,7 +124,10 @@ export class VehicleInstances {
       parts: [],
       far: false, // which body it wears...
       bodies: null, // ...of these: { now, far }, each { part, em, base, paint2 }
+      trailerBodies: null, // and its trailer: { now, far }, each { part, em } (far null: it keeps today's)
     };
+    const sigWork = lampSig(variant, look?.lights);
+    const now = kindsOf(variant, sigWork, pick, vis.plate), then = kindsOf(variant, sigWork, pick, vis.plate, true);
     if (isCar(variant)) {
       const low = !!look?.low && variant !== 'caravan';
       const tint = !!look?.tint;
@@ -133,22 +136,22 @@ export class VehicleInstances {
       const far = farBody(variant);
       vis.bodies = { now: this.carBody(variant, front, low, sig, tint), far: far && this.carBody(far, front, low, sig, tint) };
     } else {
-      const sig = lampSig(variant, look?.lights), kind = frontKind(variant, sig), farKind = frontKind(variant, sig, true);
-      vis.wheels = wheelState(workGeometry(kind, 'near'));
+      vis.wheels = wheelState(workGeometry(now.front, 'near'));
       const work = (k, paint2) => ({ part: this.workPart(k, front), em: workEmitters(k), base: workGeometry(k, 'near').userData.wheelbase, paint2 });
-      vis.bodies = { now: work(kind, vis.colors.paint2), far: farKind === kind ? null : work(farKind, new THREE.Color(farPaint2(variant, sig, pick, vis.plate))) };
+      vis.bodies = { now: work(now.front, vis.colors.paint2), far: then.front === now.front ? null : work(then.front, new THREE.Color(farPaint2(variant, sigWork, pick, vis.plate))) };
     }
     vis.emFront = vis.bodies.now.em;
     vis.parts.push(vis.bodies.now.part);
-    if (pick.trailerKind) {
-      const kind = `trailer:${pick.trailerKind}`;
+    if (now.trailer) {
       const h = HITCH[variant] || HITCH.truck;
       vis.trailer = new THREE.Object3D();
       vis.trailer.rotation.order = 'YXZ';
-      vis.emTrailer = workEmitters(kind);
       vis.hitchZ = h.hitchZ;
       vis.axleDist = h.axleDist;
-      vis.parts.push(this.workPart(kind, vis.trailer));
+      const hung = (k) => ({ part: this.workPart(k, vis.trailer), em: workEmitters(k) });
+      vis.trailerBodies = { now: hung(now.trailer), far: then.trailer === now.trailer ? null : hung(then.trailer) };
+      vis.emTrailer = vis.trailerBodies.now.em;
+      vis.parts.push(vis.trailerBodies.now.part);
     }
     if (!this.shadow) this.makeShadow();
     veh.vis = vis;
@@ -162,16 +165,23 @@ export class VehicleInstances {
     return { part: this.part(key, obj, near, carGeometry(body, low, 'far'), this.mats.get(key), false, [w, l, 0]), em: carEmitters(body, low, sig), base: near.userData.wheelbase, paint2: null };
   }
 
-  /** F-48: today's body or the far land's (a vehicle without one keeps what it has). */
+  /** F-48: today's body or the far land's, front and trailer in one go (a part without one keeps what it has). */
   wear(vis, far) {
-    const b = vis.bodies;
-    if (!b.far || vis.far === far) return;
+    const b = vis.bodies, t = vis.trailerBodies;
+    if ((!b.far && !t?.far) || vis.far === far) return;
     vis.far = far;
-    const { part, em, base, paint2 } = far ? b.far : b.now;
-    vis.parts[0] = part;
-    vis.emFront = em;
-    vis.wheels.base = base;
-    if (paint2) vis.colors.paint2 = paint2;
+    if (b.far) {
+      const { part, em, base, paint2 } = far ? b.far : b.now;
+      vis.parts[0] = part;
+      vis.emFront = em;
+      vis.wheels.base = base;
+      if (paint2) vis.colors.paint2 = paint2;
+    }
+    if (t?.far) {
+      const { part, em } = far ? t.far : t.now;
+      vis.parts[1] = part;
+      vis.emTrailer = em;
+    }
   }
 
   workPart(kind, obj) {

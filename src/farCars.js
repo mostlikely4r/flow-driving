@@ -14,7 +14,8 @@ export const isFar = (body) => body.startsWith('far:');
 export const farBody = (variant) => (FAR_CARS.includes(`far:${variant}`) ? `far:${variant}` : null);
 
 const DARK = '#1b1b20', FRAME = '#0b0e10', SEAM = 'rgba(0,0,0,.7)';
-const AMBER = ['#8d8648', '#4f4c25', '#23240f'], BLUE = ['#5b8aa3', '#2c4c5c', '#101d23'];
+const AMBER = ['#8d8648', '#4f4c25', '#23240f'];
+export const BLUE = ['#5b8aa3', '#2c4c5c', '#101d23'];
 
 // ---------------------------------------------------------------- the glass one-box: estate and SUV
 // v is a share of the height above `lift`, u a share of the length (the drawing's own measure)

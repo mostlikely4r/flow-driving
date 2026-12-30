@@ -1,6 +1,6 @@
 # F-48 slice 2B: lorries, caravans and campers of the future (spec)
 
-Date: 2026-12-30. Status: ready to build, in three builds: A (Q-72), B (Q-73), C (Q-74). Backlog: F-48.
+Date: 2026-12-30. Status: build A (Q-72) built 2026-12-30, waits for a try; B (Q-73) and C (Q-74) ready to build. Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md), slice 2; its "Rules for all slices" hold here too. Drawings to scale, with every size:
 [mockups/F-48-future-freight.html](../../mockups/F-48-future-freight.html). In it `x` is metres from the nose and `y` metres up; end views show half the
 width, from the middle.
@@ -70,32 +70,32 @@ home at 3.00 m high, and a bit more ochre among the cabs.
 
 ---
 
-## Build A: the lorries (Q-72, `strong`)
+## Build A: the lorries (Q-72, `strong`, *built* 2026-12-30)
 
 Strong: new shapes and a bellows judged by eye in motion, and the change of a whole combination.
 
-1. **Trailers change too.** `vis.trailerBodies = { now, far }`, each `{ part, em }`; `wear` swaps `parts[1]` and `emTrailer` in the same call as the front. A vehicle
+1. *built* **Trailers change too.** `vis.trailerBodies = { now, far }`, each `{ part, em }`; `wear` swaps `parts[1]` and `emTrailer` in the same call as the front. A vehicle
    without a far trailer keeps its own (the farm cart). `createVehicleVisual` takes the far trailer with `opts.far`. `crashView.warm` makes a far copy of every
    variant that has one, not only of vans and cars.
-2. **Which front goes with which load** is one function beside `frontKind`, with the pick's trailer kind and the plate as input. Everyone asks it: `add`,
+2. *built* **Which front goes with which load** is one function beside `frontKind`, with the pick's trailer kind and the plate as input. Everyone asks it: `add`,
    `createVehicleVisual`, `warm`. Build B extends it.
-3. **More than two axles.** A second arch uniform for a third and fourth axle, off by default. Today's bodies must look the same: compare stills of a van and a rigid
+3. *built* **More than two axles.** A second arch uniform for a third and fourth axle, off by default. Today's bodies must look the same: compare stills of a van and a rigid
    before and after.
-4. **The cab** of the rigid, the containers and the tank: one shape, once at x 0–2.45 and once to 2.60, as drawn. One slanted windscreen, a trapezium for a side window, the
+4. *built* **The cab** of the rigid, the containers and the tank: one shape, once at x 0–2.45 and once to 2.60, as drawn. One slanted windscreen, a trapezium for a side window, the
    ridge up to the load, the orange fin. The frame has the cab's own colour, so a white lorry has a white trough.
-5. **The containers.** Three on the rigid, five on the trailer. Silver frame, a pressed cross with a round boss on each side and on the last one's back. The first, third and
+5. *built* **The containers.** Three on the rigid, five on the trailer. Silver frame, a pressed cross with a round boss on each side and on the last one's back. The first, third and
    fifth take the second paint (`FAR_BOX` in `src/vehicles.js` by plate, with the drawing's lilac `#a9a6cf` in it); the second and fourth are painted, one green and one blue.
    The cross is painted, with a light and a dark edge, so it costs no triangles.
-6. **An empty place** (*extra*): when `plate % 4 === 1`, a five-container lorry has no fifth container. The trough shows its floor and the beam stays where it is, so the
+6. *built* **An empty place** (*extra*): when `plate % 4 === 1`, a five-container lorry has no fifth container. The trough shows its floor and the beam stays where it is, so the
    length does not change. It is its own kind.
-7. **The low cab.** Cab and first box are the front body, up to x 4.25. The long box is the trailer, from x 4.75. **The bellows** belongs to the trailer, dark and ribbed, and is round seen
+7. *built* **The low cab.** Cab and first box are the front body, up to x 4.25. The long box is the trailer, from x 4.75. **The bellows** belongs to the trailer, dark and ribbed, and is round seen
    from above, with its middle on the hitch at x 4.45: so it can turn without a gap. It reaches a little into the first box.
-8. **The milk tank:** a round tank on the same trough, with four silver bands and a blue line. Smooth, but not a mirror: your own headlights must not shine
+8. *built* **The milk tank:** a round tank on the same trough, with four silver bands and a blue line. Smooth, but not a mirror: your own headlights must not shine
    straight back.
-9. **The beam** at the back with its big lamps is the same on all of them, with the plate in it. Keep today's side markers and the reflecting strips.
-10. **Ochre:** in `TRUCK_CAB` in `src/vehicles.js`, `0xe0a020` goes from weight 3 to 8, so about one cab in ten is ochre, in both worlds. It changes the colour of some of
+9. *built* **The beam** at the back with its big lamps is the same on all of them, with the plate in it. Keep today's side markers and the reflecting strips.
+10. *built* **Ochre:** in `TRUCK_CAB` in `src/vehicles.js`, `0xe0a020` goes from weight 3 to 8, so about one cab in ten is ochre, in both worlds. It changes the colour of some of
     today's lorries, and nothing else.
-11. `lampsOf`, `workShadow`, `KINDS`, `SIDE_W` and `carcheck`'s `WIDTH` know the new kinds. `carcheck` also compares the lamps of every far work kind with
+11. *built* `lampsOf`, `workShadow`, `KINDS`, `SIDE_W` and `carcheck`'s `WIDTH` know the new kinds. `carcheck` also compares the lamps of every far work kind with
     today's, as it does for cars.
 
 **How we'll know:** `carcheck`; the full check, unchanged to the digit where rule 1 says so; `tunneltest`. A new check in `carcheck`: for every variant and every plate 0–15, the
@@ -103,6 +103,21 @@ front, the trailer and the solo copy have the same kinds. Stills of each lorry f
 mirror; the bellows in a lane change and on the roundabout at an exit (F-65). A crash with a lorry in the far land keeps its far body. The budgets.
 
 **Try it:** `npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from afar?
+
+**As built.** The shapes, their painting, lamps and shadows are in `src/farLorries.js`; the part numbers (`P_*`) moved to `src/workParts.js`, so both files
+can use them. `src/workBody.js` keeps the shared work. Kinds: `tractor:far`, `tractor:low`, `rigid:far`, and `trailer:far:` with `five`, `four`, `low`
+or `tank`. `kindsOf(variant, sig, pick, plate, far)` names the front and the trailer, and is the one function of step 2.
+
+- The bellows has a part of its own, `P_RUBBER`: as trim it caught the painting of the back. It has no gap in stills at 15, 29 and 40 degrees, in a lane change and on the
+  roundabout. In the sharpest turn the inner corner of the long box goes into the first box; you see one body, not a hole. Its front and back are straight, 1.1 m
+  from the hitch and inside the boxes: only the arcs at the sides can be seen (the review asked for the full circle; it would not show).
+- The beam's face leans in towards the top (0.16 m per metre) and the locks in the empty place are matt. Upright and in chrome they threw your own headlights
+  back as white spots beside the tail lamps. The lamps sit in dark surrounds, so they stand out on a red or ochre lorry too.
+- The containers are 2.68 m apart. The bosses are silver on all of them. The low cab has no fin, as drawn. All have mirrors.
+- `FAR_BOX` in `src/vehicles.js` had the same blue twice; the second is now the lilac. So one in eight of slice 2A's container vans turns lilac as well.
+- `carcheck` compares the bodies of 672 vehicles in traffic and in a crash, for every variant and plate, with the kinds they should have.
+- Measured at density 25 through both tunnels: at most 628 draw calls and 1.35 M triangles, slowest frame 51 ms. The largest new kind has 2,556 triangles near and 1,028 far.
+- The full check, six tools side by side: about 75 s, the longest being `junction`.
 
 ---
 

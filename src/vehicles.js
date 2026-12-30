@@ -10,7 +10,7 @@ import { VARIANTS } from './variants.js';
 import { pickWeighted } from './util.js';
 import { NEW_CAR_VARIANTS, makeSoloCar, carEmitters } from './carBody.js';
 import { farBody } from './farCars.js';
-import { frontKind, makeSoloWork, workEmitters, HITCH } from './workBody.js';
+import { kindsOf, makeSoloWork, workEmitters, HITCH } from './workBody.js';
 
 /** Passenger cars (and the caravan's tow car) have a car body; the rest a work body. */
 export function isCar(variant) {
@@ -37,7 +37,7 @@ const CAR_COLORS = [
   [0x3f6f7a, 2], // petrol
   [0xc9b98f, 1.5], // champagne
 ];
-const TRUCK_CAB = [[0xf2f2f2, 30], [0xa51c1c, 10], [0x1f3d7a, 10], [0x1a1a1a, 8], [0x8a9096, 8], [0x2f6b3a, 3], [0xe0a020, 3]];
+const TRUCK_CAB = [[0xf2f2f2, 30], [0xa51c1c, 10], [0x1f3d7a, 10], [0x1a1a1a, 8], [0x8a9096, 8], [0x2f6b3a, 3], [0xe0a020, 8]];
 const TRAILER = [[0xeeeeee, 35], [0x9aa0a6, 12], [0x1f4f9a, 8], [0x8f1f1f, 6], [0x2f6b3a, 5], [0xe8b020, 4], [0x333538, 6], [0xd06a1a, 3]];
 const CARAVAN = [[0xf2efe6, 6], [0xe8e4d8, 3], [0xdcd8cc, 2]];
 const VAN_STRIPE = [[0x1f5fbf, 3], [0xe0661a, 2], [0x2f8a3c, 2], [0xb3202a, 2], [0x1a1b1d, 1]];
@@ -47,10 +47,13 @@ const TRACTOR = [[0x2a6b2c, 5], [0xa3211c, 3], [0x1d4f96, 3], [0x4d5a31, 1]];
 const TIPPER = [[0x7a2a1c, 3], [0x2f5a33, 3], [0x8a8c86, 2]];
 const TRUCK_TRAILERS = [['box', 4], ['curtain', 4], ['reefer', 2]];
 
-// F-48: the containers on the future's vans, by number plate (no draw from anyone's rng)
-const FAR_BOX = [0x2f6f9f, 0xd4d2c8, 0xb0843a, 0x5b7a58, 0x8e3f36, 0x87929a, 0x2f6f9f, 0xd4d2c8];
-/** The second paint of a van in the far land: its firm's colour if it has one. */
+// F-48: the containers and boxes of the future's vans and lorries, by number plate (no draw from anyone's rng)
+const FAR_BOX = [0x2f6f9f, 0xd4d2c8, 0xb0843a, 0x5b7a58, 0x8e3f36, 0x87929a, 0xa9a6cf, 0xd4d2c8];
+const FAR_TANK = 0xdde2e5;
+/** The second paint in the far land: a van's firm's colour if it has one, a container's, or the milk tank's. */
 export function farPaint2(variant, sig, pick, plate) {
+  if (variant === 'truck' && pick.trailerKind === 'reefer') return FAR_TANK;
+  if (variant === 'truck' || variant === 'rigid') return FAR_BOX[plate % FAR_BOX.length];
   return variant === 'van' && sig !== 'rack' ? FAR_BOX[plate % FAR_BOX.length] : pick.paint2 ?? pick.color;
 }
 
@@ -110,33 +113,34 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   const plate = opts.plate ?? 0;
   const roll = new THREE.Vector3();
   const root = new THREE.Group();
-  const car = isCar(variant);
+  const car = isCar(variant), far = !!opts.far;
+  const kinds = kindsOf(variant, lampSig(variant, opts.lights), v, plate, far);
+  const paint2 = far ? farPaint2(variant, lampSig(variant, opts.lights), v, plate) : v.paint2 ?? v.color;
   let made, emFront;
   if (car) {
     const low = !!opts.low && variant !== 'caravan';
     const sig = lampSig(variant, opts.lights);
-    const body = (opts.far && farBody(variant)) || variant;
+    const body = (far && farBody(variant)) || variant;
     made = makeSoloCar(body, low, sig, { color: v.color, lamps: mats, plate, roll });
     emFront = carEmitters(body, low, sig);
   } else {
-    const sig = lampSig(variant, opts.lights), kind = frontKind(variant, sig, opts.far);
-    made = makeSoloWork(kind, { color: v.color, paint2: opts.far ? farPaint2(variant, sig, v, plate) : v.paint2 ?? v.color, lamps: mats, plate, roll });
-    emFront = workEmitters(kind);
+    made = makeSoloWork(kinds.front, { color: v.color, paint2, lamps: mats, plate, roll });
+    emFront = workEmitters(kinds.front);
   }
   const front = made.group;
   front.rotation.order = 'YXZ';
   root.add(front);
   let trailer = null, emTrailer = [], hitch = { hitchZ: 0, axleDist: 0 };
-  if (v.trailerKind) {
-    const kind = `trailer:${v.trailerKind}`;
-    trailer = makeSoloWork(kind, { color: v.color, paint2: v.paint2, lamps: mats, plate, roll }).group;
+  if (kinds.trailer) {
+    trailer = makeSoloWork(kinds.trailer, { color: v.color, paint2, lamps: mats, plate, roll }).group;
     trailer.rotation.order = 'YXZ';
     root.add(trailer);
-    emTrailer = workEmitters(kind);
+    emTrailer = workEmitters(kinds.trailer);
     hitch = HITCH[variant] || HITCH.truck;
   }
   return {
     variant,
+    kinds, // the work bodies it is made of (null: a car, or no trailer)
     root,
     front,
     trailer,

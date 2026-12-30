@@ -61,8 +61,8 @@ export class CrashView {
       const vis = createVehicleVisual(variant, rng, {});
       if (vis.isCar && variant !== 'caravan') new Bent(vis, bodiesOf(variant).list[0], variant);
       keep.add(vis.root);
-      if (variant !== 'van' && !farBody(variant)) continue;
       const far = createVehicleVisual(variant, rng, { far: true });
+      if (!farBody(variant) && far.kinds.front === vis.kinds.front && far.kinds.trailer === vis.kinds.trailer) continue; // (it has only today's)
       if (far.isCar) new Bent(far, bodiesOf(variant).list[0], farBody(variant));
       keep.add(far.root);
     }

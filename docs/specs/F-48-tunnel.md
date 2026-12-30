@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B is specced in [F-48-freight.md](F-48-freight.md); 2C needs a spec; slice 3 ready to build; slice 4 built 2026-12-30, waits for a try. Backlog: F-48. Queue: Q-62 to Q-65, Q-70 to Q-74.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B ([F-48-freight.md](F-48-freight.md)): build A, the lorries, built 2026-12-30, waits for a try, B and C ready to build; 2C needs a spec; slice 3 ready to build; slice 4 built 2026-12-30, waits for a try. Backlog: F-48. Queue: Q-62 to Q-65, Q-70 to Q-74.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -207,7 +207,7 @@ Full check, about 2 minutes in all: build 4 s, simtest 9, personas 2, moments 1,
 | 2B | Q-72 to Q-74, [its own spec](F-48-freight.md) | lorries, caravans, campers |
 | 2C | Q-71, its own spec | rare sights and work vehicles, covered motorbikes |
 
-Until 2B and 2C are built, their vehicles keep today's bodies in the far land.
+The lorries of 2B are built (Q-72). Until the rest of 2B and 2C are, their vehicles keep today's bodies in the far land.
 
 ### 2.0 The shapes: drawings first
 
