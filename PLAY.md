@@ -7,6 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-76
 - plan: docs/specs/F-48-nroad-and-hill.md
 - added: 2026-12-30
+- demo: nroad-exit
 
 `npm run dev -- --open "/?tunnel=exit"`, take the exit, drive to the first roundabout and back. The N-road still looks like today's (B changes that); its cars, the roundabout's and the exit's are the future's, and with F9 turned round they are today's. Does the exit read well at a glance, and does the guideway passing under the bridge look right?
 
