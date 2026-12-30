@@ -11,15 +11,17 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 `npm run dev`, menu, "Start before the tunnel", cruise on (C) and touch nothing. Does the swell to 150 out of the hill feel like being carried, or like racing? Then the way back: does it come down to 100 gently, and is it over by the time you enter the tube? The signs stand on both verges, 150 after the hill and 100 before the second tunnel.
 
+## Passed
+
 ## P-34 · The camper, in both worlds
 - from: Q-74
 - plan: docs/specs/F-48-freight.md
 - added: 2026-12-30
+- demo: camper
+- passed: 2026-12-30
 
 `npm run dev`, menu, "Start before the tunnel": look for a white camper with two bicycles on the back (about 1 in 100
 vehicles). Follow it through: is it the same one on the other side? Passing one in the far land, do you see who it is?
-
-## Passed
 
 ## P-33 · The exit in the far land
 - from: Q-76
