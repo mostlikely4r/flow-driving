@@ -7,6 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-74
 - plan: docs/specs/F-48-freight.md
 - added: 2026-12-30
+- demo: camper
 
 `npm run dev`, menu, "Start before the tunnel": look for a white camper with two bicycles on the back (about 1 in 100
 vehicles). Follow it through: is it the same one on the other side? Passing one in the far land, do you see who it is?
