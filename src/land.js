@@ -68,6 +68,12 @@ export function estateOf(b) {
   return est;
 }
 
+/** Is there a distribution centre beside junction j's on-ramp? The estate itself says so (none in the tunnel's clear stretch). */
+export function junctionHasEstate(j) {
+  const est = estateOf(Math.floor(j.sBridge / ESTATE_BLOCK));
+  return !!est && !!est.j && est.j.b === j.b;
+}
+
 /** Estates whose grounds reach into [sa, sb]. */
 export function estatesNear(sa, sb) {
   const out = [];

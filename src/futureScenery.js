@@ -18,7 +18,7 @@ import {
   junction,
   junctionsNear,
   inSplitZone,
-  junctionHasEstate,
+  junctionShut,
   overpassS,
   overpassSkew,
   nearestGantry,
@@ -28,6 +28,7 @@ import {
   DECK_Y,
 } from './junctions.js';
 import { hasTunnels, nearTunnel, trackLift, worldAt } from './tunnel.js';
+import { junctionHasEstate } from './land.js';
 import { VARIANTS } from './variants.js';
 
 // ------------------------------------------------------------------ the cross-section
@@ -723,7 +724,7 @@ function branchJunctionBefore(s, side, limit = 60) {
   let best = null, at = 0;
   for (let n = -1; n <= limit; n++) {
     const jn = junction(b0 - side * n);
-    if (inSplitZone(jn.spanA, jn.spanB)) continue; // (F-30: a split zone has no junction, so no branch)
+    if (junctionShut(jn)) continue; // (F-30: a split zone has no junction, so no branch; F-48: the far land's one is open)
     const plan = branchPlan(jn, side);
     if (plan && side * (s - plan.sSplit) >= 0 && (!best || side * (plan.sSplit - best.sSplit) > 0)) {
       best = plan;

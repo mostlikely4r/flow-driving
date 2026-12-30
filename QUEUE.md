@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-76 · The future off the motorway, build A: a junction in the far land · build
-- state: in progress
-- who: cheap
-- backlog: F-48
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-
-Cheap: files, functions and numbers are written out, and `npm run tunneltest` measures them.
-
 ## Q-77 · The future off the motorway, build B: how its N-road looks · build
 - state: queued
 - who: strong
@@ -299,6 +290,16 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-76 · The future off the motorway, build A: a junction in the far land · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: at 10.6 km you can leave the future's motorway onto an N-road of the far land, in the future's cars, and come back; `?tunnel=exit` starts 700 m before its exit lane. `npm run tunneltest` holds the junction, the far trees and the bot's drive off it ([plan](docs/specs/F-48-nroad-and-hill.md)). To try: P-33.
 
 ## Q-80 · Riding the guideway, build A: the track · build
 - state: done

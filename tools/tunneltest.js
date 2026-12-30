@@ -15,16 +15,22 @@ import { CONFIG } from '../src/config.js';
 import { Route, SPLIT } from '../src/route.js';
 import { Rails, bindRails } from '../src/rail.js';
 
-import { TUNNEL as T, inFarLand, worldAt, bodyWorldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall } from '../src/tunnel.js';
-import { junctionsNear, overpassS, inSplitZone } from '../src/junctions.js';
+import { TUNNEL as T, inFarLand, inFarOpen, worldAt, bodyWorldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall } from '../src/tunnel.js';
+import { junctionsNear, junction, overpassS, inSplitZone, junctionShut } from '../src/junctions.js';
+import { NroadNet } from '../src/nroad.js';
+import { parallelOf } from '../src/parallelRoad.js';
+import { createSim, advanceDrive } from '../src/session.js';
+import { Perception } from '../src/perception.js';
+import { BotDriver } from '../src/botDriver.js';
 import { landH, landRow, rowH, estatesNear } from '../src/land.js';
 import { landmarksNear, relicsNear } from '../src/landmarks.js';
 import { AIR, comes, planFlight, poseAt, heardAt } from '../src/farAirliner.js';
 import { plantsFor } from '../src/planting.js';
 import { guardrailLat, outerEdgeLine, pavementEdge, vergeY } from '../src/layout.js';
-import { trackUnder } from '../src/futureScenery.js';
+import { trackUnder, lowSpans, riseLen } from '../src/futureScenery.js';
 import { Traffic } from '../src/traffic.js';
 import { Player } from '../src/player.js';
+import { mulberry32 } from '../src/util.js';
 
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `=${d}`).split('=')[1];
 const SEEDS = arg('seeds', '1,2,3,4,5').split(',').map(Number), MIN = +arg('min', 10);
@@ -47,8 +53,12 @@ for (const seed of SEEDS) {
   const road = new Route(seed), rails = new Rails(road, seed);
   bindRails(rails);
   const at = (what) => `seed ${seed}: ${what}`;
-  // 1. clear
-  check(junctionsNear(T.clearA, T.clearB).length === 0, at('a junction in the clear stretch'));
+  // 1. clear but for the one junction in the far land (F-48 nroad and hill, A)
+  const farJ = junctionsNear(T.clearA, T.clearB);
+  check(farJ.length === 1 && farJ[0].b === 2 && farJ[0].spanA >= T.openA && farJ[0].spanB <= T.openB, at(`junctions in the clear stretch: ${farJ.map((j) => `block ${j.b} at ${j.spanA.toFixed(0)}–${j.spanB.toFixed(0)}`).join(', ') || 'none'}`));
+  check(T.openA >= T.b && T.openB <= T.c, at('the opening is not in the far land'));
+  check(inFarOpen(farJ[0]?.spanA ?? 0, farJ[0]?.spanB ?? 0) === (farJ.length === 1), at('inFarOpen disagrees with the junction found'));
+  check(junctionShut(junction(0)) === false && junctionShut(junction(1)) === true, at('junctionShut: junction 1 should be shut, junction 0 open'));
   for (let K = 5; K <= 14; K++) {
     const s = overpassS(K);
     check(s == null || s < T.clearA || s > T.clearB || inSplitZone(s, s), at(`viaduct at ${s}`));
@@ -100,7 +110,12 @@ for (const seed of SEEDS) {
     check(!tunnelAt(p.s) && !(toPortal(p.s) < 60 && d < 145), at(`a ${p.kind} at ${p.s.toFixed(0)}, ${p.lat.toFixed(0)}`));
   }
   // 4. the guideway
-  for (let s = T.b; s < T.c; s++) check(trackUnder(s) >= CONFIG.future.highUnder - 1e-9 && Math.abs(trackUnder(s + 1) - trackUnder(s)) < 0.02, at(`the guideway at ${s}: ${trackUnder(s)}`));
+  // 4. the guideway: high between bridges (with the lift at the mouths) and low only at the far junction's bridge
+  const FL = riseLen(), dipSpans = lowSpans(T.b, T.c), fLo = CONFIG.future.lowUnder, fHi = CONFIG.future.highUnder;
+  for (let s = T.b; s < T.c; s++) {
+    const u = trackUnder(s), canDip = dipSpans.some(([a, b]) => s > a - FL - 1 && s < b + FL + 1);
+    check(u >= fLo - 1e-9 && u <= fHi + 1.4 + 1e-9 && (canDip || u >= fHi - 1e-9) && Math.abs(trackUnder(s + 1) - u) < 0.02, at(`the guideway at ${s}: ${u}`));
+  }
   check(Math.abs(trackLift(T.b) - 1.4) < 1e-9, at('the guideway at the mouth'));
   // 7. what stayed old
   const old = relicsNear(T.clearA, T.clearB, { road, salt: 0, n: 3 });
@@ -146,6 +161,49 @@ for (const seed of SEEDS) {
     for (let i = 0; i < 400; i++) p.update(1 / 60, { steer: steer * 0.6, throttle: 0.3, brake: 0, analog: true }, { vehicles: [], lanes: [] });
     const lat = Math.abs(p.latLocal);
     check(lat < T.wall - 0.8 && lat > T.inner + 0.8, at(`your car stands at ${lat.toFixed(2)} in the tube`));
+  }
+  // 8. A4: the far land's N-roads are far six edges deep, with no gate and no parallel road; junctions 0 and 4 are not
+  const net = new NroadNet({ road, seed });
+  const deep = (roots, depth = 6) => {
+    const out = [], todo = roots.map((e) => [e, 1]);
+    while (todo.length) {
+      const [e, d] = todo.shift();
+      out.push(e);
+      if (d >= depth) continue;
+      for (const a of e.b.arms) if (a.edge !== e) todo.push([a.edge, d + 1]);
+    }
+    return out;
+  };
+  const farRoots = net.rootsOf(junction(2));
+  for (const sg of [1, -1]) {
+    const tree = deep([farRoots[sg]]);
+    check(tree.length > 10, at(`the far tree at sg ${sg} has only ${tree.length} edges`));
+    for (const e of tree) {
+      check(e.far === true && e.a.far === true && e.b.far === true, at(`an edge of the far tree is not far (${e.id})`));
+      check(!e.root || e.root.end === 0, at(`the far tree passes a gate (${e.id})`));
+      check(parallelOf(e) === null, at(`the far tree has a parallel road (${e.id})`));
+    }
+  }
+  for (const b of [0, 4]) for (const sg of [1, -1]) {
+    for (const e of deep([net.rootsOf(junction(b))[sg]])) {
+      check(e.far === false && e.a.far === false && e.b.far === false, at(`junction ${b} has a far edge (${e.id})`));
+    }
+  }
+  // 9. A3: off at the future's exit, down the N-road, on: 6 minutes with the bot (three seeds)
+  if (seed <= 3) {
+    const start = junction(2).exitStart - 700;
+    check(inFarLand(start) && start >= T.openA && start <= T.openB, at(`the exit start ${start.toFixed(0)} is not in the far land`));
+    const sim = createSim({ seed, timeOfDay: 'day', rng: mulberry32(seed + 3), scenario: { lanes: 3, timeOfDay: 'day', seed, density: CONFIG.trafficDensity, fill: true, fillClear: true, junctionDrive: true, nroads: true, player: { s: start, lane: 1, kmh: 100 }, vehicles: [] } });
+    const bot = new BotDriver('forens', { seed, route: 'nroad' });
+    let crashes = 0;
+    const pp = sim.player, emit = pp.emit.bind(pp);
+    pp.emit = (type, d) => {
+      if (type === 'crash') crashes++;
+      return emit(type, d);
+    };
+    advanceDrive(sim, { bot, perception: new Perception(), until: 360 });
+    check(crashes === 0, at(`A3: ${crashes} collisions leaving the far junction`));
+    check(bot.nroad.stats.nodes >= 2, at(`A3: the bot took ${bot.nroad.stats.nodes} nodes in 6 minutes from the exit`));
   }
 }
 

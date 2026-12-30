@@ -51,19 +51,19 @@ junction, one in three further on, 80 km/h everywhere, no parallel road in the f
 
 ---
 
-## Build A: the junction in the far land (Q-76, `cheap`)
+## Build A: the junction in the far land (Q-76, `cheap`) (*built* 2026-12-30)
 
 After this you can leave the motorway in the future and drive on, on a road that still looks like today's.
 
-1. **`src/tunnel.js`:** add `openA: 8700, openB: 11700` to `TUNNEL`, and `export const inFarOpen = (a, b) => a >= TUNNEL.openA && b <= TUNNEL.openB && on(TUNNEL.a)`. Leave `nearTunnel` as it is.
+1. **`src/tunnel.js`:** add `openA: 8700, openB: 11700` to `TUNNEL`, and `export const inFarOpen = (a, b) => a >= TUNNEL.openA && b <= TUNNEL.openB && on(TUNNEL.a)`. Leave `nearTunnel` as it is. *built*
 2. **`src/junctions.js`:** a function `shut(j)`: `!!zoneTest && zoneTest(j.spanA, j.spanB) && !inFarOpen(j.spanA, j.spanB)`, exported as `junctionShut`. Use it in `junctionsNear` and in `src/futureScenery.js:726`
-   instead of their own test. Do not touch the test at line 82 (viaducts), nor `src/rail.js`.
-3. **Which N-roads are far:** `NEdge` and `NNode` get `far` (boolean). A root edge is far if its junction is: `inFarLand(j.sBridge)`, on a road with salt 0. Every edge and node made from a far one is far. No edge is far otherwise.
-4. **No gates from the future yet:** in `NEdge`, `gate` is false when `far`. Those roads go on for ever; you turn round at a roundabout. The random numbers drawn for other edges stay the same. (The split in a later build brings a way home from everywhere.)
-5. **No parallel road there:** `plan` in `src/parallelRoad.js` returns null for a far edge.
-6. **Cars wear the future there:** `roundaboutView.js:21` and `trafficView.js:232` ask for the world of the place, not of home: the other world if the car's edge or ring is far, home otherwise. For the two rings on the motorway junction, `worldAt(j.sBridge, home)`. `drawCar` in `roundaboutView.js` gets the flag from its callers; do not guess it from positions.
-7. **A place to start:** `?tunnel=exit` starts 700 m before the exit lane of the far junction (`main.js`, `TUNNEL_START`), in the far land.
-8. **`tools/tunneltest.js`:** check 1 now wants exactly one junction in 5,900–14,500, block 2, with its span inside 8,700–11,700. All its other "clear" checks stay as they are.
+   instead of their own test. Do not touch the test at line 82 (viaducts), nor `src/rail.js`. *built*
+3. **Which N-roads are far:** `NEdge` and `NNode` get `far` (boolean). A root edge is far if its junction is: `inFarLand(j.sBridge)`, on a road with salt 0. Every edge and node made from a far one is far. No edge is far otherwise. *built*
+4. **No gates from the future yet:** in `NEdge`, `gate` is false when `far`. Those roads go on for ever; you turn round at a roundabout. The random numbers drawn for other edges stay the same. (The split in a later build brings a way home from everywhere.) *built*
+5. **No parallel road there:** `plan` in `src/parallelRoad.js` returns null for a far edge. *built*
+6. **Cars wear the future there:** `roundaboutView.js:21` and `trafficView.js:232` ask for the world of the place, not of home: the other world if the car's edge or ring is far, home otherwise. For the two rings on the motorway junction, `worldAt(j.sBridge, home)`. `drawCar` in `roundaboutView.js` gets the flag from its callers; do not guess it from positions. *built*
+7. **A place to start:** `?tunnel=exit` starts 700 m before the exit lane of the far junction (`main.js`, `TUNNEL_START`), in the far land. *built*
+8. **`tools/tunneltest.js`:** check 1 now wants exactly one junction in 5,900–14,500, block 2, with its span inside 8,700–11,700. All its other "clear" checks stay as they are. *built*
 
 | # | Requirement | Check |
 |---|---|---|
@@ -75,6 +75,45 @@ After this you can leave the motorway in the future and drive on, on a road that
 | A6 | Budget | `perf` or `tunnelshots -- --drive` past the junction at density 25: at most 1,000 draw calls and 1.5 M triangles. **It was 619 and 1.39 M before the junction: measure this first** |
 
 **Do not touch:** the tunnels' own numbers, `src/crash.js`, `src/player.js`. **Stop and ask** if A2 changes a digit, or if A6 goes over 1.5 M.
+
+
+### What was built
+
+- Steps 1–8 as written. `tunneltest` passes all 5 seeds (A1, A3, A4, and the unchanged checks).
+- **The guideway dips under the far junction's bridge.** The crossing road goes over the motorway, so the existing
+  low track at a bridge (`lowSpans`, 2.6 m under it) now applies at 10,590 as at every bridge. `tunneltest` check 4 was
+  changed with it: the track is high (with the lift at the mouths) wherever no bridge's rise reaches, between
+  `lowUnder` and `highUnder` + lift everywhere, and never steps more than 0.02 m in a metre. `worldtest` measured the
+  bridge clearance.
+- **`trafficView.js:232` was not changed.** It draws the motorway's and the splits' traffic and already used
+  `bodyWorldAt(s, dir, home)`, the world of the place. Every N-road and roundabout car is drawn by `roundaboutView.js`:
+  `drawCar` now gets the promised-world flag from its callers (the motorway junction's rings from `worldAt(j.sBridge,
+  home)`; N-road edges and nodes from their `far` flag, which `NroadNet.eachCar` hands over as a fourth argument).
+  It also passes the flag on for the parallel road's users.
+- **A5:** `runs/a5.js` (one-off, in the ignored `runs/`) drove to the ramp (exit lane), the ring and the far N-road in
+  both worlds, at density 14: every visible car that has a far body wore the world of its place (stills in `shots/a5/`).
+  Caravans (their future body is Q-73, slice 2B), bicycles and tractors keep today's body, as F-48 decided. With F9
+  turned round (home `promised`) the cars at the far junction wear today's bodies.
+- **A new hitch on the way out of tunnel 1, and its fix.** The far junction's grass embankment and the N-road's
+  alpha-tested plates first entered the scene far down the road, so their shaders were made while driving: 346 ms at
+  7,001 and 356 ms at 8,490 at density 25. `Scenery.makeWarmKit` (`src/scenery.js`) adds two hidden quads (on layer 5,
+  which no camera draws, so no draw call) with `M.grass` and a sign material with `alphaTest`; the start screen's warm-up
+  compiles them. After it no frame on the drive from 6,850 to 11,450 is over 100 ms (the only program made on the way is
+  the depth shader at 6,890 that the tunnel drive made before too; longest frame 93 ms in `tunnelshots --drive`).
+- **No estate at the far junction:** opening it made `junctionAtEstateBlock(2)` find it, so `junctionHasEstate(2)`
+  said yes (a 30% lorry share on its ramp and exit) although `land.js` draws no estate in the tunnel's clear stretch.
+  `junctionHasEstate` now lives in `src/land.js` and asks `estateOf(b)`, the same decision the scenery uses: false
+  there, and the same as before everywhere else. Its importers moved with it (`session.js`, `nroad.js`,
+  `futureScenery.js`, `scenarios.js`).
+- **Measured A6** (density 25, 1280 × 720, day, 9,400–12,150 past the junction, `runs/measure-far.js`): at most **776
+  draw calls** and **1.47 M triangles** a frame (two runs: 776 / 1.468 M and 772 / 1.25 M). The same stretch before
+  the junction: 648 calls, 1.07 M triangles. `tunnelshots --drive` through both tunnels: at most 664 calls and 1.41 M
+  triangles (was 635 and 1.34 M), longest frame 93 ms on the way through tunnel 1. Median 16.7 ms.
+- **A3:** on seeds 1, 2 and 3 the bot leaves at the far exit, drives the N-road for 6 minutes, passes 2 nodes and has
+  0 collisions. The full check (build, `simtest`, `personas`, `moments`, `bottest`, `worldtest`, `junction`, `nroads`,
+  `tunneltest`) took about 2 minutes.
+- **A2:** the seven outputs match the saved ones to the digit. The only lines that differ are the wall-clock timings
+  printed by `moments` (fixture run time) and `junction` (`PASS (36.1 s)` → `36.8 s`).
 
 **Try it:** `?tunnel=exit`, take the exit, drive to the first roundabout and back. *Stop here for the user to try;* the answer does not change B.
 

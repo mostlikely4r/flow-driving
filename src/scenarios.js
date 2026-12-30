@@ -15,7 +15,8 @@ import { laneLat } from './layout.js';
 import { VARIANTS } from './variants.js';
 import { ARCHETYPES } from './archetypes.js';
 import { defaultVariant, personaSeed, sampleSpec } from './personaSpec.js';
-import { junction, junctionHasEstate } from './junctions.js';
+import { junction } from './junctions.js';
+import { junctionHasEstate } from './land.js';
 
 // Where the on-ramp scenarios start: 900 m before junction 0's strip begins
 // (about 600 m before its bridge), so you meet the signs, the countdown

@@ -5,9 +5,10 @@
 // motorway's traffic (F-54), so these cars cost no draw calls of their own.
 import { TrafficView } from './trafficView.js';
 import { inMirrorRange } from './vehicleInstances.js';
+import { worldAt, otherWorld } from './tunnel.js';
 
-/** One car: pose it and feed its lamps, exactly as TrafficView does for a lane car. */
-function drawCar(view, car, poseAt, me, cam, night, time) {
+/** One car: pose it and feed its lamps, exactly as TrafficView does for a lane car. `promised` is the body it wears. */
+function drawCar(view, car, poseAt, me, cam, night, time, promised) {
   const vis = car.vis;
   if (!vis) return;
   // (the pose of its front body: a lorry's trailer follows by itself)
@@ -18,7 +19,7 @@ function drawCar(view, car, poseAt, me, cam, night, time) {
     return;
   }
   vis.root.visible = true;
-  view.inst.wear(vis, view.world === 'promised'); // (F-48: there is no tunnel off the motorway)
+  view.inst.wear(vis, promised); // (F-48: the far land's own cars wear the future, from its junction on)
   const pitch = Math.min(0.02, Math.max(-0.012, -(car.acc || 0) * 0.0045));
   TrafficView.pose(vis, q.x, q.z, q.yaw, pitch, 0, q.y);
   const phase = (time + ((car.id ?? 0) % 7) * 0.09) % 0.72;
@@ -48,6 +49,11 @@ function drawCar(view, car, poseAt, me, cam, night, time) {
 /** Every car of every ring near you, and of the N-roads (called inside the instanced batch, like the F-48 convoys). */
 export function drawRings(view, rings, net, me, cam, night, time) {
   if (!view.inst) return;
-  for (const jt of rings.values()) for (const ring of jt.rings) for (const car of ring.all()) drawCar(view, car, (a) => ring.pose(car, a), me, cam, night, time);
-  if (net) net.eachCar((car, poseAt) => drawCar(view, car, poseAt, me, cam, night, time));
+  const home = view.world, other = otherWorld(home);
+  // F-48: a car wears the world of its ring or edge: the other one in the far land
+  for (const jt of rings.values()) {
+    const promised = worldAt(jt.j.sBridge, home) === 'promised';
+    for (const ring of jt.rings) for (const car of ring.all()) drawCar(view, car, (a) => ring.pose(car, a), me, cam, night, time, promised);
+  }
+  if (net) net.eachCar((car, poseAt, tr, far) => drawCar(view, car, poseAt, me, cam, night, time, (far ? other : home) === 'promised'));
 }

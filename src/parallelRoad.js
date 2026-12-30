@@ -49,6 +49,7 @@ export function parallelOf(edge) {
 }
 
 function plan(e) {
+  if (e.far) return null; // (F-48: no parallel road in the far land)
   if (e.cls !== 'N-80' || hash01(e.seed, 601) > PARALLEL.share) return null;
   const sg = hash01(e.seed, 602) < 0.5 ? 1 : -1;
   const lat = e.C.ditch[3] + PARALLEL.gap;

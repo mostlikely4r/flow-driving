@@ -98,6 +98,8 @@ function wetTracks(mat) {
   };
 }
 
+const WARM_KIT_LAYER = 5; // Scenery.makeWarmKit: a layer no camera draws (0, 1, 2, 3, 4 and 31 are used)
+
 export class Scenery {
   constructor(scene, road, renderer) {
     this.scene = scene;
@@ -245,6 +247,28 @@ export class Scenery {
     if (CONFIG.tunnels) tunnelMaterials(M);
     // colours the world switch tints (the tint is a multiply on the material)
     this.baseTint = { grass: M.grass.color.getHex(), land: M.land.color.getHex(), lamp: M.lampHead.emissive.getHex() };
+    this.makeWarmKit();
+  }
+
+  /**
+   * F-48 nroad: a few things first stand in the world far down the road: the far land junction's
+   * grass and the N-road's alpha-tested plates. Their shaders are made here, behind the start
+   * screen, so that no frame on the way out of a tunnel has to make them. The kit stays visible (so
+   * the start screen's compile meets it) on a layer no camera and no shadow pass draws: it costs no
+   * draw call.
+   */
+  makeWarmKit() {
+    const g = new THREE.Group();
+    const quad = (m) => {
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+      q.layers.set(WARM_KIT_LAYER);
+      q.frustumCulled = false;
+      g.add(q);
+    };
+    quad(this.M.grass);
+    const plate = TX.afritbakenTexture(1);
+    quad(new THREE.MeshStandardMaterial({ map: plate, roughness: 0.55, emissive: 0xffffff, emissiveMap: plate, emissiveIntensity: 0, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    this.scene.add(g);
   }
 
   /** Is the motorway lit at s? Lit stretches are 1.6 km long, lamps every 50 m. */

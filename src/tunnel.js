@@ -13,6 +13,8 @@ export const TUNNEL = {
   c: 12800, // tunnel 2: into the other hill...
   d: 13400, // ...and out of the other dyke
   clearB: 14500, // ...to here
+  openA: 8700, // (F-48 nroad: the one junction allowed in the clear stretch, its span inside here)
+  openB: 11700,
   wall: 12.9, // the tube's outer wall, from the median (3 lanes; see tubeWall)
   inner: 0.45, // the wall between the two tubes, either side of the median
   ceil: 5.2,
@@ -46,6 +48,9 @@ export const inFarLand = (s) => s >= TUNNEL.b && s < TUNNEL.c && on(s);
 
 /** Does [a, b] reach into the stretch that is kept clear? */
 export const nearTunnel = (a, b = a) => a < TUNNEL.clearB && b > TUNNEL.clearA && on(TUNNEL.a);
+
+/** Does [a, b] lie wholly in the one opening in that stretch: the far land's junction? */
+export const inFarOpen = (a, b) => a >= TUNNEL.openA && b <= TUNNEL.openB && on(TUNNEL.a);
 
 /** The parts of the road in order: 0 home, 1 the first tube, 2 the far land, 3 the second tube, 4 home again. */
 export function partAt(s) {

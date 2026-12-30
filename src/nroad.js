@@ -16,8 +16,10 @@ import { Traffic } from './traffic.js';
 import { laneLat, guardrailLat } from './layout.js';
 import { ringOf, flare, RING, SPLITTER, ARM_END } from './junctionDrive.js';
 import { bendOf } from './wander.js';
-import { crossRoadY, junction, junctionHasEstate, ESTATE_BLOCK, ESTATE_SHARE } from './junctions.js';
+import { crossRoadY, junction, ESTATE_BLOCK, ESTATE_SHARE } from './junctions.js';
+import { junctionHasEstate } from './land.js';
 import { parallelOf, SideLive } from './parallelRoad.js';
+import { inFarLand } from './tunnel.js';
 import { Ring, arcFor, bodyBoxes, brakeTo, gapFor, wrap } from './roundabout.js';
 import { mulberry32, clamp, wrapAngle, smooth01, hash01, KMH } from './util.js';
 
@@ -196,7 +198,7 @@ export function rootLine(road, netSeed, j, sg) {
  * the next (one in 2-4), and not onto the motorway you came from (`avoid`).
  */
 export class NEdge {
-  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null }) {
+  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null, far = false }) {
     this.id = NEXT++;
     this.cls = cls;
     this.C = NCLASS[cls];
@@ -205,10 +207,11 @@ export class NEdge {
     this.a = from;
     this.since = since;
     this.avoid = avoid;
+    this.far = !!far; // F-48: in the far land's own N-road: the future's road, made from a far one
     // {j, sg, lat, G, way, end}: one end of it is a motorway junction's ring (end 0: it starts there)
     this.root = root;
     const rng = mulberry32(this.seed);
-    const gate = CONFIG.nroadBack && cls === 'N-80' && !root && since > 0 && hash01(this.seed, 501) < 1 / Math.max(1, 4 - since);
+    const gate = CONFIG.nroadBack && cls === 'N-80' && !root && since > 0 && !this.far && hash01(this.seed, 501) < 1 / Math.max(1, 4 - since);
     const plan = edgePlan(rng, cls, root, gate);
     this.L = plan.L;
     this.bends = plan.bends;
@@ -228,9 +231,9 @@ export class NEdge {
       });
       this.root = { j, sg: 1, lat, G, way, end: 1 };
       way.roots.set(j.b, { 1: this });
-      this.b = new NNode({ type: 'aansluiting', ...node });
+      this.b = new NNode({ type: 'aansluiting', ...node, far: this.far });
       this.b._arms = [{ h: e.h + Math.PI, edge: this, end: 1, role: 'from' }];
-    } else this.b = new NNode({ type: cls === 'N-80' ? 'roundabout' : 'tjunction', ...node });
+    } else this.b = new NNode({ type: cls === 'N-80' ? 'roundabout' : 'tjunction', ...node, far: this.far });
   }
 
   /** Is this end (0: the start) a motorway junction's roundabout? */
@@ -287,13 +290,14 @@ export class NEdge {
 
 /** A place where roads meet. Its other arms are made when it is first needed. */
 export class NNode {
-  constructor({ type, x, z, h, parent = null, seed }) {
+  constructor({ type, x, z, h, parent = null, seed, far = false }) {
     this.type = type;
     this.x = x;
     this.z = z;
     this.h = h; // the heading you arrive with
     this.parent = parent;
     this.seed = seed;
+    this.far = !!far; // F-48: every road that leaves it is a far one
     this._arms = null;
   }
 
@@ -315,7 +319,7 @@ export class NNode {
       h, end: 0, role,
       edge: new NEdge({
         from: this, h, cls, num, seed: (this.seed ^ Math.imul(arms.length + 1, 0x9e3779b1)) >>> 0,
-        since: P.since + (this.type === 'roundabout' ? 1 : 0), avoid: P.avoid,
+        since: P.since + (this.type === 'roundabout' ? 1 : 0), avoid: P.avoid, far: this.far,
       }),
     });
     const other = () => {
@@ -1026,9 +1030,11 @@ export class NroadNet {
     for (const sg of [1, -1]) {
       if (r[sg]) continue;
       const o = rootSpec(this.road, this.seed + this.way.salt, j, sg);
-      const node = new NNode({ type: 'aansluiting', x: o.x, z: o.z, h: 0, seed: o.seed });
+      // F-48: the far land's junction starts roads of the future; no other junction does
+      const far = inFarLand(j.sBridge) && !this.way.salt;
+      const node = new NNode({ type: 'aansluiting', x: o.x, z: o.z, h: 0, seed: o.seed, far });
       const edge = new NEdge({
-        from: node, h: o.h, cls: 'N-80', num: o.num, seed: o.seed, avoid: j.route,
+        from: node, h: o.h, cls: 'N-80', num: o.num, seed: o.seed, avoid: j.route, far,
         root: { j, sg, lat: o.lat, G: guardrailLat(), way: this.way, end: 0, firstSign: o.firstSign },
       });
       if (came) edge.num = came.num; // (over the bridge the road is the same one)
@@ -1336,15 +1342,15 @@ export class NroadNet {
             const q = e.line.sample(s, t);
             const lat = dir * car.latLocal;
             return { x: q.x + q.nx * lat, z: q.z + q.nz * lat, yaw: q.h + (dir < 0 ? Math.PI : 0), y: e.roadY(s) };
-          }, l.tr[dir]);
+          }, l.tr[dir], e.far);
         }
       }
     }
     for (const ln of this.nodes.values()) {
       const o = ln.ring || ln.tee;
-      for (const car of o.all()) fn(car, (ahead) => o.pose(car, ahead), null);
+      for (const car of o.all()) fn(car, (ahead) => o.pose(car, ahead), null, ln.node.far);
     }
-    for (const l of this.live.values()) if (l.side) l.side.each(fn);
+    for (const l of this.live.values()) if (l.side) l.side.each((car, poseAt, tr) => fn(car, poseAt, tr, l.edge.far));
   }
 
   /** The cars you can touch that your own lane's traffic does not hold: oncoming, and on a ring. */

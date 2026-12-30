@@ -987,6 +987,10 @@ Specced 2026-12-30 ([docs/specs/F-48-nroad-and-hill.md](docs/specs/F-48-nroad-an
 terrace hill they run through, with a café and a glass walkway (Q-79). Drawn for later: gate blocks, a pyramid on legs, a split where you choose the tunnel, and the big
 station; driving on the raised guideways after those.
 
+Built 2026-12-30, the future off the motorway, build A (Q-76): a junction in the far land. At 10.6 km you can leave the motorway onto an N-road of the future and come back; its
+cars, roundabouts and exit wear the future's bodies, there is no parallel road, and its roundabouts lead on rather than to another motorway. The guideway dips under its bridge.
+`?tunnel=exit` starts 700 m before its exit lane. The road still looks like today's (build B).
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

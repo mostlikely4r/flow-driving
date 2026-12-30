@@ -14,6 +14,7 @@
 import { CONFIG } from './config.js';
 import { hash01, clamp, smooth01 } from './util.js';
 import { guardrailLat, laneLat } from './layout.js';
+import { inFarOpen } from './tunnel.js';
 
 // One junction per block. A block is the mean of `junctionEveryKm`, and the
 // bridge sits in the middle third of it, so consecutive junctions end up
@@ -70,6 +71,12 @@ export function setSplitZones(fn) {
 }
 /** Does [sa, sb] overlap a split zone? */
 export const inSplitZone = (sa, sb = sa) => (zoneTest ? zoneTest(sa, sb) : false);
+
+/**
+ * Is junction j shut away: in a split zone or in the tunnel's clear stretch? F-48: the one
+ * junction in the far land (its span inside the opening) is open; every other test stays.
+ */
+export const junctionShut = (j) => !!zoneTest && zoneTest(j.spanA, j.spanB) && !inFarOpen(j.spanA, j.spanB);
 
 /**
  * The random viaduct in km block K: its s, or null if that block has none. A
@@ -148,7 +155,7 @@ export function junctionsNear(sa, sb) {
   const b1 = Math.floor((sb + 400) / B);
   for (let b = b0; b <= b1; b++) {
     const j = junction(b);
-    if (j.spanB > sa && j.spanA < sb && !(zoneTest && zoneTest(j.spanA, j.spanB))) out.push(j);
+    if (j.spanB > sa && j.spanA < sb && !junctionShut(j)) out.push(j);
   }
   return out;
 }
@@ -165,14 +172,6 @@ export function junctionAtEstateBlock(b) {
     if (j.sBridge >= b * ESTATE_BLOCK && j.sBridge < (b + 1) * ESTATE_BLOCK) return j;
   }
   return null;
-}
-
-/** Does junction j have a distribution centre beside its on-ramp? */
-export function junctionHasEstate(j) {
-  const b = Math.floor(j.sBridge / ESTATE_BLOCK);
-  if (!(hash01(b, 41) < ESTATE_SHARE)) return false;
-  const at = junctionAtEstateBlock(b);
-  return !!at && at.b === j.b;
 }
 
 /** Is the motorway lit at s because a junction is there? */

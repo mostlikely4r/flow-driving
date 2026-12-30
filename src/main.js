@@ -43,6 +43,7 @@ import { Journal, clock as clockText, sendJournal, journalHash } from './journal
 import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
 import { TUNNEL, tunnelAt, otherWorld } from './tunnel.js';
+import { junction } from './junctions.js';
 import { TunnelView } from './tunnelView.js';
 import { AirlinerView } from './farAirlinerView.js';
 import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, classLimit } from './session.js';
@@ -124,7 +125,8 @@ if (!REPLAY && !SCENARIO) CONFIG.nroads = true;
 // F-48: ...and the tunnel to the future lies 7 km down the road you start on
 if (!REPLAY && !SCENARIO) CONFIG.tunnels = true;
 // The menu's "Start before the tunnel" leaves a note for the reload; ?tunnel=1 does the same,
-// ?tunnel=back starts in the far land, before the tunnel home.
+// ?tunnel=back starts in the far land, before the tunnel home, and ?tunnel=exit 700 m before
+// the far land's junction's exit lane opens (F-48 nroad and hill).
 const TUNNEL_START = (() => {
   if (!CONFIG.tunnels) return null;
   let asked = PARAMS.get('tunnel');
@@ -134,7 +136,10 @@ const TUNNEL_START = (() => {
   } catch {
     /* no storage, no note */
   }
-  return asked == null || asked === '0' ? null : asked === 'back' ? TUNNEL.c - 1200 : TUNNEL.clearA;
+  return asked == null || asked === '0' ? null
+    : asked === 'back' ? TUNNEL.c - 1200
+    : asked === 'exit' ? junction(2).exitStart - 700
+    : TUNNEL.clearA;
 })();
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
