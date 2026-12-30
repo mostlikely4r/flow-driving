@@ -70,6 +70,7 @@ try {
   await page.goto(`${url}?dev${name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.__game, { timeout: 30000 });
   await sleep(2000);
+  await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
   await page.mouse.click(640, 360); // start (restarts the scenario)
   await sleep(300);
   if (flags.at) await page.evaluate((s) => window.__game.teleport(s), +flags.at);

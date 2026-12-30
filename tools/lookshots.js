@@ -217,6 +217,7 @@ async function shoot([name, cfg]) {
     await page.goto(URL, { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction(() => window.__game, { timeout: 30000 });
     await sleep(2000);
+    await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
     await page.mouse.click(640, 360);
     if (/^(land|mark|rail)/.test(name)) {
       await sleep(500);

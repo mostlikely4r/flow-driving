@@ -26,6 +26,7 @@ try {
     await page.evaluateOnNewDocument((tod) => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: tod, trafficDensity: 1, oncomingDensity: 0, lanes: 3 })), tod);
     await page.goto('http://localhost:4799/', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await sleep(2500);
+    await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
     await page.mouse.click(640, 360);
     await sleep(1500);
     // layout: [ds, laneOffset, variant, persona]

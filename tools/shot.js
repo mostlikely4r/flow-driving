@@ -21,6 +21,7 @@ await page.evaluateOnNewDocument((mode) => { localStorage.setItem('snelweg.setti
 await page.goto('http://localhost:4799/', { waitUntil: 'load' });
 await new Promise((r) => setTimeout(r, 2500));
 await page.screenshot({ path: `${out}/0-start.png` });
+await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
 await page.mouse.click(640, 360);
 await new Promise((r) => setTimeout(r, 3000));
 await page.screenshot({ path: `${out}/1-cockpit.png` });

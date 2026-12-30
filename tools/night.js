@@ -22,6 +22,7 @@ try {
   await page.evaluateOnNewDocument(() => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: 'night' })));
   await page.goto('http://localhost:4799/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(2500);
+  await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
   await page.mouse.click(640, 360);
   await sleep(2500);
   await page.screenshot({ path: `${out}/1-unlit-or-start.png` });
