@@ -259,6 +259,38 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 
 Tier pair: this sets the shape of a whole drive.
 
+## Q-85 · Engine sound made by code: a test to listen to · build
+- state: queued
+- who: strong
+- backlog: F-86
+- added: 2026-12-30
+
+A throwaway page outside the game: the calm four-cylinder and the lorry from Openworld Engine's `motor.js`, with sliders for revs and throttle, beside
+today's engine, and what it costs measured. Use only the MIT version in F-86. Ends with a play item, `blocks: yes`: the user listens and chooses.
+
+Strong: judged by ear.
+
+## Q-86 · The real A12, measured from Rijkswaterstaat's open data · other
+- state: queued
+- who: cheap
+- backlog: F-90
+- added: 2026-12-30
+
+A tool that asks the service in F-90 for a few stretches of the A12, and a table in `docs/` of real against game: lane and shoulder widths, matrix signs, lamps, guardrails,
+exits. Also see whether it covers N-roads. Nothing in the game changes: the user picks from the table what to take over.
+
+Cheap: the service, the layers and a first result are written out in F-90.
+
+## Q-87 · Car colours as they are in the Netherlands · build
+- state: queued
+- who: cheap
+- backlog: F-91
+- added: 2026-12-30
+
+New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The colours themselves stay.
+
+Cheap: one table, and the numbers come from a public count.
+
 ## Done
 
 ## Q-77 · The future off the motorway, build B: how its N-road looks · build

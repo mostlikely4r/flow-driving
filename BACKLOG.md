@@ -1834,6 +1834,11 @@ nobody has measured what that costs. Only its README and the first part of the s
 game's revs and throttle, its cost measured, and the user listens. Then choose: use it live, make loops with it beforehand (it can write WAV), or
 only borrow the idea for our own synth. Also open: only your own car, or a lorry's diesel and other cars close by too.
 
+A second source, found 2026-12-30 and first to try (Q-85): `game/engine/geluid/motor.js` in [Openworld Engine](https://github.com/jwhengeveld/openworld-engine).
+It also works from firing order and exhaust length, but is plain JavaScript already running in an audio worklet, so no WebAssembly. It has a four-cylinder, a
+diesel, a lorry and an electric motor. Read, not heard, and its cost is not measured. **Licence:** the current version forbids commercial use; take the file from commit
+`c877804555` (2026-12-28), which is plain MIT, and keep the copyright notice.
+
 ## F-87 · Other roads that look like the real ones
 - status: idea
 - priority: P2
@@ -1854,6 +1859,9 @@ From the user's drive photos of 2026-12-30: how roads other than the motorway ar
   buildings of F-79.
 
 Traffic lights are F-76.
+
+To look at for the town part: [Openworld Engine](https://github.com/jwhengeveld/openworld-engine) draws Dutch road signs in code (`game/landen/nl/borden.js`) and
+builds houses from map data (`game/engine/wereld/gevel*.js`). As an example only: its licence forbids commercial use, so no code from it. The real sizes of N-roads may come from F-90.
 
 ## F-88 · Your car turns on its wheels
 - status: built
@@ -1904,3 +1912,33 @@ chains (Q-83), look and sound (Q-84). One way off in three leads back to the mot
 
 Built 2026-12-30, build A (Q-80): the track as numbers and lines, `src/guideway.js` (no world, no Three.js), with
 `npm run guidetest` measuring its seven rules over five seeds. Builds B to E remain.
+
+## F-90 · The real A12 as a yardstick
+- status: idea
+- priority: P3
+- value: 3
+- effort: S
+- risk: Low
+- pillar: Authentic
+
+Rijkswaterstaat publishes its motorways as measured: lines, guardrails, matrix signs, lamp posts, noise barriers and hectometre signs. Found on 2026-12-30 through
+[Openworld Engine](https://github.com/jwhengeveld/openworld-engine). A yardstick for our made-up road, not a real route to drive: it shows where ours is too regular,
+and helps with exits, junctions (F-41) and maybe N-roads (F-87).
+
+The service is a WFS, `https://geo.rijkswaterstaat.nl/services/ogc/gdr/kerngis_droog/ows`, layers `kerngis_droog:wegmarkering_lijnen`, `geleiderail`, `wegmeubilair_punten`,
+`openbare_verlichting_punten`, `hectometerborden` and others; coordinates in EPSG:28992, answers as JSON. It states no fees and no access constraints; check the data licence before
+any of it goes into the repo. Write our own importer: theirs came after their licence changed to non-commercial.
+
+A first look, A12 km 66 to 71: lanes 3.47 m wide (median of 66 samples; ours 3.5), matrix signs mostly 300–700 m apart (ours every 500), lamp posts mostly
+12 m with one lamp and 18 m with two.
+
+## F-91 · Car colours as they are in the Netherlands
+- status: idea
+- priority: P3
+- value: 2
+- effort: S
+- risk: Low
+- pillar: Authentic
+
+The shares in `CAR_COLORS` (`src/vehicles.js`) name no source. The RDW's open data (CC0) counts every insured passenger car by first colour:
+`https://opendata.rdw.nl/resource/m9d7-ebf2.json`, grouped by `eerste_kleur`. It lists silver as grey, so how to split those two stays our own guess.
