@@ -16,7 +16,8 @@ import { carGeometry, bodyExtent, carEmitters, lampAreas, CAR_SIGS, NEW_CAR_VARI
 import { FAR_CARS } from '../src/farCars.js';
 import * as THREE from 'three';
 import { workGeometry, workExtent, workEmitters, workLampAreas, kindsOf, WORK_KINDS, HITCH } from '../src/workBody.js';
-import { createVehicleVisual, lampSig, farPaint2 } from '../src/vehicles.js';
+import { createVehicleVisual, lampSig, farPaint2, isCamper, pickVehicleLook } from '../src/vehicles.js';
+import { mulberry32 } from '../src/util.js';
 import { VehicleInstances } from '../src/vehicleInstances.js';
 import { VARIANTS } from '../src/variants.js';
 
@@ -48,8 +49,8 @@ for (const body of [...NEW_CAR_VARIANTS, ...FAR_CARS]) {
 console.log('');
 row('kind', '', 'from z', 'to z', 'width', 'want', 'height', 'near', 'far', 'emitters');
 // today's body of each far one: its lamps are never smaller
-const TODAY = { 'van:far': 'van', 'van:far:rack': 'van:rack', 'tractor:far': 'tractor', 'tractor:low': 'tractor', 'rigid:far': 'rigid', 'trailer:far:five': 'trailer:box', 'trailer:far:four': 'trailer:box', 'trailer:far:low': 'trailer:curtain', 'trailer:far:tank': 'trailer:reefer' };
-const WIDTH = { van: 'van', 'van:rack': 'van', 'van:far': 'van', 'van:far:rack': 'van', tractor: 'truck', rigid: 'rigid', 'rigid:far': 'rigid', 'trailer:caravan': 'caravan', bike: 'bike', farm: 'tractor', 'trailer:tipper': 'tractorcart' };
+const TODAY = { 'van:far': 'van', 'van:far:rack': 'van:rack', 'van:far:camper': 'van:camper', 'tractor:far': 'tractor', 'tractor:low': 'tractor', 'rigid:far': 'rigid', 'trailer:far:five': 'trailer:box', 'trailer:far:four': 'trailer:box', 'trailer:far:low': 'trailer:curtain', 'trailer:far:tank': 'trailer:reefer' };
+const WIDTH = { van: 'van', 'van:rack': 'van', 'van:camper': 'van', 'van:far': 'van', 'van:far:rack': 'van', 'van:far:camper': 'van', tractor: 'truck', rigid: 'rigid', 'rigid:far': 'rigid', 'trailer:caravan': 'caravan', bike: 'bike', farm: 'tractor', 'trailer:tipper': 'tractorcart' };
 for (const k of WORK_KINDS) {
   const { body, ends } = workExtent(k);
   if (k === 'bike') { // (all small parts, and legs the shader places: its whole box)
@@ -100,10 +101,11 @@ for (const variant of Object.keys(VARIANTS)) for (const lights of variant === 'v
   const at = { box: 0.1, curtain: 0.6, reefer: 0.95 }[load] ?? 0.5, rng = () => (n++ === 1 ? at : 0.5);
   const veh = { variant, id: plate }, vis = inst.add(veh, lights === 'rack' ? { color: 0xffffff, lights } : null, rng);
   if (load && vis.pick.trailerKind !== load) { console.error(`  FAIL ${variant}: asked for ${load}, got ${vis.pick.trailerKind}`); bad++; }
+  const camper = !!vis.camper;
   for (const far of [false, true, false]) {
     inst.wear(vis, far);
-    const want = kindsOf(variant, lampSig(variant, lights), vis.pick, vis.plate, far);
-    const solo = createVehicleVisual(variant, () => 0.5, { pick: vis.pick, plate: vis.plate, lights, far });
+    const want = kindsOf(variant, lampSig(variant, lights), vis.pick, vis.plate, far, camper);
+    const solo = createVehicleVisual(variant, () => 0.5, { pick: vis.pick, plate: vis.plate, lights, far, camper });
     const drawn = { front: vis.parts[0].near.key.startsWith('nc:') ? null : kindOf(vis.parts[0]), trailer: vis.parts[1] ? kindOf(vis.parts[1]) : null };
     for (const p of ['front', 'trailer']) {
       if (drawn[p] !== want[p] || solo.kinds[p] !== want[p]) { console.error(`  FAIL ${variant} plate ${plate}${far ? ' far' : ''}: ${p} ${drawn[p]} in traffic, ${solo.kinds[p]} in a crash, wants ${want[p]}`); bad++; }
@@ -112,12 +114,54 @@ for (const variant of Object.keys(VARIANTS)) for (const lights of variant === 'v
     if (vis.emTrailer.length !== solo.emTrailer.length || vis.emFront.length !== solo.emFront.length) { console.error(`  FAIL ${variant} plate ${plate}: other glows in a crash`); bad++; }
     // the second paint too, or a crash would change the colour of the load
     if (want.front) {
-      const c = new THREE.Color(far ? farPaint2(variant, lampSig(variant, lights), vis.pick, vis.plate) : vis.pick.paint2 ?? vis.pick.color).getHex();
+      const c = new THREE.Color(far ? farPaint2(variant, lampSig(variant, lights), vis.pick, vis.plate, camper) : vis.pick.paint2 ?? vis.pick.color).getHex();
       const s = solo.frontMat.userData.work.uPaint2.value.getHex();
       if (vis.colors.paint2.getHex() !== c || s !== c) { console.error(`  FAIL ${variant} plate ${plate}${far ? ' far' : ''}: second paint ${vis.colors.paint2.getHexString()} in traffic, ${s.toString(16)} in a crash`); bad++; }
     }
     pairs++;
   }
+}
+// F-48 build C: the camper in both worlds. One ordinary van in eight; no other van changes its draw or its colour;
+// the same one comes out; its lamps are at least the van's, and the bicycles hang clear of them.
+{
+  const fails = [];
+  let n = 0;
+  for (let id = 0; id < 800; id++) if (isCamper('van', null, id)) n++;
+  if (n !== 100) fails.push(`isCamper('van', null, id) is true ${n} times over 0-799, wants 100`);
+  for (const id of [3, 11, -5]) if (!isCamper('van', null, id)) fails.push(`id ${id} is no camper`);
+  if (isCamper('van', { lights: 'std' }, 3) || isCamper('van', { color: 0xffffff }, 11)) fails.push('a van with a look became a camper');
+  for (const v of Object.keys(VARIANTS)) if (v !== 'van' && isCamper(v, null, 3)) fails.push(`${v} became a camper`);
+  const draws = (camper) => {
+    const rng = mulberry32(1234), p = pickVehicleLook('van', rng, camper ? { camper: true } : {});
+    return { p, next: rng() };
+  };
+  const a = draws(false), b = draws(true);
+  if (a.next !== b.next) fails.push(`the rng is ${b.next} after a camper draw, ${a.next} without`);
+  if (b.p.color !== 0xecebe4) fails.push(`the camper's colour is ${b.p.color.toString(16)}, wants ecebe4`);
+  if (b.p.paint2 !== a.p.paint2) fails.push('the camper drew another stripe colour');
+  for (const id of [3, 11]) {
+    const pick = draws(true).p;
+    for (const far of [false, true]) {
+      const k = kindsOf('van', 'std', pick, id % 16, far, true).front, want = far ? 'van:far:camper' : 'van:camper';
+      if (k !== want) fails.push(`camper id ${id}${far ? ' far' : ''} is ${k}, wants ${want}`);
+    }
+    if (farPaint2('van', 'std', pick, id % 16, true) !== pick.paint2) fails.push(`camper id ${id} changes its second paint in the far land`);
+  }
+  const vL = workLampAreas('van');
+  for (const k of ['van:camper', 'van:far:camper']) {
+    const is = workLampAreas(k);
+    for (const [l, m2] of Object.entries(vL)) {
+      if (!l.endsWith(' tail') && !l.endsWith(' ind')) continue;
+      if (!((is[l] || 0) >= m2 - 1e-6)) fails.push(`${k}: the ${l} lamp is ${(is[l] || 0).toFixed(4)} m2, the van's is ${m2.toFixed(4)}`);
+    }
+    const floor = k === 'van:camper' ? 1.0 : 1.3;
+    for (const lod of ['near', 'far']) {
+      const p = workGeometry(k, lod).attributes.position;
+      for (let i = 0; i < p.count; i++) if (p.getZ(i) < -2.97 && p.getY(i) < floor) { fails.push(`${k} ${lod}: a bicycle vertex at y ${p.getY(i).toFixed(3)}, below ${floor}`); break; }
+    }
+  }
+  for (const f of fails) console.error(`  FAIL camper: ${f}`);
+  bad += fails.length;
 }
 for (const k of WORK_KINDS) if (!seen.has(k)) { console.error(`  FAIL ${k}: no vehicle ever wears it`); bad++; }
 console.log(`\n${pairs} vehicles wear the same bodies in traffic and in a crash.`);

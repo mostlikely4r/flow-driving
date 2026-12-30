@@ -978,6 +978,10 @@ Built 2026-12-30, slice 2B build A (Q-72): the lorries. A lorry keeps its driver
 with one place empty, with two large boxes behind a low cab and a bellows between them, or with a milk tank; the rigid carries three containers. The big lamps
 sit in the beam at the back. In both worlds one cab in ten is now ochre.
 
+Built 2026-12-30, slice 2B build C (Q-74): the camper in both worlds. One ordinary van in eight is a white camper with two bicycles on the back: today a box
+on a van cab with a bed over it, the stripe along its side; in the far land a glass one-box with the same bicycles and the stripe colour as its lower half.
+`carcheck` holds the count, the colours, the lamps, the sizes and the triangles.
+
 Built 2026-12-30, slice 4 (Q-65): the airliner, one thick wing of 90 m with lit decks along its front and a door for cars under its tail. Out of the hill its
 shadow crosses you first, then it comes over at 110 m and climbs away ahead; the sound arrives after it. Later trips have it one time in six, higher and to the side.
 And what stayed old: a church between two terraces on the left, a canal's gables on the right.

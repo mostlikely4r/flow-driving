@@ -1,6 +1,6 @@
 # F-48 slice 2B: lorries, caravans and campers of the future (spec)
 
-Date: 2026-12-30. Status: build A (Q-72) built 2026-12-30, waits for a try; B (Q-73) and C (Q-74) ready to build. Backlog: F-48.
+Date: 2026-12-30. Status: build A (Q-72) built 2026-12-30, waits for a try; B (Q-73) ready to build; C (Q-74) built 2026-12-30. Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md), slice 2; its "Rules for all slices" hold here too. Drawings to scale, with every size:
 [mockups/F-48-future-freight.html](../../mockups/F-48-future-freight.html). In it `x` is metres from the nose and `y` metres up; end views show half the
 width, from the middle.
@@ -148,11 +148,11 @@ Strong: two new car bodies and the bellows, judged by eye.
 
 ---
 
-## Build C: the camper, in both worlds (Q-74, `cheap`, after A)
+## Build C: the camper, in both worlds (Q-74, `cheap`, after A, *built* 2026-12-30)
 
 No open choices. Read only the parts named here: `src/workBody.js` is long.
 
-### C.1 Files
+### C.1 Files *built*
 
 | File | Change |
 |---|---|
@@ -167,7 +167,7 @@ No open choices. Read only the parts named here: `src/workBody.js` is long.
 **Copy from** `buildVan`, `buildFarVan`, `paintVan` and `paintFarVan` in `src/workBody.js`. The van's nose is at z 2.95, so z = 2.95 - x; use the `z` and `along` helpers of
 `buildFarVan`.
 
-### C.2 Which vans
+### C.2 Which vans *built*
 
 - `export const isCamper = (variant, look, id) => variant === 'van' && !look && ((id % 8) + 8) % 8 === 3;` in `src/vehicles.js`. `look` is null for every ordinary van; the bestelbus and
   other van drivers with a look never become a camper.
@@ -176,13 +176,13 @@ No open choices. Read only the parts named here: `src/workBody.js` is long.
 - `farPaint2` returns `pick.paint2` for a camper, not a container colour. Give it a last argument `camper = false`.
 - `frontKind` gives `van:camper`, or `van:far:camper` with `far`, for a camper. Its other answers stay the same.
 
-### C.3 The names
+### C.3 The names *built*
 
 Several places test `kind.startsWith('van:far')` or `kind.startsWith('van')`. Put the camper's test **before** them in `workGeometry`, `lampsOf` and `workTextures`. In `workShadow`, `workEmitters` and
 `kindInfo` the van's answer is right, but add both to `KINDS`: a copy of `KINDS.van` with `arch: [z(0.9), z(4.55), 0.34, 0.41]` for today's and
 `arch: [z(0.95), z(4.65), 0.35, 0.42]` for the far one. Add both to `WORK_KINDS`.
 
-### C.4 Today's camper, `van:camper`
+### C.4 Today's camper, `van:camper` *built*
 
 Sizes in x and y as in the drawing "Camper of today". All `P_BODY` unless it says otherwise.
 
@@ -201,7 +201,7 @@ window x ±0.6, y 1.55–2.1; the grille x ±0.42, y 0.72–0.95. Front plate at
 Lamps, as `L(kind, view, x, y, w, h, em)`, each with one emitter in its middle: front `head` 0.68, 0.85, 0.36, 0.18 and `ind` 0.905, 0.85, 0.09, 0.18; rear `tail` 0.86, 0.72, 0.22, 0.24 and `ind`
 0.65, 0.72, 0.18, 0.24; the side repeater as on the van.
 
-### C.5 The far camper, `van:far:camper`
+### C.5 The far camper, `van:far:camper` *built*
 
 Sizes as in the drawing "Camper: the glass one-box".
 
@@ -223,7 +223,7 @@ apart, wheels of radius 0.31. Copy the frame's bars and the `TorusGeometry` whee
 the other `P_CHROME`, the wheels `P_DARK`; the drawing's red and green only tell them apart. Two bars `P_TRIM` hold them. Far away (`d.small` null) each bicycle is two flat dark boxes for wheels and one bar.
 Nothing hangs below y 1.0 today or below y 1.3 on the far one, so that every lamp stays free.
 
-### C.6 Requirements and checks
+### C.6 Requirements and checks *built*
 
 | # | Requirement | Check |
 |---|---|---|
@@ -240,6 +240,31 @@ Nothing hangs below y 1.0 today or below y 1.3 on the far one, so that every lam
 **Stop and ask** if 1 fails, if 3 cannot be met without leaving a part out, or if the far body's roof and side glass do not meet as in the drawing after two tries.
 
 **Try it:** start before the tunnel and look for a white camper with two bicycles (about 1 in 100 vehicles; the play item gets a clip). Is it the same one on the other side?
+
+**As built.** The two kinds are `van:camper` and `van:far:camper`. `isCamper` lives in `src/vehicles.js`; `kindsOf` and
+`frontKind` take a last `camper` flag, and every caller passes it (traffic wears it, a crash keeps it, `crashView.warm`
+paints a camper in each world). `farPaint2` takes the same last flag. Both kinds are in `KINDS` (copies of `KINDS.van`
+with the camper arches) and `WORK_KINDS`; `workShadow`, `workEmitters` and `kindInfo` use the van's answer.
+
+- Today's camper is the cab (constant 0.95 m wide, not tapered like the van's, so the indicator sits on its corner, with
+  buildVan's rounded nose), the living box and the bed over the cab; the stripe and the ochre line go along the side and
+  round the back. The far one is one body with the sides leaning in above y 1.05, the blue glass (`BLUE`) on its side,
+  front and rear windows, the p2 lower half and ring, roof rails and sills (sills 2 mm proud of the sides so they clear
+  the body; the body itself is 2.00 m wide).
+- The bicycles are two across the back on two P_TRIM rack bars: frame planes 0.12 and 0.26 m behind the back, axles 1.42 m
+  (today) and 1.66 m (far), wheels of radius 0.31, no axle (they do not turn). One frame is `P_PAINT2`, the other
+  `P_CHROME`; far away each is two boxes and a bar. Lowest point 1.088 m today and 1.328 m far.
+- Triangles with the bicycles: `van:camper` 4,754 near and 1,168 far; `van:far:camper` 3,062 near and 828 far.
+- `carcheck` adds the checks of C.6 4–7 (the 100 in 800 count, no look or other variant, the same next rng number, white
+  camper colour, the two kinds and one `paint2`, lamp areas against the van's, no bicycle vertex below 1.0/1.3) and its
+  traffic/crash loop asks `isCamper` per id, so ids 3 and 11 are campers there too; `TODAY` maps the far camper to
+  today's and `WIDTH` knows both.
+- Looked at in the browser (`shots/q74`): both campers from behind at 10 and 40 m, from the side and from the front in
+  both worlds, beside the drawing; and a crash with a far camper: the crash's solo car has kind `van:far:camper`. The
+  roof and side glass met at the first try; nothing was left out.
+- The full check (`build`, `carcheck`, `simtest`, `personas`, `moments`, `bottest`, `worldtest`, `junction`) passed: all six
+  tools print the same as before the build, to the digit (only their timings differ). Sequential about 110 s, longest
+  `junction` at 55 s.
 
 ---
 

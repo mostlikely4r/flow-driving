@@ -18,6 +18,7 @@
 // A trailer's origin is its king pin (the caravan's: its hitch), as before.
 import * as THREE from 'three';
 import { HITCH } from './variants.js';
+import { BLUE } from './farCars.js';
 import { FAR_LORRIES, farTrailer, farLorryInfo, buildFarLorry, paintFarLorry, farLorryLamps, farLorryShadow, farLorrySide } from './farLorries.js';
 import {
   L, P_BODY, P_WHEEL, P_DARK, P_PAINT, P_BODY2, P_TRIM, P_CHROME, P_PAINT2,
@@ -28,7 +29,7 @@ import { curve, canvas2d, plateAtlas, contactShadowGeometry, contactShadowMateri
 /** The kinds drawn here: a van (plain or the bestelbus with its rack), the lorry's
  * tractor and its three trailers, the rigid lorry, and the caravan behind its car.
  * `van:far`: the future's container van; FAR_LORRIES: its lorries (F-48). */
-export const WORK_KINDS = ['van', 'van:rack', 'van:far', 'van:far:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper', ...FAR_LORRIES];
+export const WORK_KINDS = ['van', 'van:rack', 'van:camper', 'van:far', 'van:far:rack', 'van:far:camper', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper', ...FAR_LORRIES];
 
 /** The articulation (variants.js: the crash bodies use it too, without Three.js). */
 export { HITCH };
@@ -38,17 +39,17 @@ export { HITCH };
  * asks for the far land's. A front that is a car is null here, and so is a trailer it does not have; a trailer
  * without a far form keeps today's.
  */
-export function kindsOf(variant, sig, pick, plate, far = false) {
+export function kindsOf(variant, sig, pick, plate, far = false, camper = false) {
   const t = pick.trailerKind;
   return {
-    front: frontKind(variant, sig, far, t),
+    front: frontKind(variant, sig, far, t, camper),
     trailer: t ? (far && farTrailer(t, plate)) || `trailer:${t}` : null,
   };
 }
 
 /** The kind for a vehicle's front body (cars are not drawn here). `far`: as it looks in the far land. */
-export function frontKind(variant, sig, far = false, trailerKind = null) {
-  if (variant === 'van') return (far ? 'van:far' : 'van') + (sig === 'rack' ? ':rack' : '');
+export function frontKind(variant, sig, far = false, trailerKind = null, camper = false) {
+  if (variant === 'van') return camper ? (far ? 'van:far:camper' : 'van:camper') : (far ? 'van:far' : 'van') + (sig === 'rack' ? ':rack' : '');
   if (variant === 'truck') return !far ? 'tractor' : trailerKind === 'curtain' ? 'tractor:low' : 'tractor:far';
   if (variant === 'rigid') return far ? 'rigid:far' : 'rigid';
   if (variant === 'bike') return 'bike';
@@ -324,6 +325,75 @@ function buildFarVan(A, d, rack) {
   if (rack) buildRack(A, 3.55);
 }
 
+// ---- F-48 build C: the camper, today's and the far land's, at a van's 5.9 x 2.0 m. Places are
+// metres from the nose, x, and up, y, as in mockups/F-48-future-freight.html.
+const CAMPER = { today: [0.9, 4.55], far: [0.95, 4.65] };
+
+/** The two bicycles across the back of a camper, axles at height y (one for both). */
+function rackBikes(A, d, y) {
+  const zr = VAN.r; // the back of the camper
+  [0.12, 0.26].forEach((dz, i) => {
+    const z = zr - dz, part = [P_PAINT2, P_CHROME][i];
+    if (!d.small) { // far away: two flat wheels and a bar each
+      for (const s of [1, -1]) A.box(P_DARK, 0.62, 0.62, 0.04, s * 0.52, y, z);
+      A.box(part, 1.04, 0.06, 0.04, 0, y + 0.2, z);
+      return;
+    }
+    const near = d.wheel > 10;
+    for (const s of [1, -1]) {
+      const g = new THREE.TorusGeometry(0.31, 0.022, near ? 5 : 3, near ? 22 : 10);
+      g.translate(s * 0.52, y, z);
+      A.add(g, P_DARK);
+    }
+    const Lw = [-0.52, y, z], Rw = [0.52, y, z], B = [-0.06, y - 0.02, z], T = [-0.14, y + 0.42, z], H = [0.36, y + 0.44, z];
+    for (const [a, b] of [[Lw, T], [T, H], [H, B], [B, Lw], [[0.3, y + 0.62, z], Rw]]) A.bar(part, a, b, 0.04, 0.04);
+    A.bar(part, [-0.18, y + 0.54, z], B, 0.04, 0.04);
+    A.box(P_DARK, 0.26, 0.05, 0.09, -0.2, y + 0.56, z); // saddle
+    A.box(P_DARK, 0.28, 0.05, 0.05, 0.22, y + 0.63, z); // handlebar
+  });
+  for (const dy of [-0.22, 0.22]) A.box(P_TRIM, 1.56, 0.05, 0.05, 0, y + dy, zr - 0.04); // the two bars of the rack
+}
+
+function buildCamper(A, d) {
+  const { f, r, w } = VAN, z = (x) => f - x;
+  const along = (pts) => curve(pts.map(([x, y]) => [z(x), y]).reverse());
+  const cabTop = along([[0, 0.95], [0.7, 1.18], [1.2, 1.85], [2.2, 1.85]]);
+  A.rbox({
+    z0: z(2.2), z1: f, w: 0.95, y0: 0.32, y1: cabTop,
+    rTop: 0.17, rBot: 0.06, e0: 0.05, e1: 0.14, k1: [1, 0.6, 0.4], at: [z(1.2), z(0.7), z(0.25), z(0.62)],
+  }, d, P_BODY);
+  A.rbox({ z0: z(5.9), z1: z(2.1), w, y0: 0.4, y1: 2.55, rTop: 0.1, rBot: 0.05, e0: 0.06, e1: 0.04, k0: [1, 1, 0.5] }, d, P_BODY); // the living box
+  const bedBot = along([[0.82, 2.0], [1.15, 1.8], [2.15, 1.75]]), bedTop = along([[0.82, 2.2], [1.0, 2.42], [1.4, 2.55], [2.15, 2.55]]);
+  A.rbox({ z0: z(2.15), z1: z(0.82), w, y0: bedBot, y1: bedTop, rTop: 0.08, rBot: 0.05, e1: 0.15, k1: [0.4, 1, 0.6], at: [z(1.4), z(1.15), z(1.0)] }, d, P_BODY); // the bed over the cab
+  A.box(P_DARK, 1.8, 0.55, 5.0, 0, 0.5, 0); // the wheel wells
+  A.sbox({ z0: r, z1: r + 0.14, w: w - 0.02, y0: 0.26, y1: 0.44, rTop: 0.03, rBot: 0.03, e0: 0.03 }, d, P_TRIM); // rear bumper
+  A.sbox({ z0: f - 0.2, z1: f, w: w - 0.04, y0: 0.24, y1: 0.45, rTop: 0.04, rBot: 0.03, e1: 0.06 }, d, P_TRIM); // front bumper
+  for (const s of [1, -1]) {
+    A.sbox({ z0: f - 1.12, z1: f - 1.0, w: 0.09, y0: 1.32, y1: 1.58, rTop: 0.03, rBot: 0.03, e0: 0.02, e1: 0.03, x: s * (0.95 + 0.06) }, d, P_TRIM); // mirror
+    for (const x of CAMPER.today) A.wheel(d, s * (w - 0.15), 0.34, z(x), 0.34, 0.24);
+  }
+  rackBikes(A, d, 1.42);
+}
+
+function buildFarCamper(A, d) {
+  const { f, w } = VAN, z = (x) => f - x;
+  const along = (pts) => curve(pts.map(([x, y]) => [z(x), y]).reverse());
+  const top = along([[0, 0.68], [0.1, 0.78], [0.6, 1.12], [1.15, 1.62], [1.75, 2.1], [2.3, 2.36], [2.6, 2.42], [5.3, 2.42], [5.68, 2.05], [5.9, 1.3]]);
+  A.rbox({
+    z0: z(5.9), z1: f, w: (q) => w - 0.1 * smooth(f - 1.0, f, q), y0: 0.34, y1: top,
+    rTop: 0.2, rBot: 0.06, e0: 0.05, e1: 0.08, k0: [1, 0.8, 0.6], k1: [0.6, 1, 1],
+    deform: (v) => { if (v[1] > 1.05) v[0] *= 1 - 0.24 * Math.min(1, (v[1] - 1.05) / 1.37); }, // the sides lean in
+    at: [0.1, 0.6, 1.15, 1.75, 2.3, 2.6, 5.3, 5.68].map(z),
+  }, d, P_BODY);
+  A.box(P_DARK, 1.6, 0.42, 4.6, 0, 0.52, 0.15); // inside both arches
+  for (const s of [1, -1]) {
+    A.bar(P_TRIM, [s * 0.55, 2.46, z(5.1)], [s * 0.55, 2.46, z(3.0)], 0.05, 0.06); // roof rails
+    for (const x of CAMPER.far) A.wheel(d, s * (w - 0.17), 0.35, z(x), 0.35, 0.24);
+  }
+  for (const [a, b] of [[1.5, 4.1], [5.2, 5.9]]) A.box(P_TRIM, 2 * w + 0.004, 0.17, b - a, 0, 0.385, (z(a) + z(b)) / 2); // sills
+  rackBikes(A, d, 1.66);
+}
+
 // ---- a lorry's cab, its front at fz (the tractor's and the rigid's)
 function buildCab(A, d, fz, w) {
   const z0 = fz - 2.3;
@@ -500,7 +570,9 @@ export function workGeometry(kind, lod) {
   const key = `${kind}:${lod}`;
   if (geoCache.has(key)) return geoCache.get(key);
   const A = new Acc(), d = LOD[lod];
-  if (isFarLorry(kind)) buildFarLorry(A, d, kind);
+  if (kind === 'van:camper') buildCamper(A, d);
+  else if (kind === 'van:far:camper') buildFarCamper(A, d);
+  else if (isFarLorry(kind)) buildFarLorry(A, d, kind);
   else if (kind === 'van' || kind === 'van:rack') buildVan(A, d, kind === 'van:rack');
   else if (kind.startsWith('van:far')) buildFarVan(A, d, kind === 'van:far:rack');
   else if (kind === 'tractor') buildTractor(A, d);
@@ -544,6 +616,8 @@ const KINDS = {
   caravan: { proj: [-7.3, 7.4, 2.7, 1.2], PX: 100, arch: [-4.3, 99, 0.33, 0.38], rim: [0.45, 0.46, 0.48], front: -1.25, rear: -7.15 },
 };
 KINDS['van:far'] = KINDS['van:far:rack'] = { ...KINDS.van, arch: [VAN.f - FAR_VAN.wheels[0], VAN.f - FAR_VAN.wheels[1], FAR_VAN.wr, 0.43], rim: [0.42, 0.45, 0.47] };
+KINDS['van:camper'] = { ...KINDS.van, arch: [VAN.f - CAMPER.today[0], VAN.f - CAMPER.today[1], 0.34, 0.41] };
+KINDS['van:far:camper'] = { ...KINDS.van, arch: [VAN.f - CAMPER.far[0], VAN.f - CAMPER.far[1], 0.35, 0.42] };
 KINDS.bike = { proj: [-1, 2, 2, 0.4], PX: 32, arch: [99, 99, 0, 0], rim: [0.5, 0.5, 0.5], front: 0.46, rear: -0.78 };
 KINDS.farm = { proj: [-2.3, 4.6, 3.0, 1.1], PX: 90, arch: [99, 99, 0, 0], rim: [0.62, 0.5, 0.06], front: 2.05, rear: -2.2 };
 KINDS['trailer:tipper'] = { proj: [-6.7, 6.8, 2.6, 1.25], PX: 60, arch: [99, 99, 0, 0], rim: [0.5, 0.42, 0.08], front: -1.0, rear: -6.6 };
@@ -593,6 +667,24 @@ export function workLampAreas(kind) {
 }
 function lampsOf(kind) {
   if (isFarLorry(kind)) return farLorryLamps(kind);
+  if (kind === 'van:camper') {
+    return [
+      L('head', 'front', 0.68, 0.85, 0.36, 0.18, [[0.68, 0.85, 1]]),
+      L('ind', 'front', 0.905, 0.85, 0.09, 0.18, [[0.905, 0.85, 0.8]]),
+      L('tail', 'rear', 0.86, 0.72, 0.22, 0.24, [[0.86, 0.72, 1]]),
+      L('ind', 'rear', 0.65, 0.72, 0.18, 0.24, [[0.65, 0.72, 0.8]]),
+      L('ind', 'side', 2.25, 0.98, 0.08, 0.035, [], { sideEm: 0.5 }),
+    ];
+  }
+  if (kind === 'van:far:camper') {
+    return [
+      L('head', 'front', 0.56, 0.77, 0.44, 0.18, [[0.56, 0.77, 1]]),
+      L('ind', 'front', 0.87, 0.77, 0.18, 0.18, [[0.87, 0.77, 0.8]]),
+      L('tail', 'rear', 0.815, 1.11, 0.31, 0.32, [[0.815, 1.11, 1]]),
+      L('ind', 'rear', 0.58, 1.11, 0.16, 0.32, [[0.58, 1.11, 0.8]]),
+      L('ind', 'side', VAN.f - 1.65, 0.8, 0.08, 0.035, [], { sideEm: 0.5 }),
+    ];
+  }
   if (kind.startsWith('van:far')) {
     return [
       L('head', 'front', 0.5, 0.6, 0.44, 0.145, [[0.5, 0.6, 1]]),
@@ -832,6 +924,92 @@ function paintFarVan(S) {
   S.plate('rear', 0.44);
 }
 
+const OCHRE = '#c98a24';
+/** A stroke `w` metres wide between two points of a projected view (as in farLorries.js). */
+function camperStroke(S, view, [a, b], [c, e], w, color, rough = 0.45, o = {}) {
+  const l = Math.hypot(c - a, e - b), nx = ((e - b) / l) * (w / 2), ny = (-(c - a) / l) * (w / 2);
+  S.fill(S.P(view, [[a + nx, b + ny], [c + nx, e + ny], [c - nx, e - ny], [a - nx, b - ny]]), color, rough, o);
+}
+/** Blue glass, lighter towards the top (BLUE, farCars.js), in a dark edge. */
+function camperGlass(S, view, pts, y0, y1, edge = 0.04) {
+  const g = S.col.createLinearGradient(0, S.Y(view, y1), 0, S.Y(view, y0));
+  BLUE.forEach((c, i) => g.addColorStop(i / 2, c));
+  pts.forEach((p, i) => camperStroke(S, view, p, pts[(i + 1) % pts.length], edge, FRAME, 0.3));
+  S.fill(S.P(view, pts), g, 0.05, { glass: true });
+}
+
+function paintCamper(S) {
+  const { f } = VAN, z = (x) => f - x, at = (list) => list.map(([x, y]) => [z(x), y]);
+  // ---- side: the living box's windows, the door, the stripes (the second paint is the broad one)
+  S.fill(S.R('side', z(5.9), 1.055, z(2.1), 1.145), null, 0.45, { p2: true });
+  S.fill(S.R('side', z(5.9), 0.935, z(2.1), 0.985), OCHRE, 0.45);
+  const win = (x0, y0, x1, y1) => {
+    S.fill(S.R('side', z(x1) - 0.05, y0 - 0.05, z(x0) + 0.05, y1 + 0.05, 0.06), FRAME, 0.3);
+    S.fill(S.R('side', z(x1), y0, z(x0), y1, 0.05), GLASS, 0.04, { glass: true });
+  };
+  win(1.35, 2.0, 1.95, 2.3);
+  win(2.45, 1.4, 3.5, 2.05);
+  win(4.65, 1.4, 5.35, 2.05);
+  win(3.87, 1.6, 4.23, 2.05);
+  S.line('side', at([[3.75, 0.45], [3.75, 2.25], [4.35, 2.25], [4.35, 0.45]]), 'rgba(0,0,0,.7)', 0.014); // the door
+  S.line('side', at([[2.0, 0.4], [2.0, 1.85]]), 'rgba(0,0,0,.7)', 0.012); // cab door seam
+  S.fill(S.R('side', z(4.2), 1.28, z(4.02), 1.32, 0.01), '#22282b', 0.3); // handle
+  // the cab's side window, following the windscreen
+  S.fill(S.P('side', at([[0.8, 1.22], [1.22, 1.8], [1.95, 1.8], [1.95, 1.22]])), FRAME, 0.3);
+  S.fill(S.P('side', at([[0.86, 1.26], [1.26, 1.75], [1.89, 1.75], [1.89, 1.26]])), GLASS, 0.04, { glass: true });
+  S.line('side', at([[1.22, 1.22], [1.22, 1.8]]), FRAME, 0.02);
+  // ---- front: the windscreen, the grille, the plate
+  S.fill(S.P('front', [[-0.88, 1.16], [0.88, 1.16], [0.77, 1.84], [-0.77, 1.84]]), FRAME, 0.3);
+  S.fill(S.P('front', [[-0.82, 1.2], [0.82, 1.2], [0.71, 1.78], [-0.71, 1.78]]), GLASS, 0.04, { glass: true });
+  for (const s of [1, -1]) S.line('front', [[s * 0.08, 1.24], [s * 0.5, 1.36]], '#050607', 0.02); // wipers
+  S.fill(S.R('front', -0.42, 0.72, 0.42, 0.95, 0.04), '#0d0f10', 0.45);
+  for (let y = 0.76; y < 0.93; y += 0.05) S.line('front', [[-0.38, y], [0.38, y]], '#262a2d', 0.012);
+  S.fill(S.R('front', -0.96, 0.26, 0.96, 0.45), DARKP, 0.6);
+  S.plate('front', 0.42);
+  // ---- rear: the window, the seams, the stripes round the back
+  S.fill(S.R('rear', -1, 1.055, 1, 1.145), null, 0.45, { p2: true });
+  S.fill(S.R('rear', -1, 0.935, 1, 0.985), OCHRE, 0.45);
+  S.fill(S.R('rear', -0.67, 1.48, 0.67, 2.15, 0.06), FRAME, 0.3);
+  S.fill(S.R('rear', -0.6, 1.55, 0.6, 2.1, 0.05), GLASS, 0.04, { glass: true });
+  S.fill(S.R('rear', -0.96, 0.26, 0.96, 0.44), DARKP, 0.6);
+  S.plate('rear', 0.62);
+}
+
+function paintFarCamper(S) {
+  const { f, w } = VAN, z = (x) => f - x, at = (list) => list.map(([x, y]) => [z(x), y]);
+  // ---- the lower half takes the second paint: side, front and rear below y 1.05
+  S.fill(S.R('side', z(5.9), 0.2, f, 1.05), null, 0.45, { p2: true });
+  S.fill(S.R('front', -w, 0.2, w, 1.05), null, 0.45, { p2: true });
+  S.fill(S.R('rear', -w, 0.2, w, 1.05), null, 0.45, { p2: true });
+  // ---- side: the windscreen along the roofline, the ring behind it, the two big windows
+  camperGlass(S, 'side', at([[0.62, 1.1], [1.15, 1.62], [1.75, 2.1], [2.12, 2.26], [1.9, 1.1]]), 1.1, 2.3, 0.04);
+  S.fill(S.P('side', at([[2.02, 1.05], [2.26, 2.36], [2.58, 2.42], [2.4, 1.05]])), null, 0.45, { p2: true });
+  camperGlass(S, 'side', at([[2.62, 1.25], [2.68, 2.0], [3.75, 2.0], [3.75, 1.25]]), 1.2, 2.05, 0.04);
+  camperGlass(S, 'side', at([[4.75, 1.2], [4.75, 2.1], [5.4, 2.1], [5.6, 1.75], [5.72, 1.2]]), 1.15, 2.15, 0.04);
+  // the door and the seams
+  const seam = 'rgba(0,0,0,.55)';
+  S.line('side', at([[3.9, 0.5], [3.9, 2.2], [4.55, 2.2], [4.55, 0.5]]), seam, 0.014);
+  S.line('side', at([[1.98, 0.5], [1.98, 1.05]]), seam, 0.014);
+  S.line('side', at([[1.98, 1.05], [3.9, 1.05]]), 'rgba(0,0,0,.3)', 0.012);
+  S.line('side', at([[4.55, 1.05], [5.85, 1.05]]), 'rgba(0,0,0,.3)', 0.012);
+  camperGlass(S, 'side', at([[4.05, 1.5], [4.05, 2.0], [4.4, 2.0], [4.4, 1.5]]), 1.45, 2.05, 0.035);
+  S.fill(S.R('side', z(4.02), 1.25, z(3.94), 1.29, 0.01), '#22282b', 0.3); // door handle
+  // ---- front: one wide windscreen, a slim line, the plate
+  const ws = [[-0.9, 1.12], [-0.62, 2.2], [0, 2.26], [0.62, 2.2], [0.9, 1.12], [0, 1.02]];
+  camperGlass(S, 'front', ws, 1.0, 2.28, 0.06);
+  for (const s of [1, -1]) S.line('front', [[s * 0.08, 1.12], [s * 0.45, 2.05]], '#050607', 0.022); // wipers
+  S.fill(S.R('front', -0.96, 0.26, 0.96, 0.44), DARKP, 0.6);
+  S.plate('front', 0.44);
+  // ---- rear: the big window, the seam, the plate
+  S.fill(S.R('rear', -0.9, 1.3, 0.9, 2.22, 0.08), FRAME, 0.3);
+  const rg = S.col.createLinearGradient(0, S.Y('rear', 2.16), 0, S.Y('rear', 1.36));
+  BLUE.forEach((c, i) => rg.addColorStop(i / 2, c));
+  S.fill(S.R('rear', -0.84, 1.36, 0.84, 2.16, 0.06), rg, 0.05, { glass: true });
+  S.line('rear', [[0, 1.05], [0, 2.3]], 'rgba(0,0,0,.4)', 0.014);
+  S.fill(S.R('rear', -0.96, 0.26, 0.96, 0.44), DARKP, 0.6);
+  S.plate('rear', 0.6);
+}
+
 function paintCab(S, fz, w) {
   // ---- side: the door with its window, the steps under it, a grab handle
   const lean = (y) => 0.2 * ((y - 2.2) / 1.65) ** 1.4;
@@ -956,7 +1134,9 @@ function texOf(ctx, srgb) {
 function workTextures(kind) {
   if (texCache.has(kind)) return texCache.get(kind);
   const S = new Sheet(kind);
-  if (isFarLorry(kind)) paintFarLorry(S, kind);
+  if (kind === 'van:camper') paintCamper(S);
+  else if (kind === 'van:far:camper') paintFarCamper(S);
+  else if (isFarLorry(kind)) paintFarLorry(S, kind);
   else if (kind.startsWith('van:far')) paintFarVan(S);
   else if (kind.startsWith('van')) paintVan(S, kind === 'van:rack');
   else if (kind === 'tractor') paintCab(S, 3.05, 1.24);

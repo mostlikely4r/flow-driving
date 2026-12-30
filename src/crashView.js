@@ -65,6 +65,7 @@ export class CrashView {
       if (!farBody(variant) && far.kinds.front === vis.kinds.front && far.kinds.trailer === vis.kinds.trailer) continue; // (it has only today's)
       if (far.isCar) new Bent(far, bodiesOf(variant).list[0], farBody(variant));
       keep.add(far.root);
+      if (variant === 'van') for (const f of [false, true]) keep.add(createVehicleVisual(variant, rng, { camper: true, far: f }).root); // (F-48 build C)
     }
     keep.add(bumper(1.8, MINE), plate('H-274-RX'));
     // (your own cracked screen and folded bonnet need shaders too)
@@ -100,7 +101,7 @@ export class CrashView {
   make(car) {
     const { drawn, veh, variant } = car, look = drawn?.look || null;
     const vis = createVehicleVisual(variant, mulberry32(veh.id * 31 + 7), {
-      color: drawn ? drawn.colors.paint.getHex() : undefined, lights: look?.lights, low: look?.low, plate: drawn?.plate ?? veh.id % 16, pick: drawn?.pick, far: !!drawn?.far,
+      color: drawn ? drawn.colors.paint.getHex() : undefined, lights: look?.lights, low: look?.low, plate: drawn?.plate ?? veh.id % 16, pick: drawn?.pick, far: !!drawn?.far, camper: !!drawn?.camper,
     });
     applyLook(vis, look);
     if (drawn?.wheels) vis.wheels.roll.copy(drawn.wheels.roll);

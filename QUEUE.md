@@ -12,16 +12,6 @@
 
 Strong: a new look for a whole road, judged by eye.
 
-## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
-- state: in progress
-- who: cheap
-- after: Q-72
-- backlog: F-48
-- plan: docs/specs/F-48-freight.md
-- added: 2026-12-30
-
-Cheap: sizes, functions and checks are written out, with a drawing. It copies how the container van was made.
-
 ## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
 - state: queued
 - who: cheap
@@ -290,6 +280,18 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- after: Q-72
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+One ordinary van in eight is a white camper with two bicycles on the back: today a box on a van cab with a bed over it, in the far land a glass one-box whose lower half takes the stripe colour
+([plan](docs/specs/F-48-freight.md)). To try: P-34.
 
 ## Q-76 · The future off the motorway, build A: a junction in the far land · build
 - state: done
