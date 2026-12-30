@@ -141,7 +141,7 @@ Strong: judged by eye, and what it costs per frame is still unknown.
 Split off Q-63 by the user. Taxi, six-wheelers, racer, service car, crane truck, covered motorbikes: the plan, 2.0b. How rare each one is, is still open.
 
 ## Q-64 · The tunnel to the future, slice 3: the shared new speed · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-62
 - backlog: F-48
