@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-76 · The future off the motorway, build A: a junction in the far land · build
-- state: queued
+- state: in progress
 - who: cheap
 - backlog: F-48
 - plan: docs/specs/F-48-nroad-and-hill.md
