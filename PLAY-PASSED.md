@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-20 · A crash that convinces: the test
+- from: Q-46
+- plan: docs/specs/F-70-crash.md
+- added: 2026-12-28
+- blocks: yes
+- demo: crash
+- passed: 2026-12-28
+
+`node spikes/crash/build.js`, open `spikes/crash/crash.html`, sound on. Do 1, 2, 3 and 8 from the seat, then 9 a few times (arrow keys). Does
+it make you wince? Does anything look like a toy? Is the silence afterwards right? No tool could judge the sound: is it a crash, or a noise?
+
 ## P-19 · Lamps doubled in the wet road
 - from: Q-45
 - plan: docs/specs/F-69-sound-and-wet-road.md

@@ -3,15 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-31 · The lorries of the future
-- from: Q-72
-- plan: docs/specs/F-48-freight.md
-- added: 2026-12-30
-- demo: future-lorries
-
-`npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from
-afar? Caravans and campers are still today's.
-
 ## P-30 · The airliner over the hill, and what stayed old
 - from: Q-65
 - plan: docs/specs/F-48-tunnel.md
@@ -22,6 +13,16 @@ afar? Caravans and campers are still today's.
 fit? Drive on: a church on the left after a kilometre, old gables on the right just before the second tunnel. Do they belong there?
 
 ## Passed
+
+## P-31 · The lorries of the future
+- from: Q-72
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+- demo: future-lorries
+- passed: 2026-12-30
+
+`npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from
+afar? Caravans and campers are still today's.
 
 ## P-29 · The cars of the future, yours too
 - from: Q-63
@@ -122,14 +123,3 @@ enough? There is no sound yet: that is the next slice, and how often and how clo
 `?scenario=nroad`, on the keyboard. Take the roundabout at about 25: can you hold the lane without fighting it? Then turn round in the N-road
 with a car coming: left as far as it goes, hold the brake for reverse, right, and on. Is a tap small enough, and does holding turn in fast
 enough? Do the cars stop where they should? At 80 and over it should feel as it always did. The numbers are `slowSteer` in `src/config.js`.
-
-## P-20 · A crash that convinces: the test
-- from: Q-46
-- plan: docs/specs/F-70-crash.md
-- added: 2026-12-28
-- blocks: yes
-- demo: crash
-- passed: 2026-12-28
-
-`node spikes/crash/build.js`, open `spikes/crash/crash.html`, sound on. Do 1, 2, 3 and 8 from the seat, then 9 a few times (arrow keys). Does
-it make you wince? Does anything look like a toy? Is the silence afterwards right? No tool could judge the sound: is it a crash, or a noise?
