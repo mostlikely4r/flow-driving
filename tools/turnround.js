@@ -18,6 +18,8 @@ import { laneLat } from '../src/layout.js';
 import { KMH, clamp, wrapAngle, mulberry32 } from '../src/util.js';
 import { steerKeys } from './lib/keys.js';
 import { touch } from './lib/boxes.js';
+import { carGeometry } from '../src/carBody.js';
+import { refine } from '../src/crashDents.js';
 import { turnKeys } from './lib/turn.js';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
@@ -106,6 +108,19 @@ function axles() {
   if (!(fast.p.body.roll < -0.015)) fail(`axles: turning right at 100 km/h the body leans ${deg(-fast.p.body.roll)}° left`);
   console.log(`axles: rear wheels slip ${deg(run(8, 3).rear)}° at 8 km/h, ${deg(run(40, 3).rear)}° at 40, ${deg(fast.rear)}° at 100; the body leans ${deg(-fast.p.body.roll)}° at 100`);
   CONFIG.steeringAssist = assist;
+  // the body that can dent (yours, always) still knows its wheels: four that roll, two that steer, and nothing else
+  for (const body of ['estate', 'far:estate']) {
+    const g = refine(carGeometry(body, false, 'near')), w = g.attributes.aWheel, part = g.attributes.aPart;
+    if (!w || w.count !== g.attributes.position.count) { fail(`axles: the ${body} that can dent has lost its wheels`); continue; }
+    const at = new Set(), steer = new Set();
+    for (let i = 0; i < w.count; i++) {
+      const k = `${w.getX(i).toFixed(2)},${w.getY(i).toFixed(2)}`;
+      if ((w.getZ(i) > 0) !== (part.getX(i) === 1) || (w.getW(i) > 0.5 && !(w.getZ(i) > 0))) { fail(`axles: a part of the ${body} that is no wheel turns like one`); break; }
+      if (w.getZ(i) > 0) at.add(k);
+      if (w.getW(i) > 0.5) steer.add(k);
+    }
+    if (at.size !== 4 || steer.size !== 2) fail(`axles: the ${body} has ${at.size} wheels, ${steer.size} of them steered`);
+  }
 }
 
 /** A straight road and nobody on it. */

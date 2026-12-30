@@ -15,19 +15,19 @@ const seen = (d) => { d = Math.max(0, d - 0.018); return d < 0.34 ? d : 0.34 + (
 
 const refined = new Map(); // (per shape: every car that crashes gets a copy)
 /** Split every body triangle in four, so there are points enough to fold. */
-function refine(g) {
+export function refine(g) {
   if (!refined.has(g)) refined.set(g, split(g));
   return refined.get(g).clone();
 }
 function split(g) {
-  const P = g.attributes.position.array, N = g.attributes.normal.array, part = g.attributes.aPart.array, U = g.attributes.aWUV.array, ix = g.index.array;
-  const pos = Array.from(P), nrm = Array.from(N), prt = Array.from(part), wuv = Array.from(U), idx = [], mid = new Map();
+  const P = g.attributes.position.array, N = g.attributes.normal.array, part = g.attributes.aPart.array, U = g.attributes.aWUV.array, W = g.attributes.aWheel.array, ix = g.index.array;
+  const pos = Array.from(P), nrm = Array.from(N), prt = Array.from(part), wuv = Array.from(U), whl = Array.from(W), idx = [], mid = new Map();
   const half = (a, b) => {
     const key = a < b ? a * 1e6 + b : b * 1e6 + a;
     if (mid.has(key)) return mid.get(key);
     const i = prt.length, n = [0, 1, 2].map((k) => nrm[a * 3 + k] + nrm[b * 3 + k]), l = Math.hypot(...n) || 1;
     for (let k = 0; k < 3; k++) { pos.push((pos[a * 3 + k] + pos[b * 3 + k]) / 2); nrm.push(n[k] / l); }
-    prt.push(BODY); wuv.push(2, 2);
+    prt.push(BODY); wuv.push(2, 2); whl.push(0, 0, 0, 0);
     mid.set(key, i);
     return i;
   };
@@ -42,6 +42,8 @@ function split(g) {
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   out.setAttribute('aPart', new THREE.Float32BufferAttribute(prt, 1));
   out.setAttribute('aWUV', new THREE.Float32BufferAttribute(wuv, 2));
+  // (F-88: which points are a wheel. Left out, the card reads 0,0,0,1: the whole car swivels as one front wheel)
+  out.setAttribute('aWheel', new THREE.Float32BufferAttribute(whl, 4));
   out.setIndex(idx);
   return out;
 }

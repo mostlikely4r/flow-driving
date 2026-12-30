@@ -231,9 +231,9 @@ uniform vec2 uLeanI;
 #endif
 varying vec2 vRoll;
 vec2 swivel(vec2 xz) { float c = cos(ROLL.y), s = sin(ROLL.y); return vec2(c * xz.x + s * xz.y, c * xz.y - s * xz.x); }`;
-export const WHEEL_NORMAL = 'if (aWheel.w > .5) objectNormal.xz = swivel(objectNormal.xz);';
+export const WHEEL_NORMAL = 'if (aWheel.w > .5 && aWheel.z > 0.) objectNormal.xz = swivel(objectNormal.xz);';
 export const WHEEL_BEGIN = `
-if (aWheel.w > .5) transformed.xz = aWheel.xy + swivel(transformed.xz - aWheel.xy);
+if (aWheel.w > .5 && aWheel.z > 0.) transformed.xz = aWheel.xy + swivel(transformed.xz - aWheel.xy);
 #ifdef WHEEL_LEAN
 if (aWheel.z > 0.) transformed.y += aWheel.y * uLeanI.x - aWheel.x * uLeanI.y; // (F-88: the body leans, the wheels stay down)
 #endif

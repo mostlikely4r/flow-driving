@@ -4,6 +4,18 @@
 
 ## Passed
 
+## P-22 · The train beside the motorway
+- from: Q-48
+- plan: docs/specs/F-49-train.md
+- added: 2026-12-29
+- blocks: yes
+- demo: train
+- passed: 2026-12-29
+
+`npm run dev -- --open "/?rail=1"`: 1.5 km before a railway, at dusk. Do 100 with cruise control on, and look left and in the mirror. Then
+once more at night (`/?rail=night`), at 120. Did it feel like luck, or like something set up for you? Is it beside you long enough, and near
+enough? There is no sound yet: that is the next slice, and how often and how close trains run follows from your answer.
+
 ## P-21 · Slow steering, and turning round on the N-road
 - from: Q-50
 - added: 2026-12-28

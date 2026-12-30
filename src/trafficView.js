@@ -130,6 +130,7 @@ export class TrafficView {
     const yaw = part.rotation.y;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const px = part.position.x, pz = part.position.z;
+    const tiltX = Math.sin(part.rotation.z), tiltZ = Math.sin(part.rotation.x); // (the lamps go up and down with the body)
     for (const e of emitters) {
       let r, g, b, size, inten, wide;
       switch (e.kind) {
@@ -175,7 +176,7 @@ export class TrafficView {
         default:
           continue;
       }
-      const ex = e.pos.x, ey = e.pos.y + yOff, ez = e.pos.z;
+      const ex = e.pos.x, ez = e.pos.z, ey = e.pos.y + yOff + ex * tiltX - ez * tiltZ;
       const wx = px + ex * c + ez * s;
       const wz = pz - ex * s + ez * c;
       const dxw = e.dir.x * c + e.dir.z * s;

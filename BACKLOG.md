@@ -1849,7 +1849,9 @@ Traffic lights are F-76.
 
 From the drive of 2026-12-30: slow turns felt as if the car drifted round its own middle, and its wheels did not seem to turn. The first was
 true: the car's middle always went where the nose pointed, so the rear axle slid sideways in every turn, and since F-72 allowed tight circles you
-could see it. The wheels did turn and steer (F-36), but at speed the rims blurred into an even disc and nothing else moved with them.
+could see it. The second was true as well, for your own car only: the copy of the body that can dent (F-70, `refine` in `src/crashDents.js`) had lost
+`aWheel`, which says what is a wheel. A graphics card reads a missing one as 0,0,0,1, so the whole car swivelled about its middle by the steering
+angle and no wheel rolled. The first build missed that; the user saw it in the clip, and it was fixed the same day.
 
 Built 2026-12-30, without a plan (`src/player.js`):
 
@@ -1861,6 +1863,7 @@ Built 2026-12-30, without a plan (`src/player.js`):
 - **The circle** is 4.2 m at the rear axle: 11.8 m between kerbs, as a real estate. It was 5.5 m at the car's middle.
 - **To see:** the body leans outward (1.4° at the keyboard's limit) while the wheels stay on the road, the steering wheel is geared as a real one and turns
   with the road's bends, the blurred rims of all traffic keep a faint sheen going round, and the chase camera hangs on the rear axle.
-- **Checked:** at 50 km/h and up the same key presses end within 3 cm of where they did, with a peak in the turning about a quarter lower. `npm run turnround` measures both axles.
+- **Checked:** at 50 km/h and up the same key presses end within 3 cm of where they did, with a peak in the turning about a quarter lower. `npm run turnround` measures both axles, and that the body that can dent
+  still has four wheels, two of them steered. Lamp glows now also tilt with the body on a slope.
 
 Traffic still turns the old way: that is F-82.
