@@ -93,6 +93,8 @@ Everything below is how the simulation works, what to tune, and the tools that c
   three is the junction of another motorway: up its on-ramp, or over the bridge and on. Turn round and
   drive back and you are on the motorway you left. Beside most N-roads runs a narrow parallel road
   (`src/parallelRoad.js`) with cyclists and tractors. On in free play; `?scenario=nroad` starts before an exit.
+  In the future's look (`src/futureNroad.js`, F-48) the same road is pale concrete with planters and water; `?tunnel=exit`
+  starts before its exit, and F9 turns the two looks round.
 - **The railway** (`src/rail.js`, `src/railScenery.js`, F-49): now and then, every 12 km or so, a double track comes out of
   a wood on your left, runs 50 m beside the motorway for about 2 km and bends away into another wood. Every one has
   an intercity that comes past while you are there, at a steady 140, lit from inside after dark. It is planned to

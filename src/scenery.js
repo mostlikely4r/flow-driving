@@ -8,6 +8,8 @@ import * as TX from './textures.js';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { drawRing } from './ringScenery.js';
 import { markPaved } from './streaks.js';
+import { LAYER_TRAFFIC } from './vehicleInstances.js';
+import { futureNroadMaterials, plantIsland, slabUV, FAR_ROAD } from './futureNroad.js';
 import {
   futureMaterials,
   futureNight,
@@ -244,6 +246,11 @@ export class Scenery {
     landmarkMaterials(M); // F-68: the far landmarks' glass and lights
     // the promised world's pieces (F-48), so a bucket name is also a material
     futureMaterials(M, conc);
+    futureNroadMaterials(M);
+    for (const a of [M.nConcrete, M.nConcreteX]) {
+      a.userData.dry = a.color.clone();
+      a.userData.wet = a.color.clone().multiply(new THREE.Color(0x8a8c90));
+    }
     if (CONFIG.tunnels) tunnelMaterials(M);
     // colours the world switch tints (the tint is a multiply on the material)
     this.baseTint = { grass: M.grass.color.getHex(), land: M.land.color.getHex(), lamp: M.lampHead.emissive.getHex() };
@@ -313,7 +320,7 @@ export class Scenery {
     if (k === this.wetK) return;
     this.wetK = k;
     const M = this.M;
-    for (const a of [M.asphalt, M.asphaltX, M.connAsphalt]) {
+    for (const a of [M.asphalt, M.asphaltX, M.connAsphalt, M.nConcrete, M.nConcreteX]) {
       a.color.copy(a.userData.dry).lerp(a.userData.wet, k);
       a.roughness = 0.93 + (0.6 - 0.93) * k;
       a.envMapIntensity = 1 + 0.6 * k;
@@ -952,9 +959,10 @@ export class Scenery {
     for (const [name, b] of Object.entries(B)) {
       if (b.empty) continue;
       const mesh = new THREE.Mesh(b.build(), this.M[name]);
-      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'land', 'concrete', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', ...FUTURE_RECEIVE, ...TUNNEL_RECEIVE].includes(name);
+      mesh.receiveShadow = ['asphalt', 'asphaltX', 'grass', 'land', 'concrete', 'marking', 'wall', 'building', 'cladding', 'yard', 'lane', 'nConcrete', 'nConcreteX', 'nFlora', 'nBloom', ...FUTURE_RECEIVE, ...TUNNEL_RECEIVE].includes(name);
       mesh.castShadow = ['concrete', 'steel', 'post', 'building', 'gantry', 'wall', 'turbine', 'cladding', ...FUTURE_CAST, ...TUNNEL_CAST].includes(name);
       if (name === 'pool' || name === 'poolWhite') mesh.renderOrder = 4;
+      if (name === 'nBloom') mesh.layers.set(LAYER_TRAFFIC); // (not in the mirrors: see NroadScenery.finish)
       group.add(mesh);
     }
   }
@@ -978,6 +986,11 @@ export class Scenery {
     }
   }
 
+  /** F-48 nroad: the N-road that begins at this junction is the future's, and so are its two rings and the way to it. */
+  futureRings(j) {
+    return !!CONFIG.nroads && worldAt(j.sBridge, this.world) === 'promised';
+  }
+
   /**
    * The two roundabouts of an aansluiting (F-65): a circular embankment top,
    * the ring road with its edge lines, the red sett apron, the raised island,
@@ -987,6 +1000,7 @@ export class Scenery {
     const p = road.sample(j.sBridge, {});
     const y0 = crossRoadY(Math.abs(RAMP_TOP_LAT()));
     const grass = bucket('grass');
+    const future = this.futureRings(j);
     const N = 48;
     const TAU = Math.PI * 2;
     for (const ring of ringsOf(j)) {
@@ -1007,7 +1021,8 @@ export class Scenery {
         { h: back + Math.PI, half: 3, off: 0, inn: false },
         { h: out, half: 3.5, off: 1.75, inn: true, island: true },
         { h: out + Math.PI, half: 3.5, off: 1.75, inn: true, island: true },
-      ], { masts: 2 });
+      ], future ? { masts: 2, road: FAR_ROAD } : { masts: 2 });
+      if (future) plantIsland(bucket('nFlora', true), bucket('nBloom', true), { x, y: y0, z }, j.b * 2 + (sg > 0 ? 1 : 0) + 41);
     }
   }
 
@@ -1048,7 +1063,7 @@ export class Scenery {
     const mk = bucket('marking');
     const P = (t, off, y) => [x + rx * t + wx * off, y, z + rz * t + wz * off];
     // (F-65: the crossing road's asphalt stops where each roundabout's ring begins)
-    const rings = ringsOf(j);
+    const rings = ringsOf(j), future = this.futureRings(j);
     const inRing = (t) => rings.some((r) => Math.abs(t - r.lat) < RING.rOuter + 0.6);
     let prev = null;
     for (let t = -300; t <= 300 + 1e-6; t += 10) {
@@ -1057,7 +1072,10 @@ export class Scenery {
       if (prev && !inRing(t) && !inRing(prev.t)) {
         // (its 7 m across on the texture's lanes, not the motorway's whole 31 m squeezed in)
         const E = pavementEdge(), u0 = (innerEdge() + 0.5 + E) / (2 * E), u1 = u0 + (2 * halfW) / (2 * E);
-        groundQuad(asph, prev.a, prev.b, row.b, row.a, [[u0, prev.t / 16], [u1, prev.t / 16], [u1, row.t / 16], [u0, row.t / 16]]);
+        // (F-48: past the rings it is the N-road's own, and the future's is of concrete)
+        if (future && rings.some((r) => r.lat * t > 0 && Math.abs(t) > Math.abs(r.lat))) {
+          groundQuad(bucket('nConcreteX'), prev.a, prev.b, row.b, row.a, [slabUV(-halfW, prev.t), slabUV(halfW, prev.t), slabUV(halfW, row.t), slabUV(-halfW, row.t)]);
+        } else groundQuad(asph, prev.a, prev.b, row.b, row.a, [[u0, prev.t / 16], [u1, prev.t / 16], [u1, row.t / 16], [u0, row.t / 16]]);
         // centre line down the crossing road
         if (Math.abs(t) > G + 7) {
           const y0 = yAt(Math.abs(t) - 10) + 0.02, y1 = y + 0.02;

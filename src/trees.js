@@ -30,6 +30,9 @@ const BARK = { oak: [0.2, 0.17, 0.13], ash: [0.27, 0.25, 0.2], poplar: [0.31, 0.
 export const KINDS = ['oak', 'ash', 'poplar', 'willow', 'bush', 'reed'];
 export const SHAPES = 3;
 const NEAR_IN = 66, NEAR_OUT = 88; // the band where near becomes far
+// F-48: a plant this small (the bushes in the future's planters) is a picture from half as far: it is as small there as a tree at the band
+const SMALL = 0.38;
+const nearK = (scale) => `(${scale} < ${SMALL.toFixed(2)} ? 0.5 : 1.0)`;
 const VIEWS = 8, TILE = 192, PAD = 14, COLS = 16;
 
 // ---------------------------------------------------------------- the leaf canvas
@@ -417,7 +420,7 @@ function nearMaterial(map) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vFar;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { vec3 b = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vFar = smoothstep(${NEAR_IN.toFixed(1)}, ${NEAR_OUT.toFixed(1)}, distance(b.xz, cameraPosition.xz)); }`);
+        { vec3 b = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vFar = smoothstep(${NEAR_IN.toFixed(1)}, ${NEAR_OUT.toFixed(1)}, distance(b.xz, cameraPosition.xz) / ${nearK('length(instanceMatrix[0].xyz)')}); }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vFar;\n${DITHER}\n${LIFT}`)
       .replace('#include <map_fragment>', `if (dith() < vFar) discard;
@@ -454,7 +457,7 @@ function farMaterial(pics, shapes, mirror) {
         vQ = position.xy; // -1..1, 0..1
         vTint = aTint;
         vView = (atan(vF.x, vF.z) - aHow.y) * ${(VIEWS / (2 * Math.PI)).toFixed(6)};
-        vFar = ${mirror ? '1.0' : `smoothstep(${NEAR_IN.toFixed(1)}, ${NEAR_OUT.toFixed(1)}, dist)`};
+        vFar = ${mirror ? '1.0' : `smoothstep(${NEAR_IN.toFixed(1)}, ${NEAR_OUT.toFixed(1)}, dist / ${nearK('aHow.x')})`};
         vec3 transformed = aAt + vR * position.x * dim.x + vec3(0.0, (position.y - ${(PAD / TILE).toFixed(5)}) * dim.y * aHow.w, 0.0);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -601,7 +604,7 @@ export class TreeField {
     for (const p of this.list) {
       const dx = p.x - cam.x, dz = p.z - cam.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > R2) continue;
+      if (d2 > (p.scale < SMALL ? R2 / 4 : R2)) continue;
       // behind you only what can still throw a shadow into view
       if (d2 > 30 * 30 && dx * dir.x + dz * dir.z < 0.25 * Math.sqrt(d2)) continue;
       const im = this.near[p.shape], i = n[p.shape];

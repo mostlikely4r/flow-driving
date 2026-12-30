@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-77 · The future off the motorway, build B: how its N-road looks · build
-- state: in progress
-- who: strong
-- after: Q-76
-- backlog: F-48
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-
-Strong: a new look for a whole road, judged by eye.
-
 ## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
 - state: in progress
 - who: cheap
@@ -290,6 +280,17 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-77 · The future off the motorway, build B: how its N-road looks · build
+- state: done
+- done: 2026-12-30
+- who: strong
+- after: Q-76
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: the far land's N-road in pale concrete, with planters, water, round trees, planted roundabouts and its own signs; F9 turns it round ([plan](docs/specs/F-48-nroad-and-hill.md)). To try: P-35.
 
 ## Q-76 · The future off the motorway, build A: a junction in the far land · build
 - state: done

@@ -15,10 +15,12 @@ export const armPoint = (c, h) => {
   return (d, t, y) => [c.x + ux * d + uz * t, y, c.z + uz * d - ux * t];
 };
 
-/** A strip of asphalt along an arm from d0 to d1, `half(d)` wide either side. */
-export function armAsphalt(bucket, P, half, d0, d1, y) {
-  const b = bucket('asphaltX');
-  const uv = (t, d) => [t / 16 + 0.35, d / 16];
+/** What the road is made of: a bucket, and where `t` m across and `d` m along lie on its picture. */
+const ASPHALT = { name: 'asphaltX', uv: (t, d) => [t / 16 + 0.35, d / 16] };
+
+/** A strip of asphalt (or of `road`) along an arm from d0 to d1, `half(d)` wide either side. */
+export function armAsphalt(bucket, P, half, d0, d1, y, road = ASPHALT) {
+  const b = bucket(road.name), uv = road.uv;
   const n = Math.max(1, Math.ceil((d1 - d0) / 1.5));
   for (let i = 0; i < n; i++) {
     const a = d0 + ((d1 - d0) * i) / n, e = d0 + ((d1 - d0) * (i + 1)) / n;
@@ -27,9 +29,10 @@ export function armAsphalt(bucket, P, half, d0, d1, y) {
   }
 }
 
-/** Shark's teeth over an entering lane, from t0 to t1, pointing at the driver. */
-export function teeth(bucket, P, d, t0, t1, y) {
+/** Shark's teeth over an entering lane, from t0 to t1, pointing at the driver. `band`: on a dark strip, where the road is pale. */
+export function teeth(bucket, P, d, t0, t1, y, band = false) {
   const mk = bucket('marking');
+  if (band) groundQuad(bucket('connAsphalt'), P(d - 0.3, t0 - 0.2, y - 0.006), P(d - 0.3, t1 + 0.2, y - 0.006), P(d + 1, t1 + 0.2, y - 0.006), P(d + 1, t0 - 0.2, y - 0.006));
   const n = Math.max(2, Math.round((t1 - t0) / 0.75));
   const w = (t1 - t0) / n;
   for (let i = 0; i < n; i++) {
@@ -41,9 +44,9 @@ export function teeth(bucket, P, d, t0, t1, y) {
 /**
  * arms: [{ h, half, off, inn, island, to }]: `off` the lanes' offset, `inn` cars
  * come in by it (teeth), `island` a splitter, `to` how far out its asphalt is
- * drawn here (its road takes over there).
+ * drawn here (its road takes over there). `road` is another surface than asphalt (F-48: the future's slabs).
  */
-export function drawRing(bucket, c, arms, { masts = 4 } = {}) {
+export function drawRing(bucket, c, arms, { masts = 4, road = ASPHALT } = {}) {
   const N = 48, y0 = c.y;
   const at = (r, a, y) => [c.x + Math.sin(a) * r, y, c.z + Math.cos(a) * r];
   const mk = bucket('marking'), kerb = bucket('kerb'), sett = bucket('sett'), grass = bucket('grass');
@@ -55,7 +58,15 @@ export function drawRing(bucket, c, arms, { masts = 4 } = {}) {
       groundQuad(b, ...q.map(([r, a]) => at(r, a, y)), q.map(([r, a]) => [(Math.cos(a) * r) / uv, (Math.sin(a) * r) / uv]));
     }
   };
-  annulus(RING.rIsland, RING.rOuter, y0, bucket('asphaltX'));
+  if (road === ASPHALT) annulus(RING.rIsland, RING.rOuter, y0, bucket('asphaltX'));
+  else {
+    // (slabs go round with the ring: their joints point at its middle)
+    const L = 90;
+    for (let i = 0; i < N; i++) {
+      const q = [[RING.rIsland, i], [RING.rOuter, i], [RING.rOuter, i + 1], [RING.rIsland, i + 1]];
+      groundQuad(bucket(road.name), ...q.map(([r, k]) => at(r, (k / N) * TAU, y0)), q.map(([r, k]) => road.uv(r, (k / N) * L)));
+    }
+  }
   annulus(RING.rIsland, RING.rIsland + 0.15, y0 + 0.012, mk);
   // (the outer line stops where an arm opens onto the ring)
   const open = (a) => arms.some((m) => Math.abs(Math.atan2(Math.sin(a - m.h), Math.cos(a - m.h))) < Math.asin(Math.min(0.95, (flare(m.half, m.off, RING.rOuter) + 0.3) / RING.rOuter)));
@@ -70,9 +81,9 @@ export function drawRing(bucket, c, arms, { masts = 4 } = {}) {
   for (const m of arms) {
     const P = armPoint(c, m.h);
     const half = (d) => flare(m.half, m.off, d);
-    armAsphalt(bucket, P, half, RING.rOuter - 0.6, m.to ?? 25, y0 - 0.004);
+    armAsphalt(bucket, P, half, RING.rOuter - 0.6, m.to ?? 25, y0 - 0.004, road);
     // give-way teeth on the entering lane: the left half, looking out
-    if (m.inn) teeth(bucket, P, RING.rOuter + 0.45, m.off ? 0.9 : -half(18.5) + 0.7, half(18.5) - 0.7, y0 + 0.014);
+    if (m.inn) teeth(bucket, P, RING.rOuter + 0.45, m.off ? 0.9 : -half(18.5) + 0.7, half(18.5) - 0.7, y0 + 0.014, road !== ASPHALT);
     if (m.island) {
       const S = SPLITTER, yT = y0 + S.y;
       const q = [P(S.d0, -S.w0, yT), P(S.d0, S.w0, yT), P(S.d1, S.w1, yT), P(S.d1, -S.w1, yT)];

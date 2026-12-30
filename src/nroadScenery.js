@@ -6,17 +6,20 @@ import * as THREE from 'three';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { innerEdge, pavementEdge } from './layout.js';
 import { ARM_END, RING } from './junctionDrive.js';
-import { NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt } from './nroad.js';
+import { NCLASS, NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt } from './nroad.js';
 import { PARALLEL, armLimit, parallelOf } from './parallelRoad.js';
 import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
 import { speedSignTexture } from './textures.js';
+import { otherWorld } from './tunnel.js';
+import { FAR_ROAD, PLANTER, SEEN, buildPlanter, diamond, plantIsland, roundKind, segText, segWidth, slabUV, BUSHES, bushAt, waterQuad } from './futureNroad.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
+import { LAYER_TRAFFIC } from './vehicleInstances.js';
 
 export const NCHUNK = 200;
 const NODE_R = 32; // the node draws its arms out to here, their roads go on
 const VIEW = { ahead: 1700, behind: 700, arm: 620 };
 const Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
-const SHADOW = new Set(['post', 'steel', 'building', 'kerb', 'turbine']);
+const SHADOW = new Set(['post', 'steel', 'building', 'kerb', 'turbine']); // (not nFlora: the bushes in the planters throw the shadow)
 
 // ------------------------------------------------------------------ signs
 const cache = new Map();
@@ -122,6 +125,47 @@ const ringPlateTex = () => cachedTex('ringplate', 192, 192, (g, w) => {
   }
 });
 
+/** F-48: the future's figures are segments, on boards whose ends come to a point. Same place, same size. */
+const farAdviceTex = (kmh) => cachedTex(`advice|${kmh}|far`, 192, 192, (g, w) => {
+  diamond(g, w, w, 30);
+  g.fillStyle = '#fff';
+  g.fill();
+  diamond(g, w, w, 30, 9);
+  g.fillStyle = '#0a4ea2';
+  g.fill();
+  g.fillStyle = '#fff';
+  segText(g, String(kmh), (w - segWidth(g, String(kmh), 84)) / 2, w / 2, 84);
+});
+/** Its limit: the same white disc with the same red rim, and figures as high as today's. */
+const farLimitTex = (limit) => cachedTex(`limit|${limit}|far`, 256, 384, (g) => {
+  g.fillStyle = '#d61f26';
+  g.beginPath();
+  g.arc(128, 128, 124, 0, 7);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(128, 128, 94, 0, 7);
+  g.fill();
+  g.fillStyle = '#111';
+  segText(g, String(limit), 128 - segWidth(g, String(limit), 102) / 2, 128, 102, 0.15);
+});
+const farHectoTex = (num, km) => canvasTex(128, 160, (g, w, h) => {
+  diamond(g, w, h, 14);
+  g.fillStyle = '#fff';
+  g.fill();
+  g.save();
+  g.clip();
+  g.fillStyle = '#f5c400';
+  g.fillRect(0, 0, w, 74);
+  g.restore();
+  g.fillStyle = '#111';
+  for (const [t, y] of [[num, 42], [km, 114]]) {
+    let size = 34;
+    while (segWidth(g, t, size) > 100) size--;
+    segText(g, t, (w - segWidth(g, t, size)) / 2, y, size);
+  }
+}, true);
+
 const adviceTex = (kmh) => cachedTex(`advice|${kmh}`, 192, 192, (g, w) => {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, w, w);
@@ -146,7 +190,7 @@ const chevronTex = (sg) => cachedTex(`chevron|${sg}`, 192, 192, (g, w) => {
   g.stroke();
 });
 
-function plate(g, x, y, num, size) {
+function plate(g, x, y, num, size, far = false) {
   if (!num) return 0;
   g.font = `bold ${size}px ${FONT}`;
   const w = g.measureText(num).width + size * 0.5;
@@ -156,18 +200,26 @@ function plate(g, x, y, num, size) {
   g.fillStyle = motorway ? '#fff' : '#111';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText(num, x + size * 0.25, y + size * 0.05);
+  if (far) segText(g, num, x + (w - segWidth(g, num, size * 0.72)) / 2, y, size * 0.72);
+  else g.fillText(num, x + size * 0.25, y + size * 0.05);
   return w;
 }
 
 /** The blue board before a roundabout or a T: its shape and where each arm goes. */
-function directionTex(entries, ring) {
+function directionTex(entries, ring, far = false) {
   return canvasTex(1024, 768, (g, W, H) => {
     g.fillStyle = '#0a3d8f';
-    g.fillRect(0, 0, W, H);
     g.strokeStyle = '#fff';
     g.lineWidth = 12;
-    g.strokeRect(14, 14, W - 28, H - 28);
+    if (far) {
+      diamond(g, W, H, 74);
+      g.fill();
+      diamond(g, W, H, 74, 14);
+      g.stroke();
+    } else {
+      g.fillRect(0, 0, W, H);
+      g.strokeRect(14, 14, W - 28, H - 28);
+    }
     const cx = W / 2, cy = 420, R = 74;
     g.lineWidth = 30;
     g.lineCap = 'butt';
@@ -199,7 +251,8 @@ function directionTex(entries, ring) {
       const side = ux < -0.6 ? -1 : ux > 0.6 ? 1 : 0;
       const room = side ? 345 : 700;
       while (g.measureText(e.place).width > room && size > 34) g.font = `bold ${--size}px ${FONT}`;
-      const x = side < 0 ? 40 : side > 0 ? W - 40 : cx, y = side ? cy - 96 : 132;
+      const edge = far ? 54 : 40; // (in from a pointed end)
+      const x = side < 0 ? edge : side > 0 ? W - edge : cx, y = side ? cy - 96 : 132;
       g.textAlign = side < 0 ? 'left' : side > 0 ? 'right' : 'center';
       g.textBaseline = 'middle';
       g.fillStyle = '#fff';
@@ -207,8 +260,8 @@ function directionTex(entries, ring) {
       if (e.num) {
         g.font = `bold 64px ${FONT}`;
         const w = g.measureText(e.num).width + 32;
-        const px = side < 0 ? 40 : side > 0 ? W - 40 - w : cx - w / 2;
-        plate(g, px, side ? cy + 86 : 58, e.num, 64);
+        const px = side < 0 ? edge : side > 0 ? W - edge - w : cx - w / 2;
+        plate(g, px, side ? cy + 86 : 58, e.num, 64, far);
       }
     }
   }, true);
@@ -244,6 +297,13 @@ export class NroadScenery {
     this.sc = scenery;
     this.parts = new Map(); // key -> { group, ownMats, signMats, key }
     this.mode = null;
+    this.world = scenery.world;
+    this.stale = new Set(); // F-48: what the world switch still has to build again
+  }
+
+  /** F-48: does this edge or node look like the future's? The far land's are the other world than yours at home. */
+  future(at) {
+    return (at.far ? otherWorld(this.world) : this.world) === 'promised';
   }
 
   /** The junctions' N-roads keep the motorway's own turbines, landmarks and far trees off them. */
@@ -297,8 +357,22 @@ export class NroadScenery {
   update(net, p, jts, budget = 1) {
     const want = this.wanted(net, p, jts);
     for (const [k, part] of this.parts) if (!want.has(k)) this.drop(k, part);
-    const todo = [...want].filter(([k]) => !this.parts.has(k)).sort((a, b) => a[1].d - b[1].d);
-    for (const [k, w] of todo.slice(0, budget)) this.parts.set(k, w.n ? this.buildNode(k, w.n) : this.buildChunk(k, w));
+    const build = (k, w) => {
+      if (this.parts.has(k)) this.drop(k, this.parts.get(k));
+      this.parts.set(k, w.n ? this.buildNode(k, w.n) : this.buildChunk(k, w));
+    };
+    if (this.world !== this.sc.world) {
+      // F-48: the world was switched: what is near you now, behind the flash, the rest at the usual pace (as Scenery does)
+      this.world = this.sc.world;
+      for (const k of this.parts.keys()) this.stale.add(k);
+      if (net.at) for (const [k, w] of want) if (this.stale.has(k) && w.d < 900) build(k, w);
+    }
+    const todo = [...want].filter(([k]) => !this.parts.has(k) || this.stale.has(k)).sort((a, b) => a[1].d - b[1].d);
+    for (const [k, w] of todo.slice(0, budget)) build(k, w);
+    for (const part of this.parts.values()) for (const [mesh, far] of part.small) {
+      const { center: c, radius } = mesh.geometry.boundingSphere;
+      mesh.visible = Math.hypot(part.ox + c.x - p.x, part.oz + c.z - p.z) - radius < far;
+    }
     if (this.mode !== this.sc.mode) {
       this.mode = this.sc.mode;
       for (const part of this.parts.values()) this.light(part);
@@ -311,6 +385,7 @@ export class NroadScenery {
 
   drop(key, part) {
     this.parts.delete(key);
+    this.stale.delete(key);
     this.sc.trees.remove(key);
     this.scene.remove(part.group);
     part.group.traverse((o) => o.geometry && o.geometry.dispose());
@@ -324,16 +399,22 @@ export class NroadScenery {
     const group = new THREE.Group();
     group.position.set(ox, 0, oz);
     const B = {};
-    return { key, group, ownMats: [], signMats: [], B, ox, oz, trees: [], bucket: (n, colors = false) => (B[n] ||= new GeoBuilder(colors)) };
+    return { key, group, ownMats: [], signMats: [], B, ox, oz, trees: [], signs: [], small: [], bucket: (n, colors = false) => (B[n] ||= new GeoBuilder(colors)) };
   }
 
   finish(part) {
     for (const [name, b] of Object.entries(part.B)) {
       if (b.empty) continue;
       const mesh = new THREE.Mesh(b.build(), this.sc.M[name]);
-      mesh.receiveShadow = !['pool', 'lampHead', 'reflector', 'ditch', 'windowLit'].includes(name);
+      mesh.receiveShadow = !['pool', 'lampHead', 'reflector', 'ditch', 'nWater', 'windowLit'].includes(name);
       mesh.castShadow = SHADOW.has(name);
       if (name === 'pool') mesh.renderOrder = 4;
+      if (SEEN[name]) {
+        // (F-48: small things: only as far as you can see them, and the flowers not in the mirrors)
+        mesh.geometry.computeBoundingSphere();
+        part.small.push([mesh, SEEN[name]]);
+        if (name === 'nBloom') mesh.layers.set(LAYER_TRAFFIC);
+      }
       part.group.add(mesh);
     }
     this.sc.trees.set(part.key, part.trees);
@@ -351,11 +432,14 @@ export class NroadScenery {
     const q = e.line.sample(s, {});
     const hd = q.h + (dir < 0 ? Math.PI : 0);
     const x = q.x - part.ox + q.nx * dir * lat, z = q.z - part.oz + q.nz * dir * lat;
-    const g = e.groundY(s, lat), rx = -Math.cos(hd), rz = Math.sin(hd);
+    // (F-48: behind the far land's planters is water: a board there is as high as on the bank, its posts go down into it)
+    const bank = e.C.ditch[0], deep = lat > bank ? 1 : 0;
+    const g = e.groundY(s, Math.min(lat, bank)), rx = -Math.cos(hd), rz = Math.sin(hd);
+    part.signs.push([s, dir]);
     if (post) for (let k = 0; k < posts; k++) {
       const off = posts === 1 ? 0 : (k ? 1 : -1) * (w / 2 - 0.35);
       const top = yMid + h / 2 - 0.05;
-      part.bucket('post').addGeo(new THREE.CylinderGeometry(0.045, 0.045, top + 0.3, 6), mat(x + rx * off, g + (top - 0.3) / 2, z + rz * off, 0));
+      part.bucket('post').addGeo(new THREE.CylinderGeometry(0.045, 0.045, top + 0.3 + deep, 6), mat(x + rx * off, g + (top - 0.3 - deep) / 2, z + rz * off, 0));
     }
     const m = this.sc.signMesh(part.group, part, tex, w, h, x - Math.sin(hd) * 0.07, g + yMid, z - Math.cos(hd) * 0.07, hd + Math.PI, 0.3);
     m.material.alphaTest = 0.5; // (triangles and round plates)
@@ -367,7 +451,8 @@ export class NroadScenery {
     const o = e.line.sample(s0, {});
     const part = this.begin(key, o.x, o.z);
     const { bucket, ox, oz } = part;
-    const C = e.C, big = e.cls === 'N-80';
+    const C = e.C, big = e.cls === 'N-80', future = this.future(e);
+    const signLat = (d) => Math.min(C.strip + d, C.ditch[0] - 0.25); // (never in the far land's water)
     const rng = mulberry32((e.seed ^ Math.imul(i + 3, 0x5bd1e995)) >>> 0);
     const rows = [];
     for (let s = s0; ; s = Math.min(s1, s + 5)) {
@@ -377,7 +462,8 @@ export class NroadScenery {
     }
     const at = (R, l, y) => [R.q.x - ox + R.q.nx * l, y, R.q.z - oz + R.q.nz * l];
     const E = pavementEdge(), L0 = innerEdge() + 0.5;
-    const asph = bucket('asphalt'), mk = bucket('marking'), land = bucket('land', true), block = bucket('grassBlock');
+    const mk = bucket('marking'), land = bucket('land', true);
+    const asph = bucket(!future ? 'asphalt' : big ? 'nConcrete' : 'nConcreteX'), block = future ? null : bucket('grassBlock');
     const strip = (b, A, B, l0, l1, dy) => groundQuad(b, at(A, l0, A.y + dy), at(A, l1, A.y + dy), at(B, l1, B.y + dy), at(B, l0, B.y + dy), Z4);
     const green = big ? bucket('nGreen') : null;
     const uvG = (p) => [(p[0] + ox) / 7, -(p[2] + oz) / 7];
@@ -387,14 +473,15 @@ export class NroadScenery {
     for (let r = 0; r + 1 < rows.length; r++) {
       const A = rows[r], B = rows[r + 1];
       const u = (l) => (L0 + l + C.half + E) / (2 * E);
-      groundQuad(asph, at(A, -C.half, A.y), at(A, C.half, A.y), at(B, C.half, B.y), at(B, -C.half, B.y),
+      if (future) groundQuad(asph, at(A, -C.strip, A.y), at(A, C.strip, A.y), at(B, C.strip, B.y), at(B, -C.strip, B.y), [slabUV(-C.strip, A.s), slabUV(C.strip, A.s), slabUV(C.strip, B.s), slabUV(-C.strip, B.s)]);
+      else groundQuad(asph, at(A, -C.half, A.y), at(A, C.half, A.y), at(B, C.half, B.y), at(B, -C.half, B.y),
         [[u(-C.half), A.s / 16], [u(C.half), A.s / 16], [u(C.half), B.s / 16], [u(-C.half), B.s / 16]]);
       if (big) {
         for (const l of [-0.35, 0.35]) strip(mk, A, B, l - 0.05, l + 0.05, 0.012);
         strip(green, A, B, -0.3, 0.3, 0.006);
       }
       for (const sg of [1, -1]) {
-        strip(block, A, B, sg * C.half, sg * C.strip, -0.008);
+        if (block) strip(block, A, B, sg * C.half, sg * C.strip, -0.008);
         const ls = [C.strip, ...C.ditch];
         const tone = TONES[Math.floor(hash01(e.id * 31 + Math.floor(A.s / 130), sg > 0 ? 71 : 72) * TONES.length)];
         const put = (l0, l1, y, col) => {
@@ -413,7 +500,10 @@ export class NroadScenery {
           put(C.ditch[3], N_FIELD_OUT, () => N_FIELD_Y + lay, tone);
           put(N_FIELD_OUT, N_FIELD_OUT + 18, (R, l) => (l > N_FIELD_OUT ? -1.75 : N_FIELD_Y + lay), tone);
         }
-        if (A.k > 0.75 && B.k > 0.75 && Math.min(A.lim[sg], B.lim[sg]) > C.ditch[3]) {
+        if (future) {
+          // (it ends where the bed comes up through it)
+          if (Math.max(A.k, B.k) > 0 && Math.min(A.lim[sg], B.lim[sg]) > C.ditch[3]) waterQuad(bucket('nWater'), at, A, B, sg * (C.ditch[0] + 0.05), sg * (C.ditch[3] - 0.02));
+        } else if (A.k > 0.75 && B.k > 0.75 && Math.min(A.lim[sg], B.lim[sg]) > C.ditch[3]) {
           const w0 = sg * (C.ditch[1] - 0.35), w1 = sg * (C.ditch[2] + 0.35);
           groundQuad(bucket('ditch'), at(A, w0, N_WATER_Y), at(A, w1, N_WATER_Y), at(B, w1, N_WATER_Y), at(B, w0, N_WATER_Y), Z4);
         }
@@ -430,11 +520,12 @@ export class NroadScenery {
     else dash(0, 0.1, 3, 12);
 
     // reflector posts every 50 m, hectometre posts with the road's number
-    const white = bucket('turbine'), refl = bucket('reflector');
-    for (let s = Math.ceil(s0 / 50) * 50; s < s1; s += 50) {
+    // (F-48: the future's stand in every fourth gap between two planters)
+    const white = bucket('turbine'), refl = bucket('reflector'), every = future ? 4 * PLANTER.every : 50;
+    for (let s = Math.ceil(s0 / every) * every; s < s1; s += every) {
       const q = e.line.sample(s, {});
       for (const sg of [1, -1]) {
-        const l = sg * (C.strip + 0.55), g = e.groundY(s, l);
+        const l = sg * (e.far && big ? NCLASS[e.cls].strip + 0.55 : C.strip + 0.55), g = e.groundY(s, l);
         const x = q.x - ox + q.nx * l, z = q.z - oz + q.nz * l;
         white.addGeo(new THREE.BoxGeometry(0.11, 1.0, 0.06), mat(x, g + 0.45, z, q.h));
         refl.addGeo(new THREE.BoxGeometry(0.07, 0.14, 0.08), mat(x, g + 0.78, z, q.h));
@@ -444,7 +535,7 @@ export class NroadScenery {
       const s = i * NCHUNK + 100;
       if (s > s0 && s < s1) {
         const km = ((((e.seed >>> 3) % 300) * 100 + s) / 1000).toFixed(1).replace('.', ',');
-        for (const dir of [1, -1]) this.sign(part, e, s + dir * 6, dir, C.strip + 1, hectoTex(e.num, km), 0.36, 0.45, 0.95);
+        for (const dir of [1, -1]) this.sign(part, e, s + dir * 6, dir, signLat(1), (future ? farHectoTex : hectoTex)(e.num, km), 0.36, 0.45, 0.95);
       }
     }
     // a sharp bend: the warning, its advisory speed and the red-and-white chevrons
@@ -454,21 +545,21 @@ export class NroadScenery {
         const s = dir > 0 ? b.s0 - 130 : b.s1 + 130;
         if (!has(s)) continue;
         const left = b.sign * dir > 0;
-        this.sign(part, e, s, dir, C.strip + 1.4, warnTex(left ? 'left' : 'right'), 0.95, 0.86, 2.4);
-        this.sign(part, e, s, dir, C.strip + 1.4, adviceTex(b.kmh), 0.6, 0.6, 1.6, { post: false });
+        this.sign(part, e, s, dir, signLat(1.4), warnTex(left ? 'left' : 'right'), 0.95, 0.86, 2.4);
+        this.sign(part, e, s, dir, signLat(1.4), (future ? farAdviceTex : adviceTex)(b.kmh), 0.6, 0.6, 1.6, { post: false });
       }
       for (let s = b.s0 + 60, k = 0; s < b.s1 - 40; s += 45, k++) {
         if (!has(s)) continue;
         // on the outside: a curve to the left (sign > 0) has it on the right
         const dir = b.sign > 0 ? 1 : -1; // (the drivers who have the outside on their right)
-        const x = C.strip + 1.1;
+        const x = signLat(1.1);
         this.sign(part, e, s, dir, x, chevronTex(-1), 0.7, 0.7, 1.0);
         this.sign(part, e, s, -dir, -x, chevronTex(1), 0.7, 0.7, 1.0, { post: false });
       }
     }
     // the limit, once you are on this road
     for (const [s, dir, node] of [[70, 1, e.a], [e.L - 70, -1, e.b]]) {
-      if (has(s) && node.type !== 'aansluiting') this.sign(part, e, s, dir, C.strip + 1.3, speedSignTexture(C.limit, ''), 0.75, 1.12, 2.2);
+      if (has(s) && node.type !== 'aansluiting') this.sign(part, e, s, dir, signLat(1.3), future ? farLimitTex(C.limit) : speedSignTexture(C.limit, ''), 0.75, 1.12, 2.2);
     }
     // before a node: the triangle at 150 m, the blue board at 300 m
     for (const end of [0, 1]) {
@@ -479,13 +570,40 @@ export class NroadScenery {
       // (at a motorway junction they stand before its bank)
       const [dw, db] = e.rootAt(end) ? [270, 330] : [150, 300];
       const w = end ? e.L - dw : dw, b = end ? e.L - db : db;
-      if (has(w)) this.sign(part, e, w, dir, C.strip + 1.4, ring ? warnTex('ring') : giveWayTex(), 0.95, 0.86, 2.3);
-      if (has(b)) this.sign(part, e, b, dir, C.ditch[0] - 1.1, directionTex(this.entries(node, me, e), ring), 3.2, 2.4, 2.5, { posts: 2 });
+      if (has(w)) this.sign(part, e, w, dir, signLat(1.4), ring ? warnTex('ring') : giveWayTex(), 0.95, 0.86, 2.3);
+      if (has(b)) this.sign(part, e, b, dir, NCLASS[e.cls].ditch[0] - 1.1, directionTex(this.entries(node, me, e), ring, future), 3.2, 2.4, 2.5, { posts: 2 });
     }
     const side = parallelOf(e);
     if (side) this.parallel(part, side, s0, s1, e.L, lay);
     this.plant(part, e, i, s0, s1, rng);
+    if (future) this.planters(part, e, s0, s1);
     return this.finish(part);
+  }
+
+  /** F-48: the future's planters between the road and the water, every 15 m; none where the ditch gives out before a node. */
+  planters(part, e, s0, s1) {
+    const { bucket, ox, oz, trees } = part, lat = e.C.strip, { every, len, w, h } = PLANTER;
+    const at = (s, l, up) => {
+      const q = e.line.sample(s, _p);
+      return [q.x - ox + q.nx * l, e.roadY(s) + up, q.z - oz + q.nz * l];
+    };
+    for (let k = Math.ceil((s0 - (every - len) / 2) / every); ; k++) {
+      const s = k * every + (every - len) / 2;
+      if (s >= s1) break;
+      if (Math.min(e.ditchK(s), e.ditchK(s + len)) < 0.6) continue;
+      for (const sg of [1, -1]) {
+        if (Math.min(fieldLimit(e, s, sg), fieldLimit(e, s + len, sg)) < lat + w) continue;
+        const seed = (e.seed ^ Math.imul(k * 2 + (sg > 0 ? 1 : 0) + 5, 0x9e3779b1)) >>> 0;
+        buildPlanter(bucket('nFlora', true), bucket('nBloom', true), at, s, lat, sg, seed);
+        for (let i = 0; i < BUSHES; i++) {
+          const x = s + 0.7 + (i * (len - 1.4)) / (BUSHES - 1), [size, rot] = bushAt(seed % 9973, i);
+          // (cut low where a sign stands behind it)
+          const low = part.signs.some(([q, dir]) => dir === sg && Math.abs(q - x) < 14);
+          const p = at(x, sg * (lat + w / 2 + (hash01(seed % 9973, i) - 0.5) * 0.3), h - 0.12);
+          trees.push({ x: p[0] + ox, y: p[1], z: p[2] + oz, kind: 'bush', scale: low ? 0.17 : size, shade: 1.5, rot });
+        }
+      }
+    }
   }
 
   /** The parallel road's piece in this chunk (its corners and drives with the chunk they start in), and the yards at its ends. */
@@ -493,7 +611,7 @@ export class NroadScenery {
     const { bucket, ox, oz } = part;
     const { pts, sg, lat } = side, e = side.edge;
     const y = N_FIELD_Y + 0.05, E = pavementEdge(), W = PARALLEL.half;
-    const asph = bucket('asphalt'), block = bucket('grassBlock');
+    const future = this.future(e), asph = bucket(future ? 'nConcreteX' : 'asphalt'), block = bucket('grassBlock');
     const has = (s) => { const t = Math.min(side.s1, Math.max(side.s0, s)); return t >= s0 && t < s1; };
     const at = (p, r, dy) => [p.x - ox - Math.cos(p.h) * r, y + dy, p.z - oz + Math.sin(p.h) * r];
     for (let i = 0; i + 1 < pts.length; i++) {
@@ -501,7 +619,8 @@ export class NroadScenery {
       if (!has((A.s + B.s) / 2)) continue;
       const put = (b, l0, l1, dy, uv) => groundQuad(b, at(A, l0, dy), at(A, l1, dy), at(B, l1, dy), at(B, l0, dy), uv);
       const u = (l) => 0.5 + l / (2 * E);
-      put(asph, -W, W, 0, [[u(-W), A.q / 16], [u(W), A.q / 16], [u(W), B.q / 16], [u(-W), B.q / 16]]);
+      if (future) put(asph, -W, W, 0, [slabUV(-W, A.q), slabUV(W, A.q), slabUV(W, B.q), slabUV(-W, B.q)]);
+      else put(asph, -W, W, 0, [[u(-W), A.q / 16], [u(W), A.q / 16], [u(W), B.q / 16], [u(-W), B.q / 16]]);
       for (const k of [1, -1]) put(block, k * W, k * (W + 0.5), -0.02, Z4);
     }
     for (const [s, back] of [[side.s0 - PARALLEL.turn, -1], [side.s1 + PARALLEL.turn, 1]]) {
@@ -536,8 +655,13 @@ export class NroadScenery {
   /** Rows of trees (always where a road is cut off out of sight), hedges, far clumps and farms. */
   plant(part, e, i, s0, s1, rng) {
     const { trees } = part;
-    const C = e.C;
+    const C = e.C, future = this.future(e);
     const add = (s, lat, kind, scale, shade = 1) => {
+      if (future) {
+        if (kind === 'reed') return;
+        if (kind === 'ash') scale *= 0.8; // (an oak where a slim tree stood)
+        kind = roundKind(kind);
+      }
       if (s < 0 || s > e.L || Math.abs(lat) > Math.min(fieldLimit(e, s, Math.sign(lat)), N_FIELD_OUT) - 3) return;
       const q = e.line.sample(s, {});
       trees.push({ x: q.x + q.nx * lat, z: q.z + q.nz * lat, y: e.groundY(s, lat) - 0.03, kind, scale, shade, rot: rng() * 6.28 });
@@ -553,7 +677,11 @@ export class NroadScenery {
       for (let s = Math.ceil(s0 / 8) * 8; s < s1; s += 8) {
         const out = beside(s) ? past : C.ditch[3];
         if (side && side.sg === sg && (Math.abs(s - side.s0 + PARALLEL.turn) < 5 || Math.abs(s - side.s1 - PARALLEL.turn) < 5)) continue; // (its corner)
-        if (covered(e, s)) {
+        if (covered(e, s) && future) {
+          // (broad crowns close the row three in four, with a bush under the gap; the planters' green stands before it)
+          if ((s / 8) % 4 !== 3) add(s + rng() * 1.5, sg * (out + 2.4), 'oak', 0.95 + rng() * 0.25);
+          if ((s / 8) % 2 === 1) add(s + 4 + rng() * 2, sg * (out + 4.5 + rng() * 2), 'bush', 1.3 + rng() * 0.4, 0.92);
+        } else if (covered(e, s)) {
           add(s + rng() * 1.5, sg * (out + 2.2), 'poplar', 0.95 + rng() * 0.3);
           add(s + 3 + rng() * 2, sg * (out + 5.5 + rng() * 2), rng() < 0.5 ? 'ash' : 'bush', 0.8 + rng() * 0.4, 0.92);
           add(s + 5, sg * (out + 1.4 + rng()), 'bush', 0.9 + rng() * 0.4);
@@ -589,14 +717,15 @@ export class NroadScenery {
       const r = [at(34, a0, NY - 0.12), at(46, a0, N_FIELD_Y - 0.06), at(46, a1, N_FIELD_Y - 0.06), at(34, a1, NY - 0.12)];
       groundQuad(grass, ...r, r.map(uv));
     }
-    const ring = n.type === 'roundabout';
+    const ring = n.type === 'roundabout', future = this.future(n);
     if (ring) {
-      drawRing(bucket, c, n.arms.map((a) => ({ h: a.h, half: a.edge.C.half, off: a.edge.C.off, inn: true, island: true, to: NODE_R })));
+      drawRing(bucket, c, n.arms.map((a) => ({ h: a.h, half: a.edge.C.half, off: a.edge.C.off, inn: true, island: true, to: NODE_R })), future ? { road: FAR_ROAD } : {});
+      if (future) plantIsland(bucket('nFlora', true), bucket('nBloom', true), c, n.seed);
     }
     for (const a of n.arms) {
       const P = armPoint(c, a.h), C = a.edge.C, big = a.edge.cls === 'N-80';
       const minorT = !ring && a.role === 'from';
-      if (!ring) armAsphalt(bucket, P, (d) => mouthAt(n, a, d), minorT ? 3 : 0, NODE_R, minorT ? NY - 0.004 : NY);
+      if (!ring) armAsphalt(bucket, P, (d) => mouthAt(n, a, d), minorT ? 3 : 0, NODE_R, minorT ? NY - 0.004 : NY, future ? FAR_ROAD : undefined);
       const from = ring ? 32 : minorT ? 8.6 : 0;
       const q = (d0, d1, t0, t1, b = mk, y = NY + 0.012) => groundQuad(b, P(d0, t0, y), P(d0, t1, y), P(d1, t1, y), P(d1, t0, y), Z4);
       if (big && !ring) {
@@ -605,7 +734,7 @@ export class NroadScenery {
         q(9, NODE_R, -0.3, 0.3, bucket('nGreen'), NY + 0.006);
         for (let d = 0.5; d < 9; d += 2) q(d, d + 1, -0.05, 0.05);
       } else if (minorT) for (let d = from + 2; d < NODE_R - 3; d += 6) q(d, d + 3, -0.05, 0.05);
-      if (minorT) teeth(bucket, P, 7, 0.25, mouthAt(n, a, 7.2) - 0.8 - (T_CORNER > 0 ? 1.2 : 0), NY + 0.014);
+      if (minorT) teeth(bucket, P, 7, 0.25, mouthAt(n, a, 7.2) - 0.8 - (T_CORNER > 0 ? 1.2 : 0), NY + 0.014, future);
       for (const sg of [1, -1]) {
         // the edge lines, along the flare
         if (big) for (let d = ring ? 26 : 12; d < NODE_R - 1; d += 6) q(d, d + 3, sg * 3.44 - 0.06, sg * 3.44 + 0.06);
@@ -628,7 +757,7 @@ export class NroadScenery {
     if (ring) {
       // the middle of the island: a low hedge and a few trees, so you look round it, not across
       const rng = mulberry32(n.seed ^ 0x51ed);
-      const k = rng() < 0.5 ? 'ash' : 'oak';
+      const k = rng() < 0.5 && !future ? 'ash' : 'oak';
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * 6.283, r = 4.5 + rng() * 2.5;
         part.trees.push({ x: n.x + Math.sin(a) * r, z: n.z + Math.cos(a) * r, y: NY + 0.1, kind: 'bush', scale: 0.5 + rng() * 0.25, shade: 1, rot: rng() * 6.28 });
@@ -638,4 +767,4 @@ export class NroadScenery {
     return this.finish(part);
   }
 }
-const _t = {};
+const _t = {}, _p = {};

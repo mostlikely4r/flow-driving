@@ -119,18 +119,18 @@ After this you can leave the motorway in the future and drive on, on a road that
 
 ---
 
-## Build B: how the future N-road looks (Q-77, `strong`)
+## Build B: how the future N-road looks (Q-77, `strong`) (*built* 2026-12-30)
 
 Drawing: section 2, "ordinary stretch". One lane each way, a green middle, **no rail**, no overtaking.
 
-1. **Cross-section:** `NCLASS_FAR` in `src/nroad.js`; a far edge takes its `C` from it. `N-80`: as today but `strip` 3.8 and `ditch` [5.0, 5.4, 7.9, 8.3]. `N-minor`: today's numbers. Lanes, `off` and `half` stay, so traffic does not change.
-2. **The road:** pale concrete with a joint every 5 m, the lines as today. The materials `M.concrete` and the tube's rings are the family; a new material only if neither works. It must go through `markPaved`.
+1. **Cross-section:** `NCLASS_FAR` in `src/nroad.js`; a far edge takes its `C` from it. `N-80`: as today but `strip` 3.8 and `ditch` [5.0, 5.4, 7.9, 8.3]. `N-minor`: today's numbers. Lanes, `off` and `half` stay, so traffic does not change. *built*
+2. **The road:** pale concrete with a joint every 5 m, the lines as today. The materials `M.concrete` and the tube's rings are the family; a new material only if neither works. It must go through `markPaved`. *built*
 3. **Beside it:** planters from 3.8 to 5.0 m, 0.45 m high, 12 m long with 3 m gaps, low green and some flowers in them; behind them water from 5.0 to 8.3 m; then the meadow. No reed, no reflector posts in the planters' gaps closer than today's posts.
-   A planter is soft: it slows you like grass. Near a node both fade out with `ditchK`, as the ditch does.
-4. **Trees:** the rows further out stay; round crowns, no pollard willows.
-5. **Nodes:** the same roundabouts in pale concrete, a planted island, cool-white lamps.
-6. *Extra:* **signs.** Direction boards, limit signs, warnings and hectometre signs keep their place, size and content. The boards become diamond-ended, the figures segment digits. A limit stays a white disc with a red rim, readable from as far as today's.
-7. **World switch (F9):** `NroadScenery` rebuilds what stands when the world changes, as `Scenery` does. The look follows `edge.far` and the world at home: `far` = the other one.
+   A planter is soft: it slows you like grass. Near a node both fade out with `ditchK`, as the ditch does. *built*
+4. **Trees:** the rows further out stay; round crowns, no pollard willows. *built*
+5. **Nodes:** the same roundabouts in pale concrete, a planted island, cool-white lamps. *built*
+6. *Extra:* **signs.** Direction boards, limit signs, warnings and hectometre signs keep their place, size and content. The boards become diamond-ended, the figures segment digits. A limit stays a white disc with a red rim, readable from as far as today's. *built*
+7. **World switch (F9):** `NroadScenery` rebuilds what stands when the world changes, as `Scenery` does. The look follows `edge.far` and the world at home: `far` = the other one. *built*
 
 | # | Requirement | Check |
 |---|---|---|
@@ -139,6 +139,32 @@ Drawing: section 2, "ordinary stretch". One lane each way, a green middle, **no 
 | B3 | It looks as drawn | stills from the cockpit and from 20 m up: a straight, a bend, a roundabout, at day; beside the drawing |
 | B4 | You can read the road | the oncoming lane, brake lights and the give-way line are as clear on pale concrete as on asphalt, in stills at 60 m |
 | B5 | Budget | on the N-road at density 25: at most 700 draw calls and 1.0 M triangles |
+
+### What was built
+
+- **Where it lives:** `src/futureNroad.js` (new) says how it looks: concrete, planters, island, boards with segment digits.
+  `src/nroadScenery.js` says where things stand, for both looks; `future(at)` decides which. `src/ringScenery.js` takes the
+  road's material as an argument.
+- **Two new concretes** (`nConcrete` with worn wheel tracks, `nConcreteX` plain). `M.concrete` is also the barriers' and
+  bridges', which must not show lamp streaks, and the tube's rings are unlit. Both go through `markPaved`. Their picture is
+  made of metres, so a joint falls every 5 m, and round a ring the joints point at its middle.
+- **Easier to read than drawn:** the white lines lie in a slightly darker border, and the give-way teeth on a dark strip.
+- **On the small side roads** the planters stand at 3.4 to 4.6 m: right at the edge of the concrete, as on the main road, where
+  that is 3.8 m (step 1 leaves their cross-section as it is).
+- **Reflector posts every 60 m** (today's: 50), so that each stands in a gap between two planters: every fourth gap.
+- **Signs stand nearer the road:** at most 0.25 m short of the water, never in it. Planter bushes in front of a sign are cut low.
+- **The limit's digits** have slim bars. With thick ones the 8 fell apart into diamonds; at the size they have from 40 to 110 m
+  they now read at least as well as today's.
+- **Also in concrete,** as they belong to the same road: the two rings and the outer arm at the motorway junction, and the
+  parallel road where today's N-road has one and F9 is turned round.
+- **Closed rows of trees** are oaks, three in four, with bushes between them.
+- **Kept small for the budget:** planters are drawn to 340 m and flowers to 120 m, flowers not in the mirrors; a plant
+  under 0.38 of full size turns into its picture at half the usual distance (`SMALL` in `src/trees.js`).
+- **F9** rebuilds everything within 900 m at once (0.2 to 0.4 s, with both ways tried), the rest at the usual pace.
+- **B1:** `nroads` on seeds 1 to 3 gives the same output as before; `tunneltest` passes its 5 seeds with the same numbers.
+- **B2:** 16 stills of today's N-road before and after are the same but for the vehicles and turbines that moved.
+- **B5** (density 25, 1280 x 720, day, whole frame with mirrors): at most 647 draw calls and 0.95 M triangles. At the
+  busiest spot (s 342) it draws as much as today's look does there. Draw time is the same within the noise.
 
 **Try it:** `?tunnel=exit` again. Does it feel like the same country, later?
 

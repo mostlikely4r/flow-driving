@@ -34,6 +34,12 @@ export const NCLASS = {
   'N-minor': { limit: 60, lane: 2.75, gap: 0, off: 1.375, half: 2.9, strip: 3.4, ditch: [5.6, 6.5, 7.2, 8.1] },
 };
 
+/** F-48: the far land's own: the planters stand where the verge was, and the water begins right behind them. */
+export const NCLASS_FAR = {
+  'N-80': { ...NCLASS['N-80'], strip: 3.8, ditch: [5.0, 5.4, 7.9, 8.3] },
+  'N-minor': NCLASS['N-minor'],
+};
+
 /** Levels: the road, the field beside it, the ditch's bed and its water. */
 export const NY = 0.1;
 export const N_FIELD_Y = -0.27;
@@ -201,7 +207,7 @@ export class NEdge {
   constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null, far = false }) {
     this.id = NEXT++;
     this.cls = cls;
-    this.C = NCLASS[cls];
+    this.C = (far ? NCLASS_FAR : NCLASS)[cls];
     this.num = num;
     this.seed = seed >>> 0;
     this.a = from;

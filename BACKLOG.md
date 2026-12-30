@@ -991,6 +991,9 @@ Built 2026-12-30, the future off the motorway, build A (Q-76): a junction in the
 cars, roundabouts and exit wear the future's bodies, there is no parallel road, and its roundabouts lead on rather than to another motorway. The guideway dips under its bridge.
 `?tunnel=exit` starts 700 m before its exit lane. The road still looks like today's (build B).
 
+Built 2026-12-30, the future off the motorway, build B (Q-77): its N-road looks like the future. Pale concrete with a joint every 5 m, planters with flowers and
+water behind them, round trees, planted roundabouts, and signs on pointed boards with segment digits. Traffic is the same. F9 turns it round: then today's N-roads look like this.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1
