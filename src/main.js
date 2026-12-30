@@ -8,7 +8,7 @@ import { CONFIG, DEFAULTS, speedLimitKmh, saveSetting } from './config.js';
 import { DEV } from './dev.js';
 import { clamp, approach, mulberry32, KMH } from './util.js';
 import { Traffic } from './traffic.js';
-import { Player } from './player.js';
+import { Player, REAR_AXLE } from './player.js';
 import { Scenery, LAMP_EVERY } from './scenery.js';
 import { innerEdge, nLanes } from './layout.js';
 import { Environment } from './environment.js';
@@ -183,7 +183,7 @@ const playerVis = createVehicleVisual('estate', rngP, { color: 0x23344d });
 // from the start, so the change at the end of a tunnel costs nothing (`wearWorld`).
 const nowParts = [...playerVis.front.children], nowEm = playerVis.emFront;
 const farVis = (() => {
-  const made = makeSoloCar('far:estate', false, 'std', { color: 0x23344d, lamps: playerVis.mats, roll: playerVis.wheels.roll });
+  const made = makeSoloCar('far:estate', false, 'std', { color: 0x23344d, lamps: playerVis.mats, roll: playerVis.wheels.roll, lean: playerVis.wheels.lean });
   playerVis.front.add(made.group);
   return { front: made.group, frontMat: made.material, emFront: carEmitters('far:estate', false, 'std') };
 })();
@@ -1346,15 +1346,16 @@ function updateCamera(dt, pad) {
     let dy = player.yaw - chaseYaw;
     if (sim.crash && sim.crash.me) {
       // F-70: it follows where the car goes rather than where it points, so you see it turn
-      const vx = Math.sin(player.yaw) * player.v - Math.cos(player.yaw) * player.vLat, vz = Math.cos(player.yaw) * player.v + Math.sin(player.yaw) * player.vLat;
+      const vx = Math.sin(player.yaw) * player.v - Math.cos(player.yaw) * player.slide, vz = Math.cos(player.yaw) * player.v + Math.sin(player.yaw) * player.slide;
       dy = Math.hypot(vx, vz) > 3 && !isOver() ? Math.atan2(vx, vz) - chaseYaw : 0;
     }
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     chaseYaw += dy * approach(4, dt);
     const yawC = chaseYaw + lookYaw;
-    const px = playerVis.front.position.x, pz = playerVis.front.position.z;
-    camera.position.set(px - Math.sin(yawC) * 7.6, 2.55 + player.y, pz - Math.cos(yawC) * 7.6);
-    camera.lookAt(_v3.set(px + Math.sin(yawC) * 6, 1.1 + player.y, pz + Math.cos(yawC) * 6));
+    // (F-88: it hangs on the rear axle, so in a turn you see the nose swing in and not the tail out)
+    const r = REAR_AXLE, px = playerVis.front.position.x - Math.sin(player.yaw) * r, pz = playerVis.front.position.z - Math.cos(player.yaw) * r;
+    camera.position.set(px - Math.sin(yawC) * (7.6 - r), 2.55 + player.y, pz - Math.cos(yawC) * (7.6 - r));
+    camera.lookAt(_v3.set(px + Math.sin(yawC) * (6 + r), 1.1 + player.y, pz + Math.cos(yawC) * (6 + r)));
     camera.near = 0.3;
   }
   camera.updateProjectionMatrix();
@@ -1449,9 +1450,13 @@ function frame(now) {
   // the body on its springs (player.body: pedals, the ground, a knock)
   TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch, player.body.roll, player.y + player.body.heave);
   playerVis.wheels.roll.y = player.wheelAngle;
+  if (sim.crash && sim.crash.me) playerVis.wheels.lean.set(0, 0); // (its springs are the crash's own)
+  else playerVis.wheels.lean.set(player.body.dive, player.body.sway);
   if (sim.crash && sim.crash.me && sim.crash.me.body.lock > 0.5) playerVis.wheels.roll.x = lastRoll; // (blocked wheels do not turn)
   lastRoll = playerVis.wheels.roll.x;
-  steeringWheel.rotation.z = farCabin.grips.rotation.z = -player.steerVis * 1.6;
+  // (F-88: geared as in a real car, over a turn at full lock; the grips of the future turn 90° at most)
+  steeringWheel.rotation.z = player.wheelAngle * 15;
+  farCabin.grips.rotation.z = 1.6 * Math.tanh(steeringWheel.rotation.z / 1.6);
   // The real lights stay weak so a white van ahead isn't blown out; the road
   // itself is lit by a ground beam below and the retroreflective lines.
   // A real dipped beam has a sharp cut-off: close behind a car it only lights

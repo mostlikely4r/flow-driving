@@ -202,7 +202,7 @@ export const DEFAULTS = {
   // keyboard blends from the two numbers above into these between fromKmh and
   // fullKmh; at fromKmh and over nothing here counts.
   slowSteer: {
-    radius: 5.5, // m, the turning circle's radius at full lock (keyboard and gamepad)
+    radius: 4.2, // m, at the rear axle at full lock: 11.8 m between kerbs, as a real estate (F-88)
     fromKmh: 50,
     fullKmh: 22,
     keyLatAccel: 5, // m/s^2 at full keyboard lock

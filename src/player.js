@@ -1,7 +1,8 @@
 // The player's car: simple but honest highway physics.
 // Longitudinal: power-limited drive, aero drag, rolling resistance, brakes,
-// automatic gearbox (for sound). Lateral: kinematic bicycle model with
-// speed-sensitive steering and optional curve-following assist.
+// automatic gearbox (for sound). Lateral: the front wheels steer and pull, the
+// rear ones follow (F-88), with speed-sensitive steering and optional
+// curve-following assist.
 import { CONFIG } from './config.js';
 import { KMH, clamp, smooth01, wrapAngle } from './util.js';
 import { laneLat, laneAt, lanesOccupied, guardrailLat, innerEdge, outerEdgeLine, nLanes, pavementEdge, inDitch } from './layout.js';
@@ -17,13 +18,21 @@ const FMAX = 6200; // N
 const CDA = 0.66;
 const CRR = 0.011;
 const BRAKE = 9.3; // m/s^2 at full pedal
-const WHEELBASE = 2.8;
+const WHEELBASE = 3.2; // between the axles as they are drawn (carBody.js, the estate)
+export const REAR_AXLE = 1.62; // m, how far the rear axle sits behind the car's middle
 const GEARS = [3.6, 2.15, 1.45, 1.1, 0.88, 0.72];
 const FINAL = 3.4;
 const WHEEL_R = 0.32;
 const G = 9.81;
 const REV_MAX = 6; // m/s backwards (about 22 km/h)
 const TRACK = 1.56; // m between the wheels across
+// F-88: how the car turns
+const MU = 9.3; // m/s², what the tyres hold on dry asphalt
+const FRONT_LOAD = 0.6; // of the weight is on the front wheels, which also drive
+const HANDS = 0.6; // rad/s at the front wheels: about 500° a second at the steering wheel
+const SLIP_REAR = 0.005; // rad per m/s² of cornering: how far the rear tyres creep outward
+const SLIP_FRONT = 0.0075; // the front ones a little more, so at speed you steer more for the same bend
+const LEAN = 0.0075; // rad per m/s²: about 4° at 1 g
 const ALIGNED = Math.cos(0.3); // nearer the road's direction than this, a touch is a swipe or a rear-end hit
 
 /** Roughly what a vehicle weighs, from its size (kg). */
@@ -134,7 +143,13 @@ export class Player {
     this.steerIn = 0; // -1..1 (right +)
     this.steerVis = 0;
     this.kappa = 0; // the curvature you are steering (1/m, right-positive)
+    this.lock = 0; // rad, where your hands have the front wheels (right-positive, without the tyres' slip)
     this.wheelAngle = 0; // rad, where the front wheels point (left-positive, F-36): for the view only
+    // F-88: the rear axle follows the front one, so the car's middle does not go where its nose points
+    this.turn = 0; // the curvature the car has taken up (1/m, right-positive): a moment behind kappa at speed
+    this.creep = 0; // rad, how far the rear tyres slip outward
+    this.bend = 0; // rad, the same angle from the road's own bend, where the assist steers
+    this.latAcc = 0; // m/s² to the right
     // F-72: the room the car takes across the road (half) and along it, wider when it stands across
     this.halfAcross = this.width / 2;
     this.alongLen = this.len;
@@ -174,7 +189,8 @@ export class Player {
     this.grade = 0;
     this.cross = 0;
     // Body motion on its springs, for the view only (nothing in the sim reads it)
-    this.body = { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0 };
+    // (dive and sway: the part of pitch and roll that is the body moving over its wheels, not the ground)
+    this.body = { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0, dive: 0, sway: 0, vd: 0, vs: 0 };
     this.roadH = this.yaw;
     this.headingErr = 0;
     this.noInputT = 0;
@@ -214,6 +230,7 @@ export class Player {
     this.v = this.vAlong = kmh * KMH;
     this.acc = 0;
     this.steerIn = this.steerVis = 0;
+    this.straighten();
     this.ind = 0;
     this.lane = lane;
     this.lanesOcc = [lane];
@@ -295,8 +312,46 @@ export class Player {
       }
       steer = keySteer(this.steerIn, slow);
     }
-    this.kappa = steerCurvature(steer, this.v, ctl.analog, this.grip); // right-positive
+    let k = steerCurvature(steer, this.v, ctl.analog, this.grip); // right-positive
+    const most = this.cornering() / Math.max(this.v * this.v, 1);
+    if (Math.abs(k) > most) k = Math.sign(k) * most;
+    // the wheels go no faster than hands can turn them
+    const want = Math.atan(WHEELBASE * k), d = HANDS * dt;
+    if (Math.abs(want - this.lock) <= d) this.lock = want;
+    else {
+      this.lock += Math.sign(want - this.lock) * d;
+      k = Math.tan(this.lock) / WHEELBASE;
+    }
+    this.kappa = k;
     return steer;
+  }
+  /** F-88: the cornering (m/s²) the front tyres have left: they also pull the car, and do most of the braking. */
+  cornering() {
+    const mu = MU * this.grip;
+    const pull = this.reversing ? 0 : (this.throttle * Math.min(FMAX, POWER / Math.max(Math.abs(this.v), 1))) / (MASS * FRONT_LOAD);
+    const used = Math.min(0.92, Math.max(pull, this.brake * BRAKE) / mu);
+    return mu * Math.sqrt(1 - used * used);
+  }
+  /** F-88: the angle between where the nose points and where the car's middle goes (right-positive). */
+  get drift() {
+    return this.turn * REAR_AXLE - this.creep + this.bend;
+  }
+  /** How fast the middle goes sideways (m/s, right-positive): in a turn, and after a knock. */
+  get slide() {
+    return this.v * this.drift + this.vLat;
+  }
+  /** Wheels straight, going where the nose points (put somewhere new). */
+  straighten() {
+    this.lock = this.kappa = this.turn = this.creep = this.bend = this.latAcc = 0;
+  }
+  /** F-70: yours again after a crash, going sideways at `side` and turning at `w` (rad/s). */
+  regain(v, side, w) {
+    this.v = v;
+    this.turn = this.kappa;
+    this.creep = this.bend = 0;
+    this.vLat = side - v * this.drift;
+    this.spin = clamp(w + v * this.turn, -2.2, 2.2);
+    if (Math.abs(v) < 0.3) this.v = this.vLat = this.spin = 0;
   }
   /** Off the asphalt the tyres hold far less: the car runs wide. */
   get grip() {
@@ -307,7 +362,7 @@ export class Player {
     this.clock += dt;
     if (this.onHit) {
       const w = this.was;
-      w.x = this.x; w.z = this.z; w.yaw = this.yaw; w.v = this.v; w.vLat = this.vLat; w.spin = this.spin; w.s = this.s; w.lat = this.lat;
+      w.x = this.x; w.z = this.z; w.yaw = this.yaw; w.v = this.v; w.vLat = this.slide; w.spin = this.spin; w.s = this.s; w.lat = this.lat;
     }
     const road = this.road;
     let dir = this.dir; // (the far ramp's foot may flip it below)
@@ -315,21 +370,33 @@ export class Player {
     const steer = this.steering(dt, ctl);
     const v = Math.max(this.v, 0);
     const grip = this.grip;
-    const kappa = this.kappa;
 
     const rp = road.project(this.x, this.z, this.s);
     this.roadH = rp.h;
     // (signed: backing up, the same wheel turns the car the other way)
-    let yawRate = -this.v * kappa;
     // F-65: driving the other way, the road's curvature is seen reversed
-    if (CONFIG.steeringAssist >= 1) yawRate += v * rp.k * dir;
-    this.wheelAngle = Math.atan(WHEELBASE * ((CONFIG.steeringAssist >= 1 && this.v >= 0 ? rp.k * dir : 0) - kappa));
+    const roadK = CONFIG.steeringAssist >= 1 && this.v >= 0 ? rp.k * dir : 0;
+    // F-88: the car takes up a turn a moment after the wheels, longer at speed
+    const v2 = this.v * this.v;
+    const take = 1 - Math.exp(-dt / (0.02 + 0.0035 * Math.abs(this.v)));
+    this.turn += (this.kappa - this.turn) * take;
+    if (Math.abs(this.turn) < 1e-7) this.turn = 0;
+    this.creep += (SLIP_REAR * v2 * this.turn - this.creep) * take;
+    if (Math.abs(this.creep) < 1e-7) this.creep = 0;
+    let yawRate = -this.v * this.turn + v * roadK;
+    // In the road's own bend the assist keeps the car's middle on its line, so there the nose turns
+    // to make room for the rear axle: outward when slow, inward at speed.
+    const bend = (-roadK * (REAR_AXLE - SLIP_REAR * v2) - this.bend) * (1 - Math.exp((-v * dt) / 4));
+    this.bend += bend;
+    this.yaw += bend;
+    this.latAcc = v2 * (this.turn - roadK);
+    this.wheelAngle = Math.atan(WHEELBASE * (roadK - this.kappa)) - (SLIP_FRONT - SLIP_REAR) * this.latAcc;
     const err = wrapAngle(this.yaw - rp.h - (dir < 0 ? Math.PI : 0));
     this.headingErr = err;
     if (Math.abs(steer) < 0.02) this.noInputT += dt;
     else this.noInputT = 0;
     if (CONFIG.steeringAssist >= 2 && !(this.net && this.drive && this.drive.ring) && this.noInputT > 0.15 && Math.abs(err) < 0.12 && v > 5) {
-      yawRate += -err * 1.5;
+      yawRate += -(err - this.drift) * 1.5; // (the way it goes, not its nose)
     }
     this.yaw += yawRate * dt;
     this.steerVis = steer;
@@ -404,8 +471,9 @@ export class Player {
     }
 
     // ---- integrate position
-    this.x += Math.sin(this.yaw) * this.v * dt - Math.cos(this.yaw) * this.vLat * dt;
-    this.z += Math.cos(this.yaw) * this.v * dt + Math.sin(this.yaw) * this.vLat * dt;
+    const slide = this.slide;
+    this.x += Math.sin(this.yaw) * this.v * dt - Math.cos(this.yaw) * slide * dt;
+    this.z += Math.cos(this.yaw) * this.v * dt + Math.sin(this.yaw) * slide * dt;
     let pp = road.project(this.x, this.z, this.s);
     const sPrev = this.s;
     this.s = pp.s;
@@ -660,8 +728,9 @@ export class Player {
    */
   hitWall(wx, wz, err, dt) {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
-    let vx = sy * this.v - cy * this.vLat;
-    let vz = cy * this.v + sy * this.vLat;
+    const slide = this.slide;
+    let vx = sy * this.v - cy * slide;
+    let vz = cy * this.v + sy * slide;
     const vn = vx * wx + vz * wz; // speed into the wall
     if (vn > 0.05) {
       const e = 0.25, mu = 0.35;
@@ -676,8 +745,8 @@ export class Player {
       vz = tz * vt2 - wz * e * vn;
       // back into the car's frame: forward speed and sideways slide
       this.v = vx * sy + vz * cy;
-      this.vLat = -vx * cy + vz * sy;
       if (!this.reversing) this.v = Math.max(0, this.v);
+      this.vLat = -vx * cy + vz * sy - this.v * this.drift;
       // the corner that hit swings the nose away from the wall: a wall on the
       // car's right turns it left (yaw up), going forwards
       const onRight = wx * -cy + wz * sy;
@@ -698,8 +767,10 @@ export class Player {
   updateBody(dt) {
     const b = this.body;
     const off = this.surface !== 'asphalt';
-    let tp = clamp(-this.acc * 0.004, -0.012, 0.018);
-    let tr = 0, th = 0;
+    // the pedals pitch it, a turn leans it outward (F-88; +roll lifts the left side), a knock rocks it
+    const dive = clamp(-this.acc * 0.004, -0.012, 0.018);
+    const sway = clamp(-this.latAcc * LEAN, -0.06, 0.06) + clamp(this.vLat * 0.02, -0.05, 0.05);
+    let tp = dive, tr = sway, th = 0;
     if (off) {
       // the slope of the ground under the car, and the bumps in it
       const s = this.s, l = this.lat, d = this.dir;
@@ -710,8 +781,6 @@ export class Player {
       tr += -Math.atan(this.cross) - (right - left) / TRACK;
       th = (front + rear + left + right) / 4;
     }
-    // a knock rocks the body
-    tr += clamp(this.vLat * 0.02, -0.05, 0.05);
     const k = off ? 220 : 140, c = off ? 13 : 16;
     const n = Math.max(1, Math.ceil(dt / 0.01));
     const h = dt / n;
@@ -719,6 +788,10 @@ export class Player {
       b.vp += (k * (tp - b.pitch) - c * b.vp) * h;
       b.vr += (k * (tr - b.roll) - c * b.vr) * h;
       b.vh += (k * (th - b.heave) - c * b.vh) * h;
+      b.vd += (k * (dive - b.dive) - c * b.vd) * h;
+      b.vs += (k * (sway - b.sway) - c * b.vs) * h;
+      b.dive += b.vd * h;
+      b.sway += b.vs * h;
       b.pitch += b.vp * h;
       b.roll += b.vr * h;
       b.heave += b.vh * h;
@@ -783,8 +856,9 @@ export class Player {
     this.lat = this.latLocal = lat;
     this.roadH = road.sample(s).h;
     this.v = at.v;
-    this.vLat = at.vLat;
-    this.spin = 0;
+    this.turn = this.kappa;
+    this.creep = this.bend = this.spin = this.latAcc = 0;
+    this.vLat = at.vLat - at.v * this.drift; // (so that `slide` is what the crash says)
     this.acc = at.acc;
     this.throttle = at.thr;
     this.brake = at.brk;
@@ -808,7 +882,8 @@ export class Player {
   /** Two bodies that met along (nx, nz), from the other to us; the other drives along (fx, fz). */
   knock(car, m2, nx, nz, fx, fz) {
     const px = Math.sin(this.yaw), pz = Math.cos(this.yaw);
-    const vx = px * this.v - pz * this.vLat, vz = pz * this.v + px * this.vLat;
+    const slide = this.slide;
+    const vx = px * this.v - pz * slide, vz = pz * this.v + px * slide;
     const closing = -((vx - fx * car.v) * nx + (vz - fz * car.v) * nz);
     if (closing <= 0) return;
     const share = m2 === Infinity ? 1 : m2 / (MASS + m2);
@@ -817,7 +892,7 @@ export class Player {
     const was = this.v;
     this.v = wx * px + wz * pz;
     if (!this.reversing && was >= 0) this.v = Math.max(0, this.v);
-    this.vLat = clamp(-wx * pz + wz * px, -8, 8);
+    this.vLat = clamp(-wx * pz + wz * px - this.v * this.drift, -8, 8);
     car.v = Math.max(0, car.v - 1.15 * closing * (1 - share) * (fx * nx + fz * nz));
     this.spin = clamp(this.spin + (px * nz - pz * nx) * 0.08 * closing, -2.2, 2.2);
     if (this.clock - this.lastHit > 0.9) {

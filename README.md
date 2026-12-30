@@ -70,8 +70,10 @@ Everything below is how the simulation works, what to tune, and the tools that c
   a signalling car in, including **you** when you indicate. Flash your lights (F) at a left-lane
   dawdler and they'll move over sooner.
 - **Your car** (`src/player.js`): power/drag physics, auto gearbox, cruise control in 1 km/h steps,
-  optional ACC, curve-following steering assist for keyboard play. Near walking pace full lock is a real
-  car's 5.5 m circle, and from 50 km/h up the steering is as it was (`CONFIG.slowSteer`, F-72). Contact
+  optional ACC, curve-following steering assist for keyboard play. The front wheels steer and pull and
+  the rear ones follow (F-88): no faster than hands can turn a wheel, wide when you brake or accelerate hard in a
+  bend, with a body that leans. Near walking pace full lock is a real estate's circle of 11.8 m between kerbs, and
+  from 50 km/h up the same key gives the same bend as before (`CONFIG.slowSteer`, F-72). Contact
   goes by the real angle of your car, and traffic sees all of it when it stands across the road.
 - **Road** (`src/road.js`, `src/scenery.js`): endless procedural A-road with gentle clothoid curves,
   3 lanes plus a hard shoulder, concrete median barrier, guardrails, ditches, polder fields,
@@ -171,7 +173,7 @@ the road, a collision, two cars inside each other, a car standing on a roundabou
 300 m, or a stretch that does not fill again within 60 s (options: `seeds=1,2,3 nodes=5`, `v=1` for details). It
 does so with a stick and with yes/no keys (`keys=0` or `keys=1` for one; two processes take half the time).
 `npm run turnround` (about 15 seconds) checks slow steering (F-72): the circle at each speed, the old steering
-unchanged from 50 km/h, contact exactly where two cars touch, a turn in the N-road with keys and cars from both
+unchanged from 50 km/h, rear wheels that never slide sideways and front ones that go where they point (F-88), contact exactly where two cars touch, a turn in the N-road with keys and cars from both
 sides, and both directions stopping for a car across the road (options: `seeds=1,2,3`, `v=1`).
 `npm run crash` (about a minute) checks your own crash (F-70, `src/crash.js`): the test's cases on the game's road, no jump going in or
 coming out, whose mistake each hit was, traffic behind a wreck, and that a drive without a crash is unchanged (`npm run crash -- hits fault`

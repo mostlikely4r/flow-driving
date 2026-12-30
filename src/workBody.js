@@ -1125,7 +1125,7 @@ if (vPart > .5 && vPart < 1.5) { // wheel: the tyre, and a steel rim on the cap
   if (d < .62) {
     float an = atan(vWUV.x, vWUV.y) + vRoll.x; // (+: these bodies are built facing +z, a car's facing -z)
     col = uRim; wRough = .38; wMetal = .4;
-    if (d > .4 && d < .5) col = mix(uRim, vec3(.02), mix(smoothstep(.3, .7, cos(an * 8.)), .333, spokeBlur(8.)));
+    if (d > .4 && d < .5) col = mix(uRim, vec3(.02), mix(smoothstep(.3, .7, cos(an * 8.)), .333 + .1 * cos(atan(vWUV.x, vWUV.y) * 8. + vRoll.x), spokeBlur(8.)));
     if (d > .55) col = uRim * .7;
     if (d < .24) col = uRim * .55;
   }

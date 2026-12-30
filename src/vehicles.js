@@ -111,7 +111,7 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   // (`pick`: what an instanced one already drew, so that it stays the same car: F-70)
   const v = opts.pick || pickVehicleLook(variant, rng, opts);
   const plate = opts.plate ?? 0;
-  const roll = new THREE.Vector3();
+  const roll = new THREE.Vector3(), lean = new THREE.Vector2(); // (lean: how far the body pitches and rolls over its wheels)
   const root = new THREE.Group();
   const car = isCar(variant), far = !!opts.far;
   const kinds = kindsOf(variant, lampSig(variant, opts.lights), v, plate, far);
@@ -121,7 +121,7 @@ export function createVehicleVisual(variant, rng, opts = {}) {
     const low = !!opts.low && variant !== 'caravan';
     const sig = lampSig(variant, opts.lights);
     const body = (far && farBody(variant)) || variant;
-    made = makeSoloCar(body, low, sig, { color: v.color, lamps: mats, plate, roll });
+    made = makeSoloCar(body, low, sig, { color: v.color, lamps: mats, plate, roll, lean });
     emFront = carEmitters(body, low, sig);
   } else {
     made = makeSoloWork(kinds.front, { color: v.color, paint2, lamps: mats, plate, roll });
@@ -152,7 +152,7 @@ export function createVehicleVisual(variant, rng, opts = {}) {
     meta: VARIANTS[variant],
     axle: new THREE.Vector3(),
     axleInit: false,
-    wheels: { ...wheelState(made.body.geometry), roll },
+    wheels: { ...wheelState(made.body.geometry), roll, lean },
     blink: 0,
     look: null,
     isCar: car,

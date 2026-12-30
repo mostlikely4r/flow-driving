@@ -226,12 +226,17 @@ attribute vec3 aRoll;
 #else
 uniform vec3 uRollI;
 #define ROLL uRollI
+uniform vec2 uLeanI;
+#define WHEEL_LEAN
 #endif
 varying vec2 vRoll;
 vec2 swivel(vec2 xz) { float c = cos(ROLL.y), s = sin(ROLL.y); return vec2(c * xz.x + s * xz.y, c * xz.y - s * xz.x); }`;
 export const WHEEL_NORMAL = 'if (aWheel.w > .5) objectNormal.xz = swivel(objectNormal.xz);';
 export const WHEEL_BEGIN = `
 if (aWheel.w > .5) transformed.xz = aWheel.xy + swivel(transformed.xz - aWheel.xy);
+#ifdef WHEEL_LEAN
+if (aWheel.z > 0.) transformed.y += aWheel.y * uLeanI.x - aWheel.x * uLeanI.y; // (F-88: the body leans, the wheels stay down)
+#endif
 vRoll = aWheel.z > 0. ? vec2(mod(ROLL.x / aWheel.z, 6.2831853), ROLL.z / aWheel.z) : vec2(0.);`;
 // How far a rim with n spokes is smeared to its average: past half a spoke per frame
 // it would seem to stand still or run backwards.
@@ -834,7 +839,7 @@ void project() {
  * attribute; otherwise `lamps` (an object with tail/indL/indR/head/drl materials)
  * and `roll` (a Vector3) give them, read every frame.
  */
-export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff, inst = true, lamps = null, plate = 0, roll = new THREE.Vector3() } = {}) {
+export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff, inst = true, lamps = null, plate = 0, roll = new THREE.Vector3(), lean = new THREE.Vector2() } = {}) {
   const T = fitType(variant, low);
   const tx = carTextures(variant, sig);
   const v4 = new THREE.Vector4();
@@ -861,6 +866,7 @@ export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff,
     uDrlC: { value: new THREE.Color(0xeaf2ff) },
     uLampI: { value: v4 },
     uRollI: { value: roll },
+    uLeanI: { value: lean },
   };
   if (lamps) {
     // a solo car (the player's, the cast viewer's): its lamp materials say how bright
@@ -900,7 +906,7 @@ if (vPart > .5 && vPart < 1.5) { // wheel: tyre, and an alloy on the cap
   float d = length(vWUV); vec3 c = vec3(.012); cR = .85;
   float rim = uLowRim > .5 ? .76 : .66;
   if (d < rim) {
-    float an = atan(vWUV.x, vWUV.y) - vRoll.x, sp = mix(smoothstep(.55, .8, cos(an * 5.)), .265, spokeBlur(5.));
+    float an = atan(vWUV.x, vWUV.y) - vRoll.x, sp = mix(smoothstep(.55, .8, cos(an * 5.)), .265 + .1 * cos(atan(vWUV.x, vWUV.y) * 5. - vRoll.x), spokeBlur(5.)); // (F-88: a sheen going round slowly in the blur)
     vec3 alloy = uLowRim > .5 ? vec3(.03, .032, .035) : vec3(.42, .45, .47);
     c = mix(vec3(.02), alloy, max(sp * step(.24, d), step(d, .2)));
     c = mix(c, alloy * 1.15, smoothstep(rim - .06, rim - .02, d));
@@ -993,9 +999,9 @@ export function shadowScale(variant) {
  * One car as ordinary meshes (the player's, the cast viewer's): the near body, its
  * own material (lamps read from `lamps`) and a contact shadow.
  */
-export function makeSoloCar(variant, low, sig, { color, tint = false, lamps, plate = 0, roll }) {
+export function makeSoloCar(variant, low, sig, { color, tint = false, lamps, plate = 0, roll, lean }) {
   const g = new THREE.Group();
-  const mat = carMaterial(variant, low, sig, { color, tint, inst: false, lamps, plate, roll });
+  const mat = carMaterial(variant, low, sig, { color, tint, inst: false, lamps, plate, roll, lean });
   const body = new THREE.Mesh(carGeometry(variant, low, 'near'), mat);
   body.castShadow = true;
   body.receiveShadow = true;

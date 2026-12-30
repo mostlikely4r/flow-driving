@@ -273,7 +273,7 @@ export class Crash {
     const h = this.sim.road.sample(q.s, this._p || (this._p = {})).h;
     const yaw = wrapAngle(q.yaw - h), sy = Math.sin(yaw), cy = Math.cos(yaw);
     // (+vLat slides to the car's right, -x at yaw 0; the road's own curve is laid straight)
-    return { x: -q.lat, z: q.s, yaw, vx: q.v * sy - q.vLat * cy, vz: q.v * cy + q.vLat * sy, w: q.spin - q.v * (p.kappa || 0) };
+    return { x: -q.lat, z: q.s, yaw, vx: q.v * sy - q.vLat * cy, vz: q.v * cy + q.vLat * sy, w: q.spin - q.v * (p.turn || 0) };
   }
   static vehNow(veh) {
     return {
@@ -392,10 +392,7 @@ export class Crash {
     this.drop(c);
     this.me = null;
     p.sliding = false;
-    p.v = b.along;
-    p.vLat = -(b.vx * b.c - b.vz * b.s);
-    p.spin = clamp(b.w + p.v * (p.kappa || 0), -2.2, 2.2);
-    if (Math.abs(p.v) < 0.3) p.v = p.vLat = p.spin = 0;
+    p.regain(b.along, -(b.vx * b.c - b.vz * b.s), b.w);
     p.lastHit = p.clock;
     // what you still lean on does not throw you off it: it lets go as you move away
     p.wallSlack = 1;

@@ -1832,3 +1832,30 @@ From the user's drive photos of 2026-12-30: how roads other than the motorway ar
   buildings of F-79.
 
 Traffic lights are F-76.
+
+## F-88 · Your car turns on its wheels
+- status: built
+- priority: P0
+- value: 5
+- effort: M
+- risk: Med
+- pillar: Present
+- milestone: M3
+
+From the drive of 2026-12-30: slow turns felt as if the car drifted round its own middle, and its wheels did not seem to turn. The first was
+true: the car's middle always went where the nose pointed, so the rear axle slid sideways in every turn, and since F-72 allowed tight circles you
+could see it. The wheels did turn and steer (F-36), but at speed the rims blurred into an even disc and nothing else moved with them.
+
+Built 2026-12-30, without a plan (`src/player.js`):
+
+- **The rear axle follows.** The front wheels steer, the car turns about a point in line with the rear axle, and the nose swings in. At speed the tyres slip
+  a little, so the car takes up a turn a moment after the wheel (0.14 s at 120). In the road's own bends the steering assist still holds your line.
+- **Hands.** The front wheels turn at most 34° a second, about 500° at the steering wheel: a good second to full lock. It works at a standstill too.
+- **Front-wheel drive.** The front tyres share their grip between steering and pulling or braking: brake hard in a bend and it runs wide, and so it does
+  on grass with your foot down. In normal driving on asphalt you never reach it.
+- **The circle** is 4.2 m at the rear axle: 11.8 m between kerbs, as a real estate. It was 5.5 m at the car's middle.
+- **To see:** the body leans outward (1.4° at the keyboard's limit) while the wheels stay on the road, the steering wheel is geared as a real one and turns
+  with the road's bends, the blurred rims of all traffic keep a faint sheen going round, and the chase camera hangs on the rear axle.
+- **Checked:** at 50 km/h and up the same key presses end within 3 cm of where they did, with a peak in the turning about a quarter lower. `npm run turnround` measures both axles.
+
+Traffic still turns the old way: that is F-82.

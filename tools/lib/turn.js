@@ -29,11 +29,14 @@ export function turnKeys(st, p, see) {
     else if ((Math.abs(st.nose) > edge && Math.sign(st.nose) === -Math.sign(sn)) || see.front) st.leg = 'stop';
     else {
       keys.left = true;
-      keys.throttle = kmh < 9;
+      keys.throttle = kmh < 7;
     }
   } else if (st.leg === 'stop') {
     // (held on at a standstill, the brake selects reverse)
     keys.brake = true;
+    // (round as far as it goes, and then the wheel over the other way before you move, F-88)
+    keys.left = kmh > 1;
+    keys.right = !keys.left;
     if (p.reversing) {
       st.leg = 'reverse';
       st.legs++;
@@ -44,11 +47,14 @@ export function turnKeys(st, p, see) {
     if ((Math.abs(st.tail) > edge && Math.sign(st.tail) === Math.sign(sn)) || Math.abs(see.left) < 0.5 || see.back) st.leg = 'forward';
   } else if (st.leg === 'forward') {
     keys.throttle = true;
+    keys.left = kmh < 1;
+    keys.right = !keys.left;
     if (!p.reversing) st.leg = 'round';
   } else {
     keys.left = see.steer < 0;
     keys.right = see.steer > 0;
-    keys.throttle = kmh < 45;
+    keys.throttle = kmh < (Math.abs(see.left) > 0.15 ? 12 : 45) && !see.front;
+    keys.brake = see.front && kmh > 1; // (someone is still standing there)
   }
   return keys;
 }

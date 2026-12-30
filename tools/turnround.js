@@ -10,7 +10,7 @@
 // turn: a driver with yes/no keys turns round in the road with cars coming from
 // both sides. Standing: parked across the road, both directions stop for you.
 import { CONFIG } from '../src/config.js';
-import { Player, steerCurvature, keySteer, slowShare } from '../src/player.js';
+import { Player, REAR_AXLE, steerCurvature, keySteer, slowShare } from '../src/player.js';
 import { createSim, stepSim, drainEvents, placeOnNroad } from '../src/session.js';
 import { bodyBoxes } from '../src/roundabout.js';
 import { pedalStep } from '../src/input.js';
@@ -51,7 +51,7 @@ function steering() {
   // a key held for a while, at 12 km/h: how far the car has turned a second later
   const held = (s) => {
     const p = new Player(flat);
-    Object.assign(p, { x: 0, z: 0, yaw: 0, s: 0, v: 12 * KMH });
+    Object.assign(p, { x: 0, z: 0, yaw: 0, s: 0, v: 12 * KMH, net: PLAIN });
     let k = 0;
     for (let t = 0; t < s + 1; t += 1 / 120) {
       p.v = 12 * KMH;
@@ -62,12 +62,50 @@ function steering() {
   };
   const assist = CONFIG.steeringAssist;
   CONFIG.steeringAssist = 0;
-  const tap = held(0.12), hold = held(0.8);
+  const tap = held(0.12), hold = held(1.4); // (hands need over a second for full lock, F-88)
   CONFIG.steeringAssist = assist;
   if (tap.yaw > 3) fail(`steering: a tap at 12 km/h turns the car ${tap.yaw.toFixed(1)}°`);
-  if (hold.k < 0.98 / c.radius) fail(`steering: holding the key 0.8 s only reaches a ${(1 / hold.k).toFixed(1)} m radius`);
+  if (hold.k < 0.98 / c.radius) fail(`steering: holding the key 1.4 s only reaches a ${(1 / hold.k).toFixed(1)} m radius`);
   console.log(`steering: full lock on the keyboard ${[5, 15, 20, 25, 30, 40, 50, 80].map((k) => `${k}: ${R(k, false).toFixed(1)} m`).join(', ')}`);
-  console.log(`          on a gamepad ${[5, 15, 20, 25, 30, 40, 50, 80].map((k) => `${k}: ${R(k, true).toFixed(1)} m`).join(', ')}; a tap at 12 km/h turns ${tap.yaw.toFixed(1)}°, 0.8 s held ${hold.yaw.toFixed(0)}°`);
+  console.log(`          on a gamepad ${[5, 15, 20, 25, 30, 40, 50, 80].map((k) => `${k}: ${R(k, true).toFixed(1)} m`).join(', ')}; a tap at 12 km/h turns ${tap.yaw.toFixed(1)}°, 1.4 s held ${hold.yaw.toFixed(0)}°`);
+}
+
+/** F-88: the front wheels steer and the rear ones follow: nothing turns about the car's middle. */
+function axles() {
+  const assist = CONFIG.steeringAssist;
+  CONFIG.steeringAssist = 0;
+  const run = (kmh, secs, ctl = {}) => {
+    const p = new Player(flat);
+    Object.assign(p, { x: 0, z: 0, yaw: 0, s: 0, v: kmh * KMH, net: PLAIN, reversing: kmh < 0 });
+    const at = (d) => [p.x + Math.sin(p.yaw) * d, p.z + Math.cos(p.yaw) * d];
+    const o = { p, rear: 0, front: 0, lean: 0 }; // the widest angle between each axle's way and where its wheels point
+    for (let t = 0; t < secs; t += 1 / 120) {
+      p.v = kmh * KMH;
+      const yaw = p.yaw, r = at(-REAR_AXLE), f = at(3.2 - REAR_AXLE);
+      p.update(1 / 120, { steer: 1, throttle: 0, brake: 0, analog: false, reverse: kmh < 0, ...ctl }, NONE);
+      const way = (a, b) => kmh > 0 ? Math.atan2(b[0] - a[0], b[1] - a[1]) : Math.atan2(a[0] - b[0], a[1] - b[1]);
+      const mid = yaw + wrapAngle(p.yaw - yaw) / 2;
+      if (kmh) {
+        o.rear = Math.max(o.rear, Math.abs(wrapAngle(way(r, at(-REAR_AXLE)) - mid)));
+        if (t > secs - 0.3) o.front = Math.abs(wrapAngle(way(f, at(3.2 - REAR_AXLE)) - mid - p.wheelAngle));
+      }
+    }
+    return o;
+  };
+  const deg = (x) => (x * 57.3).toFixed(1);
+  for (const kmh of [8, -8]) {
+    const o = run(kmh, 3);
+    if (o.rear > 0.02) fail(`axles: at ${kmh} km/h the rear wheels slide ${deg(o.rear)}° sideways`);
+    if (o.front > 0.03) fail(`axles: at ${kmh} km/h the front wheels go ${deg(o.front)}° beside where they point`);
+  }
+  const still = run(0, 2).p;
+  if (still.x || still.z || still.yaw) fail('axles: turning the wheel at a standstill moves the car');
+  if (still.wheelAngle > -0.4) fail('axles: at a standstill the front wheels do not turn');
+  const fast = run(100, 2);
+  if (fast.rear > 0.03) fail(`axles: at 100 km/h the tail slides out ${deg(fast.rear)}°`);
+  if (!(fast.p.body.roll < -0.015)) fail(`axles: turning right at 100 km/h the body leans ${deg(-fast.p.body.roll)}° left`);
+  console.log(`axles: rear wheels slip ${deg(run(8, 3).rear)}° at 8 km/h, ${deg(run(40, 3).rear)}° at 40, ${deg(fast.rear)}° at 100; the body leans ${deg(-fast.p.body.roll)}° at 100`);
+  CONFIG.steeringAssist = assist;
 }
 
 /** A straight road and nobody on it. */
@@ -76,6 +114,8 @@ const flat = {
   toWorld: (s, lat, o = {}) => Object.assign(o, { x: -lat, z: s, h: 0, k: 0 }),
   project: (x, z, g, o = {}) => Object.assign(o, { s: z, lat: -x, h: 0, k: 0 }),
 };
+/** Asphalt wherever you go, without barriers. */
+const PLAIN = { surface: () => ({ kind: 'asphalt', y: 0, lane: 0, occ: [0] }) };
 const NONE = { vehicles: [], lanes: [], closures: [] };
 
 // ---------------------------------------------------------------- contact
@@ -244,6 +284,7 @@ function motorway() {
 
 const t0 = Date.now();
 steering();
+axles();
 contact();
 motorway();
 for (const s of seeds) for (const dir of [1, -1]) turn(s, dir);

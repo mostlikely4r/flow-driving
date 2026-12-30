@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-32 · A car that turns on its wheels
+- from: F-88
+- added: 2026-12-30
+- demo: steering
+
+`npm run dev -- --open "/?scenario=nroad"`, with the arrow keys. Turn round in the road, take a roundabout, then change lanes on the motorway. Look from outside (V) too.
+Does the nose swing in with the tail following, or does it still drift? Is the wheel too slow now, or too quick? Is the lean too much from the driver's seat?
+
 ## Passed
 
 ## P-30 · The airliner over the hill, and what stayed old
