@@ -58,6 +58,7 @@ for (const [label, cfg, opt = {}] of CASES) {
   }, cfg);
   await page.goto('http://localhost:4797/', { waitUntil: 'load' });
   await new Promise((r) => setTimeout(r, 2000));
+  await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
   await page.mouse.click(800, 450);
   await new Promise((r) => setTimeout(r, 1500));
   await page.keyboard.press('KeyC');

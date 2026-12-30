@@ -367,12 +367,33 @@ export class TunnelView {
    * Behind the start screen: everything there is, also what this hour and weather hide, with and without the
    * sun's shadow (its shaders too), and the two lands' big pieces. Or they would all compile in the frame you
    * come out of a tunnel. The first call only asks for the shaders, all at once, so that the browser makes them side
-   * by side; the second, when they are ready, draws it all once. Meanwhile the game runs.
+   * by side; when they are ready, each call draws one part of it all once, so that no frame takes seconds.
    */
   warmUp(camera) {
     if (this.warmth === 'asked' || this.warmth === 'done') return;
-    const ask = !this.warmth;
-    this.warmth = ask ? 'asked' : 'done';
+    if (!this.warmth) {
+      this.warmth = 'asked';
+      const asked = [];
+      this.warmAll(camera, (eyes) => asked.push(this.renderer.compileAsync(this.scene, eyes.wide)));
+      Promise.all(asked).then(() => (this.warmth = 'ready'));
+      return;
+    }
+    if (!this.warmSteps) {
+      const draw = (which, shadows) => () => this.warmAll(camera, (eyes, c) => {
+        if (c !== shadows) return;
+        this.renderer.shadowMap.needsUpdate = c;
+        this.renderer.render(this.scene, eyes[which]);
+      });
+      this.warmSteps = [];
+      for (const c of this.env.shadows ? [true, false] : [false]) this.warmSteps.push(draw('camera', c), draw('wide', c));
+      for (const l of this.lands) this.warmSteps.push(() => this.warm(l.g, true));
+      this.warmSteps.push(() => this.warm(this.ship, true));
+    }
+    this.warmSteps.shift()();
+    if (!this.warmSteps.length) this.warmth = 'done';
+  }
+  /** Call `each` with everything in the scene shown, with and without the sun's shadow; then all is put back. */
+  warmAll(camera, each) {
     const { renderer, scene } = this, sun = this.env.sun, cast = sun.castShadow;
     const near = this.scenery.trees.near.map((im) => ({ im, count: im.count }));
     for (const t of near) t.im.count = Math.max(1, t.count);
@@ -392,24 +413,15 @@ export class TunnelView {
     wide.position.copy(camera.getWorldPosition(_v));
     renderer.setRenderTarget(this.warmTo);
     reach([-3000, 3000, 3000, -3000]);
-    const asked = [];
-    for (const c of this.env.shadows ? [true, false] : [false]) for (const eye of ask ? [wide] : [camera, wide]) {
+    for (const c of this.env.shadows ? [true, false] : [false]) {
       sun.castShadow = c;
-      if (ask) asked.push(renderer.compileAsync(scene, eye));
-      else {
-        renderer.shadowMap.needsUpdate = c;
-        renderer.render(scene, eye);
-      }
+      each({ camera, wide }, c);
     }
-    if (ask) Promise.all(asked).then(() => (this.warmth = 'ready'));
     renderer.setRenderTarget(null);
     reach(was);
     sun.castShadow = cast;
     for (const [o, visible, frustumCulled] of all) Object.assign(o, { visible, frustumCulled });
     for (const t of near) t.im.count = t.count;
-    if (ask) return;
-    for (const l of this.lands) this.warm(l.g, true);
-    this.warm(this.ship, true);
   }
   /** One chunk a frame of those that were built out of sight. */
   warmNext() {

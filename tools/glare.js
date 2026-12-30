@@ -19,6 +19,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.evaluateOnNewDocument(() => { localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: 'night', trafficDensity: 2, oncomingDensity: 0 })); });
 await page.goto('http://localhost:4799/', { waitUntil: 'load' });
 await new Promise((r) => setTimeout(r, 2000));
+await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
 await page.mouse.click(640, 360);
 await new Promise((r) => setTimeout(r, 1500));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

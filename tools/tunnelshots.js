@@ -54,6 +54,7 @@ try {
     await page.goto(`${url}?dev&tunnel=${flags.drive === 'back' ? 'back' : 1}`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction(() => window.__game, { timeout: 60000 });
     await sleep(2500);
+    await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
     await page.mouse.click(640, 360);
     await sleep(500);
     if (flags.drive) await drive(page, light);

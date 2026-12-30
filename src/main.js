@@ -821,7 +821,25 @@ function setPaused(p) {
   if (p) renderMarks();
   if (!p && started && journal.done && !journal.active) startJournal();
 }
+// No picture is drawn before its shaders are made (`getReady`): drawing makes the browser wait for all of
+// them at once, and the page stood still for up to 10 s under "Click to drive". A click before that is kept.
+let ready = !!REPLAY; // (a replay shows no start screen)
+let startAsked = false;
+const goText = document.getElementById('gotext'), btnCast = document.getElementById('btncast');
+function setReady() {
+  ready = true;
+  last = performance.now();
+  goText.textContent = 'Click to drive ▸';
+  goText.parentElement.classList.remove('loading');
+  btnCast.disabled = false;
+  if (startAsked) startDrive();
+}
 startEl.addEventListener('click', () => {
+  if (ready) return startDrive();
+  startAsked = true;
+  goText.textContent = 'Getting the road ready… you drive off as soon as it is';
+});
+function startDrive() {
   startEl.classList.add('hidden');
   started = true;
   audio.init();
@@ -832,7 +850,7 @@ startEl.addEventListener('click', () => {
     hud.toast(`Scenario: ${SCENARIO.title} · Backspace restarts`);
   } else if (SCENARIO_NAME) hud.toast(`Unknown scenario "${SCENARIO_NAME}"`, 'bad');
   startJournal();
-});
+}
 document.getElementById('btnresume').onclick = () => setPaused(false);
 if (CONFIG.tunnels) {
   const b = document.getElementById('btntunnel');
@@ -982,7 +1000,7 @@ window.addEventListener('beforeunload', () => {
     navigator.sendBeacon('/__journal', new Blob([JSON.stringify(data)], { type: 'application/json' }));
   }
 });
-document.getElementById('btncast').addEventListener('click', (e) => {
+btnCast.addEventListener('click', (e) => {
   e.stopPropagation();
   startEl.classList.add('hidden');
   castViewer.show();
@@ -1612,6 +1630,8 @@ function frame(now) {
 
   laneMap.update(dt, player.dir < 0 && oncoming ? oncoming : traffic, player, traffic.limitKmh, paused || !started);
 
+  if (!ready) return getReady();
+
   // ----- render
   const v = VIEWS[viewIdx];
   const needSide = v !== 'chase';
@@ -1736,6 +1756,7 @@ async function replayThenStart() {
 
 // F-67: paint every vehicle canvas once and compile the car and work shaders
 // behind the menu, so the first vehicle of a kind on screen does not stall a frame.
+// Everything else in the scene comes along; the promise is there when it is all made.
 function warmCars() {
   const t0 = performance.now();
   for (const t of [...paintAllCars(CAR_SIGS), ...paintAllWork()]) renderer.initTexture(t);
@@ -1758,13 +1779,18 @@ function warmCars() {
   const crashWarm = crashView.warm(g); // F-70: and a crash's
   scene.add(g);
   const done = () => {
+    // (drawn once too: the shaders for their shadows are only made by drawing, and a crash needs them at the hit)
+    renderer.setRenderTarget(composer.renderTarget1);
+    renderer.shadowMap.needsUpdate = CONFIG.shadows && mode !== 'night';
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
     crashWarm();
     scene.remove(g);
     for (const geo of geos) geo.dispose();
     console.log(`[look] vehicles painted and compiled in ${Math.round(performance.now() - t0)} ms (painted in ${Math.round(painted)} ms, ready at ${Math.round(performance.now())} ms)`);
   };
   // (for the target the game draws into: a shader made for the screen itself is another one, and of no use here)
-  compileFor(scene).then(done, done);
+  return compileFor(scene).then(done, done);
 }
 /** Make the shaders of `what` (in the light of `inScene`) while nobody waits for them. */
 function compileFor(what, inScene = null) {
@@ -1773,9 +1799,24 @@ function compileFor(what, inScene = null) {
   renderer.setRenderTarget(null);
   return compiled;
 }
-warmCars();
+/**
+ * Called each frame instead of drawing it, until every shader is there. The first frame has filled the
+ * scene by now, and in free play the tunnel makes what this hour and weather hide (`tunnelView.warmUp`).
+ */
+let readying = 0, warmed = false;
+function getReady() {
+  if (!readying) {
+    readying = performance.now();
+    warmCars().then(() => (warmed = true));
+  }
+  // (a shader that never reports back must not keep you here: then draw, and wait for it as the browser does)
+  const late = performance.now() - readying > 30000;
+  if (late) console.warn('[look] shaders not ready after 30 s, starting anyway');
+  if (late || (warmed && (!tunnelView || tunnelView.warmth === 'done'))) setReady();
+}
 
 if (REPLAY) {
+  warmCars();
   replayThenStart().catch((e) => {
     console.error('[proefrit] replay failed: ' + (e && e.stack ? e.stack : e));
     replayResult = { done: false, error: String(e && e.message ? e.message : e) };
@@ -1787,6 +1828,10 @@ if (REPLAY) {
 
 // debug handle
 window.__game = {
+  /** The start screen is done loading: a click starts the drive at once (the browser tools wait for it). */
+  get ready() {
+    return ready;
+  },
   radio,
   rails, trains, railView, // F-49
   get tunnelView() {

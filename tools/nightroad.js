@@ -15,6 +15,7 @@ try {
   await page.evaluateOnNewDocument(() => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: 'night', trafficDensity: 0, oncomingDensity: 0 })));
   await page.goto('http://localhost:4799/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(2500);
+  await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
   await page.mouse.click(640, 360);
   await sleep(2000);
   console.log(await page.evaluate(() => window.__game.scenery.litAt(window.__game.player.s)));
@@ -32,6 +33,7 @@ try {
   await page.evaluateOnNewDocument(() => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ timeOfDay: 'night' })));
   await page.goto('http://localhost:4799/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(2500);
+  await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
   await page.mouse.click(640, 360);
   await sleep(6000);
   await page.screenshot({ path: `${out}/traffic-cockpit.png` });
