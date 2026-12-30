@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-72 · The tunnel to the future, slice 2B, build A: the lorries · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-63
 - backlog: F-48
