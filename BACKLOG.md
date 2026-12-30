@@ -4,7 +4,8 @@
 
 Every feature by ID. Read [docs/vision.md](docs/vision.md) first: the vision, the four pillars
 (Authentic, Readable traffic, Calm, Present), how items are scored and the milestones. Findings from the
-headless harnesses are in [docs/harness-findings.md](docs/harness-findings.md).
+headless harnesses are in [docs/harness-findings.md](docs/harness-findings.md). How real roads look, per kind of road, is in
+[docs/look-reference.md](docs/look-reference.md).
 
 ## F-01 · Headlight toggle works at night
 - status: built
@@ -468,7 +469,7 @@ lane map; random closures in free play (`closuresPer10km`, menu); `?scenario=clo
 
 ## F-24 · Rain
 - status: building
-- priority: P2
+- priority: P1
 - value: 4
 - effort: L
 - risk: Med
@@ -500,6 +501,14 @@ matrix face, cut off by lines, cars and grass, in one draw call; the wheel track
 Later: "bij nat wegdek" signs (a 90 with that sub-sign, seen on Dutch roads) belong on sharper
 bends, which the road doesn't have yet (curves, M3); some drivers would slow for them, some not.
 
+From the user's drive photos of 2026-12-30 ([docs/look-reference.md](docs/look-reference.md)), two more slices, in this order; not specced yet:
+
+- **Slice 3, the wet road:** a low, thin puff behind every car's wheels, not only lorries (it stays see-through: lorries remain the ones
+  that blind you); tyre tracks that cars leave in the water film and that fade; the dark shape of each car blurred in the road under it, as a cheap
+  copy and not a true mirror; more shine on N-roads and in town than on the motorway.
+- **Slice 4, the weather from inside:** the wiped arc with its ridge of water at the pillar, drops that bend the view and break up
+  headlights, the vents reflected in the windscreen, wet side windows and mirrors. It must never hide the traffic you need to read.
+
 ## F-25 · Spitsstrook (rush-hour lane)
 - status: idea
 - priority: P2
@@ -510,6 +519,9 @@ bends, which the road doesn't have yet (curves, M3); some drivers would slow for
 - milestone: M2
 
 A hard shoulder that opens at rush hour under the matrix signs.
+
+Seen on the user's drive of 2026-12-30: traffic to the right of the solid line, which stays, under the gantry, and no shoulder left beyond it
+([docs/look-reference.md](docs/look-reference.md)). Comes after F-24 slices 3 and 4.
 
 ## F-26 · Roadworks
 - status: idea
@@ -1621,6 +1633,9 @@ Add a narrow city car and a wide SUV, and spread the rest.
 From the drive of 2026-12-28. Junctions at the top of an exit or on an N-road with traffic lights and lanes to choose from,
 and larger roundabouts with two lanes. Traffic lights were left for later in F-31.
 
+From the drive photos of 2026-12-30 ([docs/look-reference.md](docs/look-reference.md)): a warning sign ahead, the road widening into lanes with
+arrows, lights over each lane, and a queue whose brake lights stand in the wet road. Comes after the first slice of F-87.
+
 ## F-77 · Junction under the motorway
 - status: idea
 - priority: P2
@@ -1774,3 +1789,24 @@ Not known yet: it simulates 96,000 steps a second, so in the browser it would pr
 nobody has measured what that costs. Only its README and the first part of the source were read. First a small test: one calm four-cylinder driven by the
 game's revs and throttle, its cost measured, and the user listens. Then choose: use it live, make loops with it beforehand (it can write WAV), or
 only borrow the idea for our own synth. Also open: only your own car, or a lorry's diesel and other cars close by too.
+
+## F-87 · Other roads that look like the real ones
+- status: idea
+- priority: P2
+- value: 4
+- effort: L
+- risk: Med
+- pillar: Authentic
+- milestone: M3
+
+From the user's drive photos of 2026-12-30: how roads other than the motorway are laid out, and what stands beside them.
+[docs/look-reference.md](docs/look-reference.md) describes each kind and compares it with the game. Comes after F-24 slices 3 and 4 and F-25.
+
+- **First, the N-road (F-31):** stretches without a ditch, with verge, tree row and cycle path close to the road; trees nearer and closer together;
+  a middle line that changes along the way; islands with a blue arrow.
+- **Side roads and farm entrances** between the roundabouts, with cars that slow down, signal and turn in or out: traffic to read, not only scenery.
+- **A country lane** without lines, with soft edges.
+- **Into town**, later and the largest part: the town sign with its lower limit, kerbs, hedges, then a village street. Needs the
+  buildings of F-79.
+
+Traffic lights are F-76.
