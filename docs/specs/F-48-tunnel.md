@@ -220,7 +220,7 @@ seat. **The user agreed to see drawings before any 3D. Model nothing until the u
 | saloon | *decided* by the user 2026-12-30: the green teardrop (2.0b, "the saloon"), not the bubble with the tall wing. Two teardrop windows in front with a rib between them, an oval window in each side, body colour in between. The roofline runs on into a wing on broad side panels, a red strip along its edge, the tail tapering to a point below it. A lamp bar across the nose, smooth front wheel discs with ribs round them. How it is drawn still waits for a yes |
 | estate, and your own car | *decided* by the user 2026-12-30: after the 2015 one-box (2.0b). One curve from nose to tail, everything above the waistline glass, the roof too, divided only by thin lines. The waistline is low and straight at the front and steps up behind the front door, with a narrow dark window under the step that runs to the tail lamp. Closed sides, wheels mostly covered, a tail that leans forward. Yours in your blue. How it is drawn still waits for a yes |
 | SUV | *decided* by the user 2026-12-30: takes from the same 2015 one-box: the same glass and stepped waistline. The taller stance, the bigger open wheels and the dark lower edge are a *proposal*. How it is drawn still waits for a yes |
-| van | nose and windscreen in one slope, then a smooth box |
+| van | *option* from the user 2026-12-30: the container van. A separate cargo box in a dark frame, a light rail along its top, its lower edge cut in at a slant; a low cab with a pointed nose and slim lamps low in the bumper; a silver ribbed fairing with raised edges from the box down over the cab. Our own sizes, so it still hides the road ahead. No lettering from the picture. Still waits for a yes; the plain one-box is the fallback |
 
 Your cockpit: two ochre hand grips on a central column instead of a wheel, a small screen beside it, speed, limit and cruise on a long thin strip under the
 windscreen, a pale blocky dash, a thin slanted pillar on the right. Where 2.1 to 2.4 say otherwise (a low sharp nose, tan leather, a screen in the hub of the
@@ -262,7 +262,7 @@ Read from the user's photos, which are not in the repo. Our own designs in this 
   A guess at today's cars made in 1990, each still telling its type.
 - Each light signature gets a wedge form (a full-width bar, slots, pop-up lamps), so every archetype stays recognisable by lamps,
   colour and driving. Brake lights and indicators are at least as large as on the present car.
-- Van: a one-box van. The caravan is part of 2B, the covered motorbike of 2C.
+- Van: the container van of 2.0, if the user says yes to it. The caravan is part of 2B, the covered motorbike of 2C.
 
 ### 2.2 Freight (2B, Q-70: not in this build)
 
