@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-34 · The camper, in both worlds
 - from: Q-74
 - plan: docs/specs/F-48-freight.md
 - added: 2026-12-30
+- passed: 2026-12-30
 
 `npm run dev`, menu, "Start before the tunnel": look for a white camper with two bicycles on the back (about 1 in 100
 vehicles). Follow it through: is it the same one on the other side? Passing one in the far land, do you see who it is?
-
-## Passed
 
 ## P-33 · The exit in the far land
 - from: Q-76
@@ -106,14 +107,3 @@ regular? Can you still tell who is about to change lane? Do you see the car behi
 `?scenario=nroad`, by day. Look at the wheels beside you in slow traffic and at the roundabouts: do they roll believably, does the blur
 come in at the right moment, and do the front wheels follow the ring? (Your own
 front wheels steer too, but the chase view hides them behind the car.)
-
-## P-23 · The N-road: cyclists, and onto another motorway
-- from: Q-24
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-12-29
-- demo: nroad-cyclists
-- passed: 2026-12-29
-
-`?scenario=nroad`. Up the exit, round the roundabout and along the N-road: do the cyclists and tractors beside it look at home, by day and
-at night? At the roundabouts, look for a blue sign with a motorway on it (about one in three), and take its on-ramp: does it feel like
-arriving somewhere else? Do lorries that pull onto a roundabout leave you enough room?
