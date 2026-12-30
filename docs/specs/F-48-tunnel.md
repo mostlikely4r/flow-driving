@@ -428,7 +428,8 @@ All in `npm run tunneltest`, 3 seeds, densities 10 and 25, 10 minutes each, both
 - **Lower than written:** 110 m over you instead of 120, and nearly level at first, so that it fills more of the windscreen. Then it climbs, to the right,
   where no guideway hides it. Its wheels are folding in as it passes.
 - **The shadow is the sun's own**, on the road, the cars and you. It comes first because the sun stands behind you there. Where the road runs across the sun (seed 7)
-  the wing passes up to 100 m to one side, so that the shadow still crosses you. It shows to 70 m from you, as far as the game draws any shadow.
+  the wing passes up to 120 m to one side, so that the shadow still crosses you. It hardly goes
+  to the left on any road: the guideway hides the sky there. It shows to 70 m from you, as far as the game draws any shadow.
 - **What you hear** left the aircraft when it was where it was then, and most of it goes out behind: loudest about 2 s after it passed. In the cockpit it
   comes up to your own tyres at 100 and not over them (dB(A), rendered through the game's own sound).
 - **After the first** it passes 380 m to the right, 310 m up, and crosses the road far ahead. That you have seen the first is kept in the browser's storage.

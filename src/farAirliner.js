@@ -16,12 +16,12 @@ export const AIR = {
   over: 110, // m, over your head
   shadowAt: 2.2, // s after the start its shadow is on you...
   within: 25, // ...or its middle this near, m
-  asideMost: 100, // and for that it passes at most this far to one side
+  asideMost: 120, // and for that it passes at most this far to one side
   turn: 0.016, // rad/s, once it is past
   turnMost: 0.6, // rad, all in all
   noseUp: 0.15, // rad
   oneIn: 6, // after the first time: about one trip in this many...
-  later: { over: 310, aside: 380, at: 12 }, // ...higher, off to the side, and no shadow on you
+  later: { over: 310, aside: 380, at: 12, turnMost: 0.15 }, // ...higher, off to the side, and no shadow on you
   lasts: 75, // s
   sound: 343, // m/s
 };
@@ -45,7 +45,7 @@ export function planFlight({ road, s, dir, x, z, v, sun, kind = 'first' }) {
   // Its shadow lies `cast` m from it, away from the sun. Seen from your car it comes as far down that line as the
   // road allows; what is left over it flies to the sun's side of you, so that its shadow still crosses you.
   const off = wrapAngle(Math.atan2(-sun.x, -sun.z) - h0);
-  const rel = first && Math.cos(off) > -0.2 ? clamp(off, -0.6, 0.6) : 0;
+  const rel = first && Math.cos(off) > -0.2 ? clamp(off, -0.6, 0.15) : 0; // (hardly to the left: the guideway hides the sky there)
   const w = Math.sqrt(AIR.v ** 2 - (v * Math.sin(rel)) ** 2) - v * Math.cos(rel); // its speed past you
   let t2 = first ? AIR.shadowAt + 3.3 : AIR.later.at, aside = -AIR.later.aside;
   if (first) for (let i = 0; i < 6; i++) {
@@ -67,7 +67,7 @@ export function planFlight({ road, s, dir, x, z, v, sun, kind = 'first' }) {
   for (let k = k2; k < n; k++) {
     const t = T0 + k * STEP, h = head + turned;
     // (it leans into the turn, and out of it again)
-    const r = AIR.turn * turnTo * smooth01((t - t2 - 1.5) / 4) * smooth01((AIR.turnMost - Math.abs(turned)) / 0.1);
+    const r = AIR.turn * turnTo * smooth01((t - t2 - 1.5) / 4) * smooth01(((first ? AIR : AIR.later).turnMost - Math.abs(turned)) / 0.1);
     at[k] = { x: X, z: Z, h, r };
     X += Math.sin(h) * AIR.v * STEP;
     Z += Math.cos(h) * AIR.v * STEP;

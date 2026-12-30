@@ -127,8 +127,8 @@ for (const seed of SEEDS) {
       if (sh < shade[0]) shade = [sh, t];
       if (d < over[0]) over = [d, t];
       if (k > loud[0]) loud = [k, t];
-      const up = Math.atan2(a.y, d), mh = road.sample(s0 + v * t, {}).h, side = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - mh), Math.cos(Math.atan2(dx, dz) - mh)));
-      if (up < 0.5 && side < 0.75 && d < 2300) seen += 0.05;
+      const up = Math.atan2(a.y, d), mh = road.sample(s0 + v * t, {}).h, left = Math.atan2(Math.sin(Math.atan2(dx, dz) - mh), Math.cos(Math.atan2(dx, dz) - mh)), side = Math.abs(left);
+      if (up < 0.5 && left < 0.06 && side < 0.75 && d < 2300) seen += 0.05; // (further left the guideway is before it)
       if (side < 0.75) check(up > 0.09, what(`${((up * 180) / Math.PI).toFixed(1)} degrees over the road at ${t.toFixed(0)} s`)); // (over every car and sign)
     }
     if (kind === 'first') {
