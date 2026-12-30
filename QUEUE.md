@@ -41,6 +41,55 @@ Cheap: formulas, limits and what to try in which order are written out, and a ne
 
 Strong: a large building with people, judged by eye, within a tight triangle budget.
 
+## Q-80 · Riding the guideway, build A: the track · build
+- state: queued
+- who: cheap
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Cheap: every length, radius and formula is written out, and a new `npm run guidetest` measures them. One new file, nothing to see yet.
+
+## Q-81 · Riding the guideway, build B: the ride · build
+- state: queued
+- who: cheap
+- after: Q-80, Q-78
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Cheap: rules and numbers are written out, and `guidetest` drives it for two hours. It changes the same places in `src/nroad.js` as Q-76 to Q-78.
+
+## Q-82 · Riding the guideway, build C: seeing it · build
+- state: queued
+- who: cheap
+- after: Q-81
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Cheap: a mockup has every screen state and size. Ends with a stop: its play item gets `blocks: yes`, the answer changes D and E.
+
+## Q-83 · Riding the guideway, build D: the chains · build
+- state: queued
+- who: cheap
+- after: Q-82
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Cheap: the following rule is written out and was tried in a script; `guidetest` measures gaps and calm.
+
+## Q-84 · Riding the guideway, build E: look, sound and what you see · build
+- state: queued
+- who: strong
+- after: Q-83, Q-79
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Strong: judged by eye and ear.
+
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
 - who: strong

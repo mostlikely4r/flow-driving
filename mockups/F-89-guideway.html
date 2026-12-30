@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>F-89: riding the guideway</title>
+<!-- For docs/specs/F-89-guideway.md. Part 1 is the screen (copy its CSS); part 2 the shapes, to scale unless it says otherwise. -->
+<style>
+body{margin:0;padding:24px;background:#eef0ec;color:#22282c;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1120px;margin:auto}h2{font-size:19px;margin:34px 0 4px}p{margin:0 0 10px;max-width:80ch}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(500px,1fr));gap:14px}
+.shot{position:relative;height:210px;border-radius:8px;overflow:hidden;background:linear-gradient(#bcd6ea 0 46%,#93ab72 46%)}
+.shot:after{content:"";position:absolute;left:0;right:0;top:46%;bottom:0;background:#9e3b2f;clip-path:polygon(49% 0,51% 0,82% 100%,18% 100%)}
+.cap{font-size:13px;color:#4c565c;margin:4px 0 0}
+/* ---- copy from here into index.html ---- */
+#ride{position:fixed;left:50%;top:20px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 18px;border-radius:12px;background:#12171ce6;color:#e8edf2;font:16px system-ui,sans-serif;pointer-events:none;z-index:6;white-space:nowrap}
+#ride.hidden{display:none}
+#ride svg{width:46px;height:46px;flex:none}
+#ride .track{fill:none;stroke:#39424c;stroke-width:5}
+#ride .fill{fill:none;stroke:#5b9dff;stroke-width:5;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%}
+#ride.yours .fill{stroke:#ffb63d}
+#ride .num{fill:#e8edf2;font:700 17px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+#ride b{display:block;font-weight:600}
+#ride small{display:block;color:#a9b4be;font-size:14px;font-variant-numeric:tabular-nums}
+#ride .way{padding:5px 11px;border-radius:8px;border:1px solid #39424c;color:#c7d0d8;font-size:15px}
+#ride .way.on{background:#1f4f8f;border-color:#5b9dff;color:#eef4fa}
+@media (max-width:480px){#ride{flex-wrap:wrap;justify-content:center;width:290px}}
+/* ---- to here ---- */
+.shot #ride,.shot .r{position:absolute;top:14px}
+svg.d{width:100%;height:auto;background:#dfe9ee;border-radius:8px}svg.d text{font:13px system-ui,sans-serif;fill:#22282c}
+</style>
+<main><h1>Riding the guideway</h1>
+<h2>1. On the screen</h2><p>One bar, top middle. It is the only thing added; speed, limit and arrows stay where they are.</p>
+<div class="shots" id="s"></div>
+<h2>2. The gatehouse, from the front</h2><p>Each opening is 3.4 m wide and 3.0 m high, its middle 1.95 m from the middle of the road: the lanes of the N-road run straight in. Yours is on the right.</p><div id="g"></div>
+<h2>3. The track, in section</h2><p>One lane, one direction. Low it lies 1.6 m above the field; over a road it rises until 4.6 m is free below; the pillars stand on either side of that road (not drawn).</p><div id="c"></div>
+<h2>4. Over a road (height drawn five times too large)</h2><p>Curves of 5,000 m: 268 m up and 268 m down, never steeper than 2.7%.</p><div id="h"></div>
+<h2>5. The way from the gate to the gate (not to scale)</h2><p>The heavy line is what happens if you never touch anything.</p><div id="p"></div>
+</main><script>
+const ring=(f,n)=>`<svg viewBox="0 0 46 46"><circle class="track" cx="23" cy="23" r="19"/><circle class="fill" cx="23" cy="23" r="19" stroke-dasharray="${(f*119.4).toFixed(1)} 200"/><text class="num" x="23" y="24">${n}</text></svg>`;
+const st=[
+['a. 150 m before the gatehouse until you are in it. The circle fills with the distance.','',ring(.6,''),'<span><b>System takes over</b><small>Let go of the wheel</small></span>',''],
+['b. Riding, a way off ahead. Nothing chosen: you stay on.','',ring(.35,''),'<span><b>Way off to Moerwijk</b><small>N214 · 2.1 km</small></span>','<span class="way on">Stay on</span><span class="way">Off ▶</span>'],
+['c. The same, after E (indicator right). E again takes it back.','',ring(.35,''),'<span><b>Way off to Moerwijk</b><small>N214 · 1.6 km</small></span>','<span class="way">Stay on</span><span class="way on">Off ▶</span>'],
+['d. A split. The lit one is where you go if you do nothing.','',ring(.8,''),'<span><b>Track splits</b><small>0.9 km</small></span>','<span class="way on">◀ Zandkamp</span><span class="way">Vlietzicht ▶</span>'],
+['e. The last 500 m: chosen, no way back. Also shown on the way down until 10 s before the gatehouse.','',ring(1,''),'<span><b>Going off</b><small>Moerwijk · N214</small></span>',''],
+['f. The last 10 s. Amber, the circle empties, the number counts.','yours',ring(.7,7),'<span><b>Manual control in 7</b><small>Hands on the wheel</small></span>',''],
+['g. For 3 s after the gatehouse.','yours',ring(0,''),'<span><b>You drive</b><small>80 km/h</small></span>',''],
+['h. Nobody took the wheel: the car goes to the lay-by and waits.','yours',ring(1,''),'<span><b>Parking in the lay-by</b><small>Touch the wheel or a pedal to drive</small></span>',''],
+];
+s.innerHTML=st.map(([c,k,r,t,w])=>`<div><div class="shot"><div id="ride" class="${k}">${r}${t}${w}</div></div><div class="cap">${c}</div></div>`).join('');
+const svg=(vb,b)=>`<svg class="d" viewBox="${vb}">${b}</svg>`,R=(x,y,w,h,f,o='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${o}/>`,T=(x,y,t,a='middle')=>`<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`,P=(d,c,w,o='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${o}/>`;
+{const k=60,X=x=>560+x*k,Y=y=>330-y*k;let b=R(0,Y(0),1120,60,'#93ab72')+R(X(-3.62),Y(.1),7.24*k,16,'#cfcabd');
+for(const q of[1,-1]){b+=R(X(q*1.95-1.7),Y(3.1),3.4*k,3*k,'#2a3238')+`<path d="M${X(q*1.95-1.95)} ${Y(3.1)}L${X(q*1.95+q*.6)} ${Y(4.9)}L${X(q*1.95+1.95)} ${Y(3.1)}Z" fill="#7fb4cc" stroke="#22282c"/>`+R(X(q*1.95-.15),Y(.12),.3*k,8,'#d9786a')}
+b+=R(X(-.25),Y(3.1),.5*k,3*k,'#7fb4cc')+R(X(3.65),Y(3.1),.25*k,3*k,'#7fb4cc')+R(X(-3.9),Y(3.1),.25*k,3*k,'#7fb4cc')+R(X(-3.9),Y(3.4),7.8*k,.3*k,'#7fb4cc','stroke="#22282c"')
++T(X(1.95),Y(1.5),'in').replace('<text','<text style="fill:#fff"')+T(X(-1.95),Y(1.5),'out').replace('<text','<text style="fill:#fff"')+T(X(5.4),Y(1.6),'3.0 m high')+T(X(1.95),Y(-.45),'3.4 m wide')+T(X(-5.6),Y(3.2),'beam 0.3 m, glass roofs to 4.9 m');g.innerHTML=svg('0 0 1120 385',b)}
+{const k=44,Y=y=>350-y*k;let b=R(0,Y(0),1120,60,'#93ab72');const deck=(x0,top,v)=>{const X=x=>x0+x*k;return (top>3?"":R(X(-.45),Y(top-.5),.9*k,(top-.5)*k,'#b9b4a8'))+R(X(-2.3),Y(top),4.6*k,.5*k,'#cfcabd','stroke="#22282c"')+R(X(-1.75),Y(top+.02),3.5*k,5,'#9e3b2f')+R(X(-.15),Y(top+.03),.3*k,5,'#d9786a')+[-2.3,2.05].map(x=>R(X(x),Y(top+.45),.25*k,.45*k,'#cfcabd','stroke="#22282c"')).join('')+R(X(-.9),Y(top+1.5),1.8*k,1.3*k,'#6f9a4e','rx="16"')+T(X(0),Y(top+1.75),v)};
+b+=deck(260,1.6,'low: 1.6 m')+deck(800,5.2,'over a road: 5.2 m')+R(800-3.6*k,Y(.1),7.2*k,8,'#8a8f92')+T(800+3*k,Y(2.3),'4.6 m free','start')+T(260,Y(-.7),'deck 4.6 m wide, 0.5 m thick, lane 3.5 m, kerb 0.45 m');c.innerHTML=svg('0 0 1120 400',b)}
+{const X=x=>560+x*1.55,Y=y=>190-y*5*4.2,L=268,top=x=>{const d=Math.max(0,Math.abs(x)-15);return d>=L?1.6:d<L/2?5.2-d*d/1e4:1.6+(L-d)**2/1e4};let d='';for(let x=-350;x<=350;x+=5)d+=(d?'L':'M')+X(x)+' '+Y(top(x)).toFixed(1);
+h.innerHTML=svg('0 0 1120 235',R(0,Y(0),1120,60,'#93ab72')+P(d,'#9e3b2f',6)+R(X(-4),Y(.1),12,4,'#22282c')+T(X(0),Y(0)+24,'the road below')+T(X(-150),Y(0)+24,'268 m')+T(X(150),Y(0)+24,'268 m')+T(X(-320),Y(3),'1.6 m')+T(X(0),Y(6),'5.2 m'))}
+{const O='#9e3b2f',G='#8a8f92';p.innerHTML=svg('0 0 1120 330',P('M0 250H120',G,9)+R(120,232,14,36,'#7fb4cc','stroke="#22282c"')+P('M134 250H330C400 250 420 250 480 250',O,9)+P('M210 160C280 170 300 240 380 250',O,4)+P('M480 250C560 250 600 200 700 200H1120',O,9)+P('M480 250C570 252 600 290 680 290',O,4)+R(680,273,14,34,'#7fb4cc','stroke="#22282c"')+P('M694 290H1000',G,9)+P('M790 200C860 196 900 130 1010 110',O,4)
++T(60,282,'N-road')+T(127,222,'gatehouse')+T(250,282,'to 200 in 865 m')+T(210,148,'another track joins')+T(480,236,'way off')+T(590,316,'back to 80')+T(690,262,'gatehouse')+T(860,316,'N-road: a hill, or the way home')+T(800,226,'split')+T(1010,190,'and so on, for ever'))}
+</script></html>

@@ -1867,3 +1867,20 @@ Built 2026-12-30, without a plan (`src/player.js`):
   still has four wheels, two of them steered. Lamp glows now also tilt with the body on a slope.
 
 Traffic still turns the old way: that is F-82.
+
+## F-89 · Riding the guideway
+- status: specced
+- priority: P2
+- value: 4
+- effort: XL
+- risk: Med
+- pillar: Present
+- milestone: M5
+- plan: docs/specs/F-89-guideway.md
+
+Split off F-48 by the user on 2026-12-30, from a photo of tracks, a gatehouse and a station. One arm of a roundabout in the far land leads to a gatehouse; there the
+system takes over, at 200 km/h, in chains of cars a metre apart. You only choose left, right or off. Do nothing and you ride on for ever, "like a pause screen or
+demo of our world"; the places worth a visit you see from afar until you get off. Before you get the wheel back a counter says so.
+
+Specced 2026-12-30 ([docs/specs/F-89-guideway.md](docs/specs/F-89-guideway.md)) in five builds: the track (Q-80), the ride (Q-81), seeing it (Q-82, then the user tries it), the
+chains (Q-83), look and sound (Q-84). One way off in three leads back to the motorway. Later: stations, destinations, a way on from the motorway.
