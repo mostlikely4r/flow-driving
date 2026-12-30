@@ -221,6 +221,15 @@ Tier pair: this sets the shape of a whole drive.
 
 ## Done
 
+## Q-75 · Your car turns on its wheels · build
+- state: done
+- done: 2026-12-30
+- who: strong
+- backlog: F-88
+- added: 2026-12-30
+
+Built from the user's drive, without a plan: the rear axle follows the front, tyres slip and share their grip, the body leans, and hands take time. To try: P-32.
+
 ## Q-72 · The tunnel to the future, slice 2B, build A: the lorries · build
 - state: done
 - done: 2026-12-30
