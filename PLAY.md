@@ -13,17 +13,18 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 `npm run dev`, menu, "Start before the tunnel". Follow one car you can recognise through it. Is it still the same driver? Is your own car a place
 you like to sit in: the grips, the strip, the glass roof? Look back (B) and from outside (V) too. Lorries and caravans are still today's.
 
+## Passed
+
 ## P-28 · Your own crash
 - from: Q-59
 - plan: docs/specs/F-70-crash-game.md
 - added: 2026-12-29
 - blocks: yes
 - demo: crash-own
+- passed: 2026-12-30
 
 `npm run dev -- --open "/?scenario=crash-own"`, sound on. Don't brake. Is it as good as the test? Sit still afterwards: does the silence work, and does *New drive*
 come at the right moment? Backspace, and now only clip the car: can you drive on with a dent?
-
-## Passed
 
 ## P-27 · The tunnel to the future
 - from: Q-62
@@ -123,18 +124,3 @@ it make you wince? Does anything look like a toy? Is the silence afterwards righ
 
 Dusk with **Rain**, and stop at the back of a queue. The tail lamps should stand double in the road. Then drive on at night: do the
 streaks stay calm at speed, and does every brake lamp still stand out from its own streak?
-
-## P-18 · The N-road: off the motorway, round the roundabouts
-- from: Q-23
-- plan: docs/specs/F-31-nroad.md
-- added: 2026-12-25
-- blocks: yes
-- demo: nroad
-- passed: 2026-12-27
-
-`npm run dev`, open `?scenario=nroad`. Take the exit and drive up to the roundabout. Give way to the car on the ring,
-go round to the right (anticlockwise) and leave by the first arm, on your right: that is the N-road (straight on is
-the on-ramp, the third arm the bridge). Follow the traffic through two or three roundabouts and take a different arm
-each time; one side road ends at a T-junction. Does the roundabout drive like a Dutch one, and do the others give way
-as you expect? Is one lane at 80 calm or tiresome? Do the side arms and the motorway drop out of sight without
-popping?
