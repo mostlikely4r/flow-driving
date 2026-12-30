@@ -41,15 +41,6 @@ Cheap: formulas, limits and what to try in which order are written out, and a ne
 
 Strong: a large building with people, judged by eye, within a tight triangle budget.
 
-## Q-80 · Riding the guideway, build A: the track · build
-- state: in progress
-- who: cheap
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Cheap: every length, radius and formula is written out, and a new `npm run guidetest` measures them. One new file, nothing to see yet.
-
 ## Q-81 · Riding the guideway, build B: the ride · build
 - state: queued
 - who: cheap
@@ -308,6 +299,18 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-80 · Riding the guideway, build A: the track · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+`src/guideway.js` and `npm run guidetest`: five seeds ride 1,000 edges each with random choices; the track never
+ends, stays smooth, clears what passes below, keeps its tracks and joins apart and lets old edges go
+([plan](docs/specs/F-89-guideway.md)).
 
 ## Q-75 · Your car turns on its wheels · build
 - state: done

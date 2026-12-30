@@ -137,6 +137,7 @@ npm run moments
 npm run bottest
 npm run worldtest
 npm run tunneltest
+npm run guidetest
 npm run junction
 npm run crash
 npm run landtest
@@ -194,6 +195,10 @@ close together on one track. `npm run railsound` renders your car and a passing 
 measures both in dB(A): the train below your tyres at 80 and 100, clear of the engine in a queue. Name a folder
 (`node tools/railsound.js shots/railsound`) to get each case as a .wav.
 
+`npm run guidetest` (a few seconds) checks the guideway's track (F-89): five seeds ride 1,000 edges each with random
+choices and every node, join, crossing, speed and shift holds: the track never ends, stays smooth, clears what passes
+below, tracks keep `noseGap` apart, the speed changes at most 1.51 m/s², old edges are let go, and a shift moves
+every pose by exactly the shift.
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may
 reach a future module or read `CONFIG.world`, the guideway spine stops at every bridge and viaduct,
 and nothing below 4.6 m stands outside the median barrier.

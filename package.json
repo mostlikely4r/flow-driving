@@ -44,7 +44,8 @@
     "carcheck": "node tools/carcheck.js",
     "landtest": "node tools/landtest.js",
     "railtest": "node tools/railtest.js",
-    "railsound": "node tools/railsound.js"
+    "railsound": "node tools/railsound.js",
+    "guidetest": "node tools/guidetest.js"
   },
   "dependencies": {
     "three": "^0.170.0"

@@ -1869,7 +1869,7 @@ Built 2026-12-30, without a plan (`src/player.js`):
 Traffic still turns the old way: that is F-82.
 
 ## F-89 · Riding the guideway
-- status: specced
+- status: building
 - priority: P2
 - value: 4
 - effort: XL
@@ -1884,3 +1884,6 @@ demo of our world"; the places worth a visit you see from afar until you get off
 
 Specced 2026-12-30 ([docs/specs/F-89-guideway.md](docs/specs/F-89-guideway.md)) in five builds: the track (Q-80), the ride (Q-81), seeing it (Q-82, then the user tries it), the
 chains (Q-83), look and sound (Q-84). One way off in three leads back to the motorway. Later: stations, destinations, a way on from the motorway.
+
+Built 2026-12-30, build A (Q-80): the track as numbers and lines, `src/guideway.js` (no world, no Three.js), with
+`npm run guidetest` measuring its seven rules over five seeds. Builds B to E remain.

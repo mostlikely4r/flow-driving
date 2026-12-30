@@ -128,6 +128,32 @@ round, bend 0.35 rad to its own side at 2,500 m, then straight. `joinPose(edge, 
 
 **Do not touch** any other file in `src/`. **Stop and ask** if A4 cannot be met with these radii.
 
+*Built 2026-12-30 (Q-80).* `src/guideway.js` and `tools/guidetest.js` (`npm run guidetest`: 5 seeds side by side, about
+5 s, 18.7 M checks a seed) and the `guidetest` script in `package.json`; no other file in `src/` changed. What differs
+from this plan:
+
+- **A join at a way off.** The `on` arm's join is always on its left (`side` -1), not by its seed: on its right it
+  crossed the `off` arm from the same node, 0.2 m apart at 1,020 m back. `left` and `right` keep -1 and 1; the first
+  edge has no sibling and keeps the seed. `guidetest` holds a join against the sibling arm too (A4).
+- **Spans merge sooner.** Two crossings become one at the higher height when the gap is under the *larger* of their
+  two rises, not under both: rises of different heights that overlap meet in a kink in the top. Crossings are at
+  least 600 m apart and the longest rise is 268 m, so it never happens on one edge today.
+- `noseS` is the first 2 m step where a point on one arm is `noseGap` from the whole sibling line (projected), not
+  only from the point at the same s. It is 242 m at every node of the five seeds (the plan expected 240 to 260 at an
+  off), and A4 keeps 4.6 m by the same measure from there to 3,000 m (to the off edge's end at an off).
+- `GwNode` also carries `k`, `seed` and `main`; `GwEdge` carries `arm`, `sJoin` and its merged `spans`; `joinPose`
+  returns `k` beside the pose; `walk` yields each edge entered and stops at a gatehouse (the check starts a new
+  `Guideway` there with the off edge's seed `^ rides`, as B.3 will); `trim(edge)` and `shift(dx, dz)` are methods on
+  `Guideway`, and reachability walks only arms already made. `trim` clears the previous edge's `from` **and** its
+  `end`: without the second, `first` held the whole ride forward through the nodes' arms (review finding), and
+  `guidetest` now counts what is reachable from `first` too (1 edge at 100 and at 1,000).
+- `guidetest` also checks the gatehouse tops (`gateY`), the canal top (3.4 m), speed continuous over a node, and
+  `bankAt` (zero at a node, never beyond `bankMax`).
+
+Full check, first time: `npm run build` 5 s, `npm run guidetest` 6 s, `npm run junction` 42 s; `simtest`, `personas`,
+`moments`, `bottest`, `worldtest`, `nroads` and `tunneltest` all clean (the eight tools ran in 13 minutes in all,
+mostly waiting behind other heavy runs on this PC).
+
 ---
 
 ## Build B: the ride (Q-81, `cheap`)
