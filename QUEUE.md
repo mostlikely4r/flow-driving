@@ -2,6 +2,35 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-67 · The wet road, build A: spray behind every car · build
+- state: queued
+- who: cheap
+- backlog: F-24
+- plan: docs/specs/F-24-wet-road.md
+- added: 2026-12-30
+
+Cheap: the formula, files and limits are written out, with a mockup, and `npm run spraytest` measures them.
+
+## Q-68 · The wet road, build B: car shapes, shine, posts · build
+- state: queued
+- who: strong
+- after: Q-67
+- backlog: F-24
+- plan: docs/specs/F-24-wet-road.md
+- added: 2026-12-30
+
+Strong: new shader work, judged by eye.
+
+## Q-69 · The wet road, build C: tyre tracks · build
+- state: queued
+- who: strong
+- after: Q-68
+- backlog: F-24
+- plan: docs/specs/F-24-wet-road.md
+- added: 2026-12-30
+
+Strong: judged by eye, and what it costs per frame is still unknown.
+
 ## Q-63 · The tunnel to the future, slice 2: wedges, yours too · build
 - state: queued
 - who: strong

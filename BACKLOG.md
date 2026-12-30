@@ -475,7 +475,7 @@ lane map; random closures in free play (`closuresPer10km`, menu); `?scenario=clo
 - risk: Med
 - pillar: Authentic
 - milestone: M2
-- plan: docs/specs/F-24-rain.md
+- plan: docs/specs/F-24-wet-road.md
 
 Wet road reflections, spray behind trucks, wipers, and AI that keeps bigger gaps.
 
@@ -501,7 +501,8 @@ matrix face, cut off by lines, cars and grass, in one draw call; the wheel track
 Later: "bij nat wegdek" signs (a 90 with that sub-sign, seen on Dutch roads) belong on sharper
 bends, which the road doesn't have yet (curves, M3); some drivers would slow for them, some not.
 
-From the user's drive photos of 2026-12-30 ([docs/look-reference.md](docs/look-reference.md)), two more slices, in this order; not specced yet:
+From the user's drive photos of 2026-12-30 ([docs/look-reference.md](docs/look-reference.md)), two more slices, in this order. Slice 3 specced
+2026-12-30 in [docs/specs/F-24-wet-road.md](docs/specs/F-24-wet-road.md) (Q-67, Q-68, Q-69); slice 4 not yet:
 
 - **Slice 3, the wet road:** a low, thin puff behind every car's wheels, not only lorries (it stays see-through: lorries remain the ones
   that blind you); tyre tracks that cars leave in the water film and that fade; the dark shape of each car blurred in the road under it, as a cheap
