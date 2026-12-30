@@ -46,7 +46,7 @@ junction, one in three further on, 80 km/h everywhere, no parallel road in the f
 - `LiveEdge` runs two `Traffic`s per edge, one lane each, `single` (no lane changes) and `managed`. `latShift` moves the lane to where the N-road has it.
 - `src/traffic.js`: `closures` with `crossAhead`, `closedAhead`, `zipLeft`, `zipPoint` make cars leave a closing lane one by one. Two things there do not work on an N-road:
   they measure in `s`, which runs backwards for `dir` -1; and `evaluate` (line 1088) lets nobody into a lane that closes within 700 m, so on a short stretch nobody ever overtakes (measured: 0 of 254 cars).
-- `src/nroadScenery.js` draws the road from `edge.C` and knows nothing of worlds. `src/roundaboutView.js:21` and `src/trafficView.js:231` dress N-road cars by the world at home.
+- `src/nroadScenery.js` draws the road from `edge.C` and knows nothing of worlds. `src/roundaboutView.js:21` and `src/trafficView.js:232` dress N-road cars by the world at home.
 - `tunnelView.far` in `src/main.js` (`inFar()`) stays true on an N-road reached from the far land, so sky, weather and your own car are already right.
 
 ---
@@ -61,7 +61,7 @@ After this you can leave the motorway in the future and drive on, on a road that
 3. **Which N-roads are far:** `NEdge` and `NNode` get `far` (boolean). A root edge is far if its junction is: `inFarLand(j.sBridge)`, on a road with salt 0. Every edge and node made from a far one is far. No edge is far otherwise.
 4. **No gates from the future yet:** in `NEdge`, `gate` is false when `far`. Those roads go on for ever; you turn round at a roundabout. The random numbers drawn for other edges stay the same. (The split in a later build brings a way home from everywhere.)
 5. **No parallel road there:** `plan` in `src/parallelRoad.js` returns null for a far edge.
-6. **Cars wear the future there:** `roundaboutView.js:21` and `trafficView.js:231` ask for the world of the place, not of home: the other world if the car's edge or ring is far, home otherwise. For the two rings on the motorway junction, `worldAt(j.sBridge, home)`. The function there that calls `wear` gets the flag from its callers; do not guess it from positions.
+6. **Cars wear the future there:** `roundaboutView.js:21` and `trafficView.js:232` ask for the world of the place, not of home: the other world if the car's edge or ring is far, home otherwise. For the two rings on the motorway junction, `worldAt(j.sBridge, home)`. `drawCar` in `roundaboutView.js` gets the flag from its callers; do not guess it from positions.
 7. **A place to start:** `?tunnel=exit` starts 700 m before the exit lane of the far junction (`main.js`, `TUNNEL_START`), in the far land.
 8. **`tools/tunneltest.js`:** check 1 now wants exactly one junction in 5,900–14,500, block 2, with its span inside 8,700–11,700. All its other "clear" checks stay as they are.
 
