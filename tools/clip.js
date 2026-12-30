@@ -5,6 +5,7 @@
 //               checkout, where vibeview finds it (20 to 40 s is a good length)
 //   --tod=day|grey|dusk|night, --rain, --density=<n>, --at=<metres>  the light, the weather, the traffic, where it starts
 //   --nroad=<m> with the scenario nroad: start that far along the N-road, at 80 (nobody steers: stop before the ring)
+//   --far with --nroad: the N-road of the far land, past the tunnel (F-48)
 //   --turn with --nroad: turn round in the road with the arrow keys, traffic and all (F-72)
 // overlay 'map' shows the lane map with the time-space diagram instead.
 // Builds the working tree in a temp folder first, so it never shows an old dist/. A page error fails
@@ -23,7 +24,7 @@ const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', outArg] = args.filter((a) => !a.startsWith('--'));
 const quit = (msg) => { console.error(msg); process.exit(2); };
-const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn'].includes(k));
+const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn', 'far'].includes(k));
 if (unknown) quit(`unknown flag --${unknown}`);
 if (name !== 'drive' && !SCENARIOS[name]) quit(`no scenario "${name}": drive, ${Object.keys(SCENARIOS).join(', ')}`);
 if (!(+secs > 0)) quit('seconds must be a number');
@@ -32,6 +33,7 @@ if (flags.tod && !['day', 'grey', 'dusk', 'night'].includes(flags.tod)) quit('--
 if (flags.at && name !== 'drive') quit('--at is for drive: a scenario has its own place');
 if (flags.nroad && (name !== 'nroad' || !(+flags.nroad > 0))) quit('--nroad=<metres> goes with the scenario nroad');
 
+if (flags.far && !flags.nroad) quit('--far goes with --nroad=<metres>');
 if (flags.turn && !flags.nroad) quit('--turn goes with --nroad=<metres>');
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
@@ -61,13 +63,13 @@ try {
   const settings = {
     ...(overlay === 'map' ? { overlay: 'off', laneMap: 2, laneMapSpan: 1000 } : { overlay }),
     adaptiveCruise: true, // so your car follows instead of rear-ending
-    ...(name === 'drive' && { seed: 7 }),
+    ...((name === 'drive' || flags.far) && { seed: 7 }),
     ...(flags.tod && { timeOfDay: flags.tod }),
     ...(flags.rain && { rain: true }),
     ...(flags.density && { trafficDensity: +flags.density }),
   };
   await page.evaluateOnNewDocument((s) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(s)), settings);
-  await page.goto(`${url}?dev${name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(`${url}?dev${flags.far ? '&tunnel=exit' : name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.__game, { timeout: 30000 });
   await sleep(2000);
   await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
