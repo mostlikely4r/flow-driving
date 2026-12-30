@@ -7,6 +7,7 @@ import { mulberry32, clamp, slipAngle, wrapAngle } from './util.js';
 import { CONFIG } from './config.js';
 import { joinPose } from './route.js';
 import { rampProfile, exitPath, junction } from './junctions.js';
+import { bodyWorldAt } from './tunnel.js';
 
 const COL = {
   head: [1, 0.93, 0.82],
@@ -38,6 +39,7 @@ export class TrafficView {
     this.beams = beams;
     this.pool = new Map();
     this.rng = mulberry32(1234);
+    this.world = 'now'; // F-48: your own world, at home: it says which body a vehicle wears where
     this.inst = opts.solo ? null : new VehicleInstances(scene);
   }
 
@@ -226,6 +228,7 @@ export class TrafficView {
           continue;
         }
         vis.root.visible = true;
+        if (inst) inst.wear(vis, (tr.road ? this.world : bodyWorldAt(s, dir, this.world)) === 'promised');
         const fc = s + dir * (veh.len / 2 - veh.frontLen / 2);
         // On a ramp road (F-20) the car follows the road up to the crossing road:
         // lateral offset and height come from the path, not from the lane.

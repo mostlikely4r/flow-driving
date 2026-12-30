@@ -105,6 +105,7 @@ Everything below is how the simulation works, what to tune, and the tools that c
   light covers the change, laid behind the cars so you never lose the one ahead. **Start before the tunnel** in the menu takes you there
   (in dev also `?tunnel=1`, and `?tunnel=back` for the way home). Where it is: `src/tunnel.js`; its light and what you can see:
   `src/tunnelView.js`; the tubes, dyke, ship and hill: `src/tunnelScenery.js`. `CONFIG.tunnels` is on in free play only.
+  Cars and vans have a second body there, yours and its cockpit too, with the same driver, colour and lamps: `src/farCars.js`, `src/farCockpit.js`.
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are

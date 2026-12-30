@@ -20,6 +20,9 @@
 // Counts are compacted every frame: TrafficView poses the cars it wants drawn and
 // writes them in order, so a car out of range is simply not written.
 //
+// F-48: a car or a van has two front bodies, today's and the far land's, and `wear` picks
+// the one it is written with. It stays the same vehicle: pose, paint, lamps and wheels.
+//
 // Every batch has two sets. The main set holds every car in the 1700/1100 m range
 // and sits on LAYER_TRAFFIC. The mirror set holds only the cars near enough to
 // show up in a mirror, and sits on LAYER_TRAFFIC_MIRROR, which only the mirror
@@ -27,7 +30,8 @@
 // mirror passes stop drawing the whole motorway. (Measured 2026-11: the three
 // mirror passes were 793 of 1302 draw calls at density 25.)
 import * as THREE from 'three';
-import { pickVehicleLook, isCar, lampSig, wheelState } from './vehicles.js';
+import { pickVehicleLook, isCar, lampSig, wheelState, farPaint2 } from './vehicles.js';
+import { farBody } from './farCars.js';
 import { carGeometry, carMaterial, carEmitters, contactShadowGeometry, contactShadowMaterial, shadowScale, NEAR_M, FAR_M } from './carBody.js';
 import { frontKind, workGeometry, workMaterial, workEmitters, workShadow, HITCH } from './workBody.js';
 
@@ -118,23 +122,24 @@ export class VehicleInstances {
       plate: ((veh.id ?? 0) % 16 + 16) % 16, // from the vehicle id, never the shared rng
       nearBody: false,
       parts: [],
+      far: false, // which body it wears...
+      bodies: null, // ...of these: { now, far }, each { part, em, base, paint2 }
     };
     if (isCar(variant)) {
       const low = !!look?.low && variant !== 'caravan';
       const tint = !!look?.tint;
       const sig = variant === 'caravan' ? 'std' : look?.lights || 'std';
-      const key = `c:${variant}:${low ? 'L' : ''}:${sig}:${tint ? 'T' : ''}`;
-      if (!this.mats.has(key)) this.mats.set(key, carMaterial(variant, low, sig, { tint }));
-      vis.emFront = carEmitters(variant, low, sig);
       vis.wheels = wheelState(carGeometry(variant, low, 'near'));
-      const [w, l] = shadowScale(variant);
-      vis.parts.push(this.part(key, front, carGeometry(variant, low, 'near'), carGeometry(variant, low, 'far'), this.mats.get(key), false, [w, l, 0]));
+      const far = farBody(variant);
+      vis.bodies = { now: this.carBody(variant, front, low, sig, tint), far: far && this.carBody(far, front, low, sig, tint) };
     } else {
-      const kind = frontKind(variant, lampSig(variant, look?.lights));
-      vis.emFront = workEmitters(kind);
+      const sig = lampSig(variant, look?.lights), kind = frontKind(variant, sig), farKind = frontKind(variant, sig, true);
       vis.wheels = wheelState(workGeometry(kind, 'near'));
-      vis.parts.push(this.workPart(kind, front));
+      const work = (k, paint2) => ({ part: this.workPart(k, front), em: workEmitters(k), base: workGeometry(k, 'near').userData.wheelbase, paint2 });
+      vis.bodies = { now: work(kind, vis.colors.paint2), far: farKind === kind ? null : work(farKind, new THREE.Color(farPaint2(variant, sig, pick, vis.plate))) };
     }
+    vis.emFront = vis.bodies.now.em;
+    vis.parts.push(vis.bodies.now.part);
     if (pick.trailerKind) {
       const kind = `trailer:${pick.trailerKind}`;
       const h = HITCH[variant] || HITCH.truck;
@@ -148,6 +153,25 @@ export class VehicleInstances {
     if (!this.shadow) this.makeShadow();
     veh.vis = vis;
     return vis;
+  }
+
+  carBody(body, obj, low, sig, tint) {
+    const key = `c:${body}:${low ? 'L' : ''}:${sig}:${tint ? 'T' : ''}`;
+    if (!this.mats.has(key)) this.mats.set(key, carMaterial(body, low, sig, { tint }));
+    const near = carGeometry(body, low, 'near'), [w, l] = shadowScale(body);
+    return { part: this.part(key, obj, near, carGeometry(body, low, 'far'), this.mats.get(key), false, [w, l, 0]), em: carEmitters(body, low, sig), base: near.userData.wheelbase, paint2: null };
+  }
+
+  /** F-48: today's body or the far land's (a vehicle without one keeps what it has). */
+  wear(vis, far) {
+    const b = vis.bodies;
+    if (!b.far || vis.far === far) return;
+    vis.far = far;
+    const { part, em, base, paint2 } = far ? b.far : b.now;
+    vis.parts[0] = part;
+    vis.emFront = em;
+    vis.wheels.base = base;
+    if (paint2) vis.colors.paint2 = paint2;
   }
 
   workPart(kind, obj) {

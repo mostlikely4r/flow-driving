@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-29 · The cars of the future, yours too
+- from: Q-63
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-30
+- blocks: yes
+- demo: future-cars
+
+`npm run dev`, menu, "Start before the tunnel". Follow one car you can recognise through it. Is it still the same driver? Is your own car a place
+you like to sit in: the grips, the strip, the glass roof? Look back (B) and from outside (V) too. Lorries and caravans are still today's.
+
 ## P-28 · Your own crash
 - from: Q-59
 - plan: docs/specs/F-70-crash-game.md

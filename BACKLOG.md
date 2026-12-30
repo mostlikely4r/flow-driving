@@ -965,6 +965,11 @@ swell of white that follows your distance and lies behind the cars; the world ch
 (Q-70), exotics and work vehicles (Q-71). What the pictures show, also of the aircraft, the car train and the land, is in the plan, 2.0b. Drawings to scale
 come before any 3D: mockups/F-48-future-cars.html.
 
+Built 2026-12-30, slice 2A (Q-63): the everyday cars of the future, after the pictures the user chose. The orange wedge (hatch), the green teardrop with its
+wing (saloon), a one-box in glass (estate and SUV) and the container van. The same drivers in the same colours with the same lamps: only the
+body changes, just before the end of the tube. Yours is the estate, with two ochre grips instead of a wheel, a long strip of figures and a glass roof.
+Lorries, caravans and the rare ones still look like today (Q-70, Q-71).
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

@@ -1,6 +1,6 @@
 # F-48: the tunnel to the future (spec)
 
-Date: 2026-12-29. Status: slice 1 built 2026-12-29, waits for a try; slices 2 to 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65, Q-70, Q-71.
+Date: 2026-12-29. Status: slice 1 built 2026-12-29 and tried; slice 2A built 2026-12-30, waits for a try; 2B and 2C need a spec; slices 3 and 4 ready to build. Backlog: F-48. Queue: Q-62 to Q-65, Q-70, Q-71.
 Replaces slices 2 to 4 of [F-48-toekomstflitsen.md](F-48-toekomstflitsen.md). Slice 1b of that plan (the guideway) is built and stays.
 
 ## Why
@@ -197,7 +197,7 @@ Full check, about 2 minutes in all: build 4 s, simtest 9, personas 2, moments 1,
 
 ---
 
-## Slice 2: wedges, yours too
+## Slice 2: wedges, yours too (2A *built* 2026-12-30)
 
 *Split* 2026-12-30, after the user shared about thirty pictures from the books. The user asked for the trucks and the more exotic cars to be split off:
 
@@ -212,19 +212,20 @@ Until 2B and 2C are built, their vehicles keep today's bodies in the far land.
 ### 2.0 The shapes: drawings first
 
 Drawings to scale: [mockups/F-48-future-cars.html](../../mockups/F-48-future-cars.html), side and rear of each car next to today's, and the view from your
-seat. **The user agreed to see drawings before any 3D. Model nothing until the user has said yes to them.** All of this table is a *proposal* until then, except where it says *decided*.
+seat. **The user said yes to all of them on 2026-12-30**, with three answers: the container van for every van, a glass roof in the cockpit that is tinted darker
+towards the top, and a bit more orange at the hatch's back so its colour reads from a distance.
 
 | Body | Future form |
 |---|---|
-| hatch | *decided* by the user 2026-12-30: the orange wedge, with the nose of the blue car (2.0b). The whole front is **one glass bubble**, with no pillars and no separate front side windows, up to a coloured hoop. Behind the hoop the side window, with a smaller one under it. A high tail cut off in dark glass, a dark lower body, a covered rear wheel, a small roof fin, a flat nose with lamp strips along the bonnet edges. How it is drawn still waits for a yes |
-| saloon | *decided* by the user 2026-12-30: the green teardrop (2.0b, "the saloon"), not the bubble with the tall wing. Two teardrop windows in front with a rib between them, an oval window in each side, body colour in between. The roofline runs on into a wing on broad side panels, a red strip along its edge, the tail tapering to a point below it. A lamp bar across the nose, smooth front wheel discs with ribs round them. How it is drawn still waits for a yes |
-| estate, and your own car | *decided* by the user 2026-12-30: after the 2015 one-box (2.0b). One curve from nose to tail, everything above the waistline glass, the roof too, divided only by thin lines. The waistline is low and straight at the front and steps up behind the front door, with a narrow dark window under the step that runs to the tail lamp. Closed sides, wheels mostly covered, a tail that leans forward. Yours in your blue. How it is drawn still waits for a yes |
-| SUV | *decided* by the user 2026-12-30: takes from the same 2015 one-box: the same glass and stepped waistline. The taller stance, the bigger open wheels and the dark lower edge are a *proposal*. How it is drawn still waits for a yes |
-| van | *option* from the user 2026-12-30: the container van. A separate cargo box in a dark frame, a light rail along its top, its lower edge cut in at a slant; a low cab with a pointed nose and slim lamps low in the bumper; a silver ribbed fairing with raised edges from the box down over the cab. Our own sizes, so it still hides the road ahead. No lettering from the picture. Still waits for a yes; the plain one-box is the fallback |
+| hatch | *decided* by the user 2026-12-30: the orange wedge, with the nose of the blue car (2.0b). The whole front is **one glass bubble**, with no pillars and no separate front side windows, up to a coloured hoop. Behind the hoop the side window, with a smaller one under it. A high tail cut off in dark glass, a dark lower body, a covered rear wheel, a small roof fin, a flat nose with lamp strips along the bonnet edges. |
+| saloon | *decided* by the user 2026-12-30: the green teardrop (2.0b, "the saloon"), not the bubble with the tall wing. Two teardrop windows in front with a rib between them, an oval window in each side, body colour in between. The roofline runs on into a wing on broad side panels, a red strip along its edge, the tail tapering to a point below it. A lamp bar across the nose, smooth front wheel discs with ribs round them. |
+| estate, and your own car | *decided* by the user 2026-12-30: after the 2015 one-box (2.0b). One curve from nose to tail, everything above the waistline glass, the roof too, divided only by thin lines. The waistline is low and straight at the front and steps up behind the front door, with a narrow dark window under the step that runs to the tail lamp. Closed sides, wheels mostly covered, a tail that leans forward. Yours in your blue. |
+| SUV | *decided* by the user 2026-12-30: takes from the same 2015 one-box: the same glass and stepped waistline. A taller stance, bigger open wheels and a dark lower edge. |
+| van | *decided* by the user 2026-12-30: the container van. A separate cargo box in a dark frame, a light rail along its top, its lower edge cut in at a slant; a low cab with a pointed nose and slim lamps low in the bumper; a silver ribbed fairing with raised edges from the box down over the cab. Our own sizes, so it still hides the road ahead. No lettering from the picture |
 
 Your cockpit: two ochre hand grips on a central column instead of a wheel, a small screen beside it, speed, limit and cruise on a long thin strip under the
 windscreen, a pale blocky dash, a thin slanted pillar on the right. Where 2.1 to 2.4 say otherwise (a low sharp nose, tan leather, a screen in the hub of the
-wheel), the drawings win once the user agrees.
+wheel), the drawings win.
 
 ### 2.0b What the pictures show
 
@@ -255,28 +256,28 @@ Read from the user's photos, which are not in the repo. Our own designs in this 
 - **The land, for later:** a bundle of coloured tubes with coupled cars beside it, stations with planted balconies, pink domes on tree-shaped columns, a dairy
   factory with a landing deck, terraced towers, a roundabout with a covered commuter lane.
 
-### 2.1 Cars
+### 2.1 Cars *built*
 
 - One wedge per passenger body (hatch, saloon, estate, SUV) in `src/carBody.js`'s way: new curves, same length and width from
   `src/variants.js`, so gaps and contact stay true. Low sharp nose, big glass, smooth sides, covered rear wheels where it suits.
   A guess at today's cars made in 1990, each still telling its type.
 - Each light signature gets a wedge form (a full-width bar, slots, pop-up lamps), so every archetype stays recognisable by lamps,
   colour and driving. Brake lights and indicators are at least as large as on the present car.
-- Van: the container van of 2.0, if the user says yes to it. The caravan is part of 2B, the covered motorbike of 2C.
+- Van: the container van of 2.0. The caravan is part of 2B, the covered motorbike of 2C.
 
 ### 2.2 Freight (2B, Q-70: not in this build)
 
 Lorries become long, low-nosed freight units with containers behind a smooth front, same length, width and height. The freight in troughs along the
 verge is not in this build.
 
-### 2.3 The same drivers
+### 2.3 The same drivers *built*
 
 - `veh.look` keeps its colour, driver and signature; only the body is another. No random number is drawn from the traffic's generator.
 - A vehicle changes at the end it **comes out of**: yours at the far portal in your direction, the oncoming ones at theirs. Rule 1 also covers a car
   that is made or removed in the far land: it gets the look of its place.
 - The convoys on the guideway use the wedges.
 
-### 2.4 Your own car and cockpit
+### 2.4 Your own car and cockpit *built*
 
 - Outside: the wedge estate, in your own blue.
 - Inside: a big arched windscreen, tan leather, a screen in the hub of the wheel, segment digits. It shows what the dash shows today: speed,
@@ -290,6 +291,25 @@ verge is not in this build.
 - The budgets with both sets loaded, and no hitch when the first wedge appears: build and warm them at the start.
 
 **Try it:** start before the tunnel and follow one car you can recognise through it. Is it still the same driver? Is your own car a place you like to sit in?
+
+### 2.6 As built (2A)
+
+- **The cars** are in `src/farCars.js`: curves, painting, lamps and the few loose parts (the saloon's wing, the hatch's fin). `carBody.js` lofts, paints
+  and lights them like today's, under the body keys `far:hatch` and so on, so a future car is also one draw. The van is the kind `van:far` in
+  `workBody.js`, with `van:far:rack` for the bestelbus: it keeps its rack, its ladder and its firm's colour, now on the container. Other
+  containers take a colour from the number plate, so no random number is drawn.
+- **Lamps:** the ordinary signatures have the lamps from the drawings. The six others keep their own shape, at the future car's height: that is how you
+  still know the driver. `carcheck` holds every brake light and indicator to at least today's size.
+- **The change** (`bodyWorldAt` in `tunnel.js`) comes 20 m before the end of the tube, so no car drives out half changed. `tunneltest` measures it both ways.
+- **Every vehicle has both bodies from the start**; `VehicleInstances.wear` picks one. The caravan's tow car, lorries, bicycles and tractors keep today's.
+- **The seat** is `src/farCockpit.js`. The mirrors, the wipers and the cracked screen are shared. The windscreen's edges stay where they were.
+- **Crashes:** both of your car's bodies can bend; the others crash in the body they wore.
+- **Found on the way:** the painting showed a dotted line where it goes from the side to the front or rear, on today's cars too (gone); and your own whole car
+  had a dead right rear lamp and a crazed right window from outside, since F-70 (fixed).
+
+Measured at density 25, 1280 × 720, through both tunnels at 100 by day: longest frame 45 ms (median 16.7), at most 619 draw calls and 1.33 M triangles, no car
+shader made on the way. Near bodies up to 5,442 triangles, far ones up to 1,098. The full check takes about 1.5 minutes with its parts side by side.
+`simtest`, `personas` and `worldtest` print what they did before, to the digit.
 
 ---
 

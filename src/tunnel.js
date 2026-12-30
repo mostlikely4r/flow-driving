@@ -61,6 +61,18 @@ export function worldAt(s, home) {
   return p % 2 ? null : p === 2 ? otherWorld(home) : home;
 }
 
+/**
+ * The world whose body a vehicle wears at s, going `dir` (1: along s) on the start road. It changes
+ * at the end it comes out of, a little before it: so nobody ever drives out half changed.
+ */
+const CHANGE_M = 20;
+export function bodyWorldAt(s, dir, home) {
+  const p = partAt(s);
+  if (p % 2 === 0) return worldAt(s, home);
+  const land = partAt(s + dir * CHANGE_M) === p ? p - dir : p + dir;
+  return land === 2 ? otherWorld(home) : home;
+}
+
 /** Metres to the nearest end of a tube from outside it (0 inside one; Infinity without tunnels). */
 export function toPortal(s) {
   if (!on(s)) return Infinity;

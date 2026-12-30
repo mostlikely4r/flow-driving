@@ -877,6 +877,7 @@ export class Convoys {
     if (!this.vis.has(variant)) {
       const dummy = { variant };
       const vis = view.inst.add(dummy, { color: 0xffffff, low: false, tint: false, lights: 'std' }, () => 0.5);
+      view.inst.wear(vis, true); // (the guideway is the promised world's, and so are its cars)
       this.vis.set(variant, vis);
     }
     return this.vis.get(variant);

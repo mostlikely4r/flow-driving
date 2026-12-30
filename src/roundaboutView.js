@@ -18,6 +18,7 @@ function drawCar(view, car, poseAt, me, cam, night, time) {
     return;
   }
   vis.root.visible = true;
+  view.inst.wear(vis, view.world === 'promised'); // (F-48: there is no tunnel off the motorway)
   const pitch = Math.min(0.02, Math.max(-0.012, -(car.acc || 0) * 0.0045));
   TrafficView.pose(vis, q.x, q.z, q.yaw, pitch, 0, q.y);
   const phase = (time + ((car.id ?? 0) % 7) * 0.09) % 0.72;

@@ -1,6 +1,7 @@
 // F-48: what must hold round the tunnel to the future, without a browser (5 seeds):
 //  1. the stretch from 5.9 to 14.5 km is clear: no junction, viaduct, closure, railway, landmark, estate or split;
 //  2. where you are: inFarLand and worldAt at both ends, and turned round by F9; nothing on a branch's road;
+//     and which world's body a vehicle has, both ways: the land's own, changed just before the end it comes out of;
 //  3. the verge is as it was to 16 m past the asphalt; the land beside the road rises to the dyke and never jumps;
 //     no plant stands in a tube, on a dyke's way in or at a hill's foot; the walls close in and open out smoothly;
 //  4. the guideway comes out of the hills higher, over every lane, without a kink;
@@ -12,7 +13,7 @@ import { CONFIG } from '../src/config.js';
 import { Route, SPLIT } from '../src/route.js';
 import { Rails, bindRails } from '../src/rail.js';
 
-import { TUNNEL as T, inFarLand, worldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall } from '../src/tunnel.js';
+import { TUNNEL as T, inFarLand, worldAt, bodyWorldAt, otherWorld, tunnelAt, railLatAt, innerLatAt, nearTunnel, toPortal, trackLift, tubeWall } from '../src/tunnel.js';
 import { junctionsNear, overpassS, inSplitZone } from '../src/junctions.js';
 import { landH, landRow, rowH, estatesNear } from '../src/land.js';
 import { landmarksNear } from '../src/landmarks.js';
@@ -59,6 +60,18 @@ for (const seed of SEEDS) {
     check(worldAt(s, home) === w, at(`worldAt(${s}, ${home}) is ${worldAt(s, home)}`));
     check(inFarLand(s) === (s >= T.b && s < T.c), at(`inFarLand(${s})`));
     check(!!tunnelAt(s) === (w === null), at(`tunnelAt(${s})`));
+  }
+  for (const home of ['now', 'promised']) for (const dir of [1, -1]) {
+    const turns = [];
+    let was = home;
+    for (let s = dir > 0 ? T.a - 100 : T.d + 100; s > T.a - 101 && s < T.d + 101; s += dir) {
+      const w = bodyWorldAt(s, dir, home);
+      if (!tunnelAt(s)) check(w === worldAt(s, home), at(`the body at ${s} is ${w}`));
+      if (w !== was) turns.push(s);
+      was = w;
+    }
+    const ends = dir > 0 ? [T.b, T.d] : [T.c, T.a]; // (where they come out)
+    check(turns.length === 2 && turns.every((s, i) => (ends[i] - s) * dir > 0 && (ends[i] - s) * dir <= 25), at(`going ${dir}, bodies change at ${turns}`));
   }
   for (const s of [T.a, T.b, T.c, T.d]) check(s % 200 === 0, at(`${s} is not on a chunk's edge`));
   // 3. the land, the plants, the walls
@@ -132,6 +145,6 @@ for (const seed of SEEDS) for (const dir of [1, -1]) {
 // a road without them has none of it
 CONFIG.tunnels = false;
 new Route(1);
-check(!nearTunnel(7000, 13000) && worldAt(9000, 'now') === 'now' && !tunnelAt(7100) && innerLatAt(7100, 0.32) === 0.32 && railLatAt(7100, 16.25, 11.85) === 16.25 && trackLift(7700) === 0, 'tunnels off, and there is still one');
+check(!nearTunnel(7000, 13000) && worldAt(9000, 'now') === 'now' && bodyWorldAt(9000, 1, 'now') === 'now' && !tunnelAt(7100) && innerLatAt(7100, 0.32) === 0.32 && railLatAt(7100, 16.25, 11.85) === 16.25 && trackLift(7700) === 0, 'tunnels off, and there is still one');
 console.log(`${bad ? 'FAIL' : 'ok'}: seed ${SEEDS[0]}: ${n} checks, ${bad} failed, ${seen.join(' and ')} cars through a tube`);
 process.exit(bad ? 1 : 0);

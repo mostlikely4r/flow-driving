@@ -13,10 +13,14 @@
 // The curves and the canvases are in the look test's frame (front towards -z,
 // +x = right); the geometry is turned half a turn at the end, and the shader turns
 // the position back before it projects, so the painting code stays the test's.
+//
+// F-48: the future's cars (farCars.js, body keys `far:...`) go through the same loft, painting
+// tools, lamps and shader; only their curves, sheets and a few parts are their own.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VARIANTS } from './variants.js';
 import { mulberry32 } from './util.js';
+import { FAR_CARS, isFar, farSpec } from './farCars.js';
 
 /** The variants drawn with these bodies (the caravan's tow car is the estate). */
 export const NEW_CAR_VARIANTS = new Set(['hatch', 'sedan', 'estate', 'suv', 'caravan']);
@@ -54,7 +58,7 @@ const SPECS = {
 const BULGE = 0.075; // how far the front and the rear bulge past the end sections
 const ROOF = 0.018; // the roof's crown above the top curve
 
-/** The body type a variant uses: the caravan is towed by the estate. */
+/** The body type a variant uses: the caravan is towed by the estate. (A far body key is its own type.) */
 export function bodyType(variant) {
   return variant === 'caravan' ? 'estate' : variant;
 }
@@ -67,6 +71,11 @@ const fitCache = new Map();
 export function fitType(variant, low = false) {
   const key = variant + (low ? ':low' : '');
   if (fitCache.has(key)) return fitCache.get(key);
+  if (isFar(variant)) {
+    const T = fitFar(variant, low);
+    fitCache.set(key, T);
+    return T;
+  }
   const type = bodyType(variant);
   const B = TYPES[type], S = SPECS[type];
   const len = variant === 'caravan' ? 4.7 : VARIANTS[variant].len;
@@ -101,6 +110,25 @@ export function fitType(variant, low = false) {
   return T;
 }
 
+/** A future car: its curves are in metres from the nose already, and drawn at the game's size. */
+function fitFar(body, low) {
+  const S = farSpec(body), { len, width } = VARIANTS[body.slice(4)];
+  const z = (pts, k = 1) => pts.map(([x, y]) => [x - len / 2, y * k]);
+  const lowY = low ? 0.05 : 0;
+  const T = {
+    type: body, far: S, len, L: len / 2 - BULGE, W: width / 2, low, lowY, tow: false,
+    a: S.a - len / 2, // where the bonnet ends (crashDents.js)
+    top: z(S.top.map(([x, y]) => [x, y - ROOF])), belt: z(S.belt),
+    wr: S.wr + (low ? 0.015 : 0), wf: -(len / 2 - 0.82), wb: len / 2 - 0.78,
+  };
+  T.archR = T.wr + (low ? 0.035 : 0.05);
+  T.archY = T.wr + lowY;
+  T.topF = curve(T.top);
+  T.beltF = curve(T.belt);
+  T.planF = curve(z(S.plan));
+  return T;
+}
+
 // ---------------------------------------------------------------- geometry
 /** Near: under 6,000 triangles a car; far: under 1,200 (checked by tools/carcheck.js). */
 const LOD = {
@@ -108,18 +136,35 @@ const LOD = {
   far: { N: 14, seg: 1, K: 3, wheel: 10, mirror: [6, 4] },
 };
 
+/** How far the front (end -1) or the rear (1) bulges at height y: most in the middle of its face. */
+function bulge(T, end, y) {
+  const [y0, y1] = T.far ? (end < 0 ? T.far.nose : T.far.tail) : [0.15, 1.1];
+  return BULGE * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - y0) / (y1 - y0))));
+}
+
 function bodyGeo(T, N, nSeg, K) {
   const top = T.topF, belt0 = T.beltF, L = T.L, zs = [], pos = [], idx = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N;
     zs.push(-L * Math.cos(Math.PI * t) * 0.55 + (t * 2 - 1) * L * 0.45);
   }
+  if (T.far) { // (a section where the profile turns, so a sharp tail stays sharp from afar too)
+    for (const [z] of T.top) {
+      if (Math.abs(z) > L - 0.03) continue;
+      let k = 1;
+      for (let i = 1; i < zs.length - 1; i++) if (Math.abs(zs[i] - z) < Math.abs(zs[k] - z)) k = i;
+      if (Math.abs(zs[k] - z) < 0.05) zs[k] = z; else zs.push(z);
+      zs.sort((a, b) => a - b);
+    }
+    N = zs.length - 1;
+  }
   const sect = (z) => {
     const e = Math.max(0, 1 - (L - Math.abs(z)) / 0.3), r = 1 - Math.sqrt(Math.max(0, 1 - e * e)); // rounded ends
-    const W = T.W * (1 - 0.035 * (z / L) ** 2) - r * 0.16, tp = top(z) - r * 0.04, b = Math.min(belt0(z), tp - 0.035);
-    const g = Math.max(0, Math.min(1, (tp - b - 0.05) / 0.38)), y0 = 0.2 + r * 0.05;
+    const W = T.W * (T.far ? T.planF(z) : 1 - 0.035 * (z / L) ** 2) - r * 0.16, tp = top(z) - r * 0.04, b = Math.min(belt0(z), tp - 0.035);
+    const g = Math.max(0, Math.min(1, (tp - b - 0.05) / 0.38)), y0 = (T.far ? T.far.y0 : 0.2) + r * 0.05;
     const wr = W * 0.9 + (T.W * 0.7 - W * 0.9) * g;
-    const P = [[W * 0.9, y0], [W * 0.975, y0 + 0.1], [W, 0.5], [W * 0.99, 0.5 + (b - 0.5) * 0.6], [W * 0.955, b], [wr, b + (tp - b) * 0.8], [wr * 0.84, tp - 0.012 * g - 0.004], [wr * 0.4, tp + 0.012], [0, tp + ROOF]];
+    const yw = T.far ? Math.min(y0 + 0.3, (y0 + b) / 2) : 0.5, yl = T.far ? y0 + (yw - y0) * 0.35 : y0 + 0.1; // (a low nose has less height to go round)
+    const P = [[W * 0.9, y0], [W * 0.975, yl], [W, yw], [W * 0.99, yw + (b - yw) * 0.6], [W * 0.955, b], [wr, b + (tp - b) * 0.8], [wr * 0.84, tp - 0.012 * g - 0.004], [wr * 0.4, tp + 0.012], [0, tp + ROOF]];
     const out = [];
     const seg = (a, b2, n, c0, c3) => {
       for (let k = 0; k < n; k++) {
@@ -142,7 +187,7 @@ function bodyGeo(T, N, nSeg, K) {
       const u = 1 - (2 * k) / K;
       for (let j = 0; j < H; j++) {
         const [x, y] = s[j];
-        add(x * u, y, z + (end ? 1 : -1) * (BULGE * (1 - u * u) * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - 0.15) / 0.95)))));
+        add(x * u, y, z + (end ? 1 : -1) * (1 - u * u) * bulge(T, end ? 1 : -1, y));
       }
     }
     for (let k = 0; k < K; k++) for (let j = 0; j < H - 1; j++) quad(base + k * H + j, base + k * H + j + 1, base + (k + 1) * H + j, base + (k + 1) * H + j + 1, !!end);
@@ -158,11 +203,14 @@ function bodyGeo(T, N, nSeg, K) {
 /** Where the front (+1) or rear (-1) surface is, game frame, at a lamp's x and y. */
 function endZ(T, end, x, y) {
   const u = Math.min(1, Math.abs(x) / (T.W - 0.16));
-  return end * (T.L + BULGE * (1 - u * u) * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - 0.15) / 0.95))));
+  let L = T.L;
+  // (a lamp on a sloping bonnet or tail lies back from the end)
+  if (T.far) while (L > 0.5 && T.topF(-end * L) < y) L -= 0.02;
+  return end * (L + (1 - u * u) * bulge(T, -end, y));
 }
 
 // Parts of the merged geometry (the aPart attribute)
-const PART_BODY = 0, PART_WHEEL = 1, PART_DARK = 2, PART_PAINT = 3;
+const PART_BODY = 0, PART_WHEEL = 1, PART_DARK = 2, PART_PAINT = 3, PART_TAIL = 4; // (4: a tail lamp of its own, F-48)
 
 // ---------------------------------------------------------------- wheels that turn (F-36)
 // A wheel stays in the merged geometry. `aWheel` tells its vertices where the axle is
@@ -227,8 +275,8 @@ export function carGeometry(variant, low, lod) {
   body.translate(0, -T.lowY, 0);
   appendPart(acc, body, PART_BODY);
   // a dark block inside, seen through the wheel arches
-  const well = new THREE.BoxGeometry(T.W * 1.62, 0.5, T.L * 1.86);
-  well.translate(0, 0.47 - T.lowY, 0);
+  const well = T.far ? new THREE.BoxGeometry(T.W * 1.62, 0.4, T.L * 2 - 1.1) : new THREE.BoxGeometry(T.W * 1.62, 0.5, T.L * 1.86);
+  well.translate(0, (T.far ? T.far.y0 + 0.22 : 0.47) - T.lowY, 0);
   appendPart(acc, well, PART_DARK);
   if (T.tow) {
     const bar = new THREE.BoxGeometry(0.08, 0.08, 0.5);
@@ -237,20 +285,29 @@ export function carGeometry(variant, low, lod) {
   }
   for (const z of [T.wf, T.wb]) {
     for (const s of [-1, 1]) {
-      const w = new THREE.CylinderGeometry(T.wr, T.wr, 0.22, D.wheel, 1);
+      const w = new THREE.CylinderGeometry(T.wr, T.wr, 0.22, D.wheel, 1), x = T.far ? T.W * T.planF(z) - T.far.inset : T.W - 0.13;
       w.rotateZ(Math.PI / 2);
-      w.translate(s * (T.W - 0.13), T.wr, z);
-      appendPart(acc, w, PART_WHEEL, { x: s * (T.W - 0.13), y: T.wr, z, r: T.wr, steers: z === T.wf });
+      w.translate(s * x, T.wr, z);
+      appendPart(acc, w, PART_WHEEL, { x: s * x, y: T.wr, z, r: T.wr, steers: z === T.wf });
     }
   }
   // mirror housings, just ahead of the side glass: the player's mirror cameras sit inside them
   for (const s of [-1, 1]) {
     const m = new THREE.SphereGeometry(0.1, D.mirror[0], D.mirror[1]);
     m.scale(1.15, 0.72, 0.6);
-    const z = T.a - 0.08;
-    m.translate(s * (T.W + 0.07), T.beltF(z) + 0.12 - T.lowY, z);
+    const z = T.far ? T.far.mirror[0] - T.len / 2 : T.a - 0.08, y = (T.far ? T.far.mirror[1] : T.beltF(z) + 0.12) - T.lowY;
+    m.translate(s * (T.W + 0.07), y, z);
     appendPart(acc, m, PART_PAINT);
+    if (T.far) { // (on a stalk: the glass leans in under it)
+      const x0 = T.far.mirror[2], x1 = T.W + 0.03, stalk = new THREE.BoxGeometry(x1 - x0, 0.025, 0.05);
+      stalk.translate((s * (x0 + x1)) / 2, y - 0.035, z);
+      appendPart(acc, stalk, PART_DARK);
+    }
   }
+  if (T.far && T.far.extras) T.far.extras((g, kind) => {
+    g.translate(0, -T.lowY, -T.len / 2);
+    appendPart(acc, g, kind === 'lamp' ? PART_TAIL : PART_PAINT);
+  }, lod === 'near');
   // turn it into the game's frame: half a turn about y (x and z change sign)
   for (let i = 0; i < acc.pos.length; i += 3) {
     acc.pos[i] = -acc.pos[i];
@@ -300,7 +357,9 @@ export function bodyExtent(variant, low = false) {
 //   eco    small twin projectors, L-shaped tails (grijze sok)
 //   tall   squarer lamps, tall vertical tails up the rear pillars (family)
 //   ev     one thin light line across the nose and one across the tail (EV smoothie)
-function lampSpec(sig, W) {
+function lampSpec(sig, W, far = null) {
+  // (F-48: an ordinary future car has its own type's lamps; every other signature keeps its shape)
+  if (far && (sig === 'std' || sig === 'modern')) return far.lamps((k, x, y, w, h, em) => ({ k, sh: 'rect', x, y, w, h, em }));
   const hx = W - 0.23, tx = W - 0.2; // W is the half width here
   const F = [], R = [];
   const r = (list, k, x, y, w, h, em = [], o = {}) => list.push({ k, sh: 'rect', x, y, w, h, em, ...o });
@@ -356,23 +415,32 @@ function lampSpec(sig, W) {
   r(R, 'ind', ri[0], ri[1], 0.12, 0.055, [[ri[0], ri[1], 0.8]]);
   return { F, R };
 }
+/** For tools/carcheck.js: [which, m2 on body a, m2 on body b] of the tail lamps and the indicators, front and rear, with one signature. */
+export function lampAreas(a, b, sig) {
+  const sum = (body, end, k) => { const T = fitType(body); return lampSpec(sig, T.W, T.far)[end].filter((l) => l.k === k).reduce((n, l) => n + l.w * l.h * (l.sh === 'rect' ? 1 : Math.PI / 4) * (l.mid ? 1 : 2), 0); };
+  return [['R', 'tail'], ['R', 'ind'], ['F', 'ind']].map(([e, k]) => [`${e === 'F' ? 'front' : 'rear'} ${k}`, sum(a, e, k), sum(b, e, k)]);
+}
 // which signatures carry their lamps round the corner onto the flank
 const WRAP_TAIL = new Set(['std', 'modern', 'bar', 'tall']);
 const WRAP_HEAD = new Set(['std', 'modern', 'bar', 'tall']);
 
 /** The lamp line heights for a type (spike frame curves; front at -L). */
 function lampLines(T) {
+  if (T.far) return { hy: T.far.hy - T.lowY, ty: T.far.ty - T.lowY, hyU: T.far.hy, tyU: T.far.ty };
   const ty = Math.min(T.beltF(T.L), T.topF(T.L)) - 0.05 - 0.04; // tail lamp line
   const hy = T.top[0][1] - 0.115; // headlamp line
   return { hy: hy - T.lowY, ty: ty - T.lowY, hyU: hy, tyU: ty };
 }
+
+/** The side repeater on the front wing: metres behind the nose, and up. */
+const repeater = (T) => (T.far ? T.far.rep : [1.05, 0.78]);
 
 const emitterCache = new Map();
 /** The glow emitters for one car, game frame, on the new surface. */
 export function carEmitters(variant, low, sig) {
   const key = `${variant}:${low ? 'L' : ''}:${sig}`;
   if (emitterCache.has(key)) return emitterCache.get(key);
-  const T = fitType(variant, low), { hy, ty } = lampLines(T), { F, R } = lampSpec(sig, T.W);
+  const T = fitType(variant, low), { hy, ty } = lampLines(T), { F, R } = lampSpec(sig, T.W, T.far);
   const em = [];
   const push = (kind, x, y, end, size) => {
     const z = endZ(T, end, x, y + T.lowY) + end * 0.05;
@@ -391,8 +459,12 @@ export function carEmitters(variant, low, sig) {
   }
   // side repeaters
   for (const sx of [1, -1]) {
-    const z = T.len / 2 - 1.05;
-    em.push({ kind: sx > 0 ? 'indL' : 'indR', pos: new THREE.Vector3(sx * (T.W + 0.03), 0.78 - T.lowY, z), dir: new THREE.Vector3(sx, 0, 0), size: 0.5 });
+    const [rx, ry] = repeater(T);
+    em.push({ kind: sx > 0 ? 'indL' : 'indR', pos: new THREE.Vector3(sx * (T.W + 0.03), ry - T.lowY, T.len / 2 - rx), dir: new THREE.Vector3(sx, 0, 0), size: 0.5 });
+  }
+  if (T.far && T.far.strip) {
+    const { x, y, back } = T.far.strip;
+    for (let i = 0; i < 6; i++) em.push({ kind: 'tail', pos: new THREE.Vector3(-x + ((i + 0.5) / 3) * x, y - T.lowY, T.len / 2 - back - 0.05), dir: new THREE.Vector3(0, 0, -1), size: 0.42 });
   }
   emitterCache.set(key, em);
   return em;
@@ -427,6 +499,10 @@ function paintBody(T) {
   const poly = (ps) => (g) => { g.beginPath(); ps.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.closePath(); };
   const box = (x, y, bw, bh, r) => (g) => { g.beginPath(); g.roundRect(x, y, bw, bh, r); };
   const sx = (z) => (z + SW / 2) * PX, sy = (y) => h - (y + lowY) * PX;
+  if (T.far) {
+    T.far.paint(farKit(T, col, mat, w, h));
+    return { col, mat };
+  }
   // ---- side
   const win = (z0, z1) => {
     const a = [], b = [];
@@ -477,13 +553,95 @@ function paintBody(T) {
 // plate tops: rear under the tail lamps, front under the grille (unlowered frame)
 const PLATE = { rear: (ty) => ty - 0.085, front: (hy) => hy - 0.105 };
 
+/**
+ * What farCars.js paints with, in metres: x from the nose (across the car in the front and rear
+ * views) and y up. Shapes are lists of points; `soft` draws a smooth line through them.
+ */
+function farKit(T, col, mat, w, h) {
+  const X = (view, a) => (view === 'side' ? a - T.len / 2 + SW / 2 : view === 'rear' ? a + HW : a + HW + SW / 2) * PX;
+  const Y = (view, y) => (view === 'side' ? h : 2 * h) - y * PX;
+  const soften = (p, closed) => {
+    const out = [], n = p.length, at = (i) => (closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]);
+    for (let i = 0; i < (closed ? n : n - 1); i++) for (let k = 0; k < 8; k++) {
+      const t = k / 8, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      out.push([0, 1].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3)));
+    }
+    if (!closed) out.push(p[n - 1]);
+    return out;
+  };
+  const trace = (g, view, pts, closed, soft) => {
+    g.beginPath();
+    (soft ? soften(pts, closed) : pts).forEach(([a, y], i) => (i ? g.lineTo(X(view, a), Y(view, y)) : g.moveTo(X(view, a), Y(view, y))));
+    if (closed) g.closePath();
+  };
+  // (a view keeps to its own part of the sheet)
+  const within = (view, f) => {
+    for (const g of [col, mat]) {
+      g.save();
+      g.beginPath();
+      if (view === 'side') g.rect(0, 0, w, h); else g.rect(view === 'rear' ? 0 : w / 2, h, 2 * HW * PX, h);
+      g.clip();
+      g.lineJoin = 'round';
+      f(g);
+      g.restore();
+    }
+  };
+  const flat = (rough, glass) => `rgb(${Math.round(rough * 255)},0,${glass ? 255 : 0})`;
+  const P = {
+    W: T.W,
+    fill(view, pts, color, rough, soft = false, glass = false) {
+      within(view, (g) => {
+        g.fillStyle = g === col ? color : flat(rough, glass);
+        trace(g, view, pts, true, soft);
+        g.fill();
+      });
+    },
+    /** Tinted glass, lighter towards the top (y0 to y1). */
+    glass(view, pts, [hi, mid, lo], y0, y1, soft = false) {
+      const c = col.createLinearGradient(0, Y(view, y1), 0, Y(view, y0));
+      c.addColorStop(0, hi);
+      c.addColorStop(0.5, mid);
+      c.addColorStop(1, lo);
+      P.fill(view, pts, c, 0.05, soft, true);
+    },
+    outline(view, pts, color, width, soft = false) {
+      within(view, (g) => {
+        g.strokeStyle = g === col ? color : flat(0.35, false);
+        g.lineWidth = 2 * width * PX;
+        trace(g, view, pts, true, soft);
+        g.stroke();
+      });
+    },
+    line(view, pts, color, width, soft = false) {
+      within(view, (g) => {
+        if (g === mat) return;
+        g.strokeStyle = color;
+        g.lineWidth = width * PX;
+        trace(g, view, pts, false, soft);
+        g.stroke();
+      });
+    },
+    ring(x, y, rad, color, width) {
+      within('side', (g) => {
+        if (g === mat) return;
+        g.strokeStyle = color;
+        g.lineWidth = width * PX;
+        g.beginPath();
+        g.arc(X('side', x), Y('side', y), rad * PX, Math.PI * 0.98, Math.PI * 2.02);
+        g.stroke();
+      });
+    },
+  };
+  return P;
+}
+
 /** The plate rectangles in projected texture space, for the shader. */
 function plateRects(T) {
-  const { hyU: hy, tyU: ty } = lampLines(T);
+  const { hyU: hy, tyU: ty } = lampLines(T), [rear, front] = T.far ? T.far.plates : [PLATE.rear(ty), PLATE.front(hy)];
   const rect = (x0, x1, yTop) => new THREE.Vector4(x0, (yTop - 0.115) / (2 * SH), x1, yTop / (2 * SH));
   return {
-    rear: rect((-0.26 + HW) / SW, (0.26 + HW) / SW, PLATE.rear(ty)),
-    front: rect(0.5 + (-0.26 + HW) / SW, 0.5 + (0.26 + HW) / SW, PLATE.front(hy)),
+    rear: rect((-0.26 + HW) / SW, (0.26 + HW) / SW, rear),
+    front: rect(0.5 + (-0.26 + HW) / SW, 0.5 + (0.26 + HW) / SW, front),
   };
 }
 
@@ -494,7 +652,7 @@ function paintLamps(T, sig) {
   e.fillStyle = '#000';
   e.fillRect(0, 0, e.canvas.width, e.canvas.height);
   e.setTransform(k, 0, 0, k, 0, 0);
-  const { hyU: hy, tyU: ty } = lampLines(T), { F, R } = lampSpec(sig, T.W);
+  const { hyU: hy, tyU: ty } = lampLines(T), { F, R } = lampSpec(sig, T.W, T.far);
   const RX = (x) => (x + HW) * PX, FX = (x) => (x + HW) * PX + w / 2, ry = (y) => 2 * h - y * PX;
   const sx = (z) => (z + SW / 2) * PX, sy = (y) => h - y * PX;
   const CODE = { tail: '#ff0000', ind: '#00ff00', head: '#0000ff', drl: '#00ffff' };
@@ -570,10 +728,10 @@ function paintLamps(T, sig) {
     e.fill();
   }
   // side repeater on the front wing
-  const rz = -(T.len / 2 - 1.05);
+  const [rx, ry1] = repeater(T), rz = rx - T.len / 2;
   e.fillStyle = CODE.ind;
   e.beginPath();
-  e.roundRect(sx(rz - 0.04), sy(0.795), 0.08 * PX, 0.03 * PX, 3);
+  e.roundRect(sx(rz - 0.04), sy(ry1 + 0.015), 0.08 * PX, 0.03 * PX, 3);
   e.fill();
   return e;
 }
@@ -627,7 +785,7 @@ function carTextures(variant, sig) {
 /** Paint every body and lamp mask now, so nothing is painted while driving. */
 export function paintAllCars(sigs) {
   const out = [];
-  for (const variant of NEW_CAR_VARIANTS) for (const sig of variant === 'caravan' ? ['std'] : sigs) {
+  for (const variant of [...NEW_CAR_VARIANTS, ...FAR_CARS]) for (const sig of variant === 'caravan' ? ['std'] : sigs) {
     const t = carTextures(variant, sig);
     out.push(t.col, t.mat, t.emi);
   }
@@ -642,18 +800,26 @@ const GLSL = `
 uniform sampler2D tCol, tEmi, tMat, tPlate;
 uniform float uHead, uDrl, uTint, uSmoked, uLowRim;
 uniform vec4 uArch, uPlateR, uPlateF;
+uniform vec3 uCut; uniform vec2 uArchY; uniform float uDisc; // (F-48: which way a face is painted from, how high an arch is open, a smooth front disc)
 uniform vec3 uTailC, uIndC, uHeadC, uDrlC;
 varying vec3 vP, vN; varying float vPart, vSide; varying vec2 vWUV; varying vec4 vLamp;
 vec4 cC; vec4 cE; vec3 cM; float cR; float cLens; vec4 cLamp;
 bool inRect(vec2 uv, vec4 r) { return uv.x > r.x && uv.x < r.z && uv.y > r.y && uv.y < r.w; }
 void project() {
   vec3 n = normalize(vN), a = abs(n); vec2 uv = vec2(-1.);
+  // (how fast the place on the sheet changes follows from the place on the body, not from uv: where the
+  // painting goes over from the side to the front, uv jumps, and the blurriest mip would draw a dotted line)
+  vec3 dx = dFdx(vP), dy = dFdy(vP);
+  bool flank = true;
   if (a.x > .62 && !(a.z > .6)) uv = vec2((vP.z + ${(SW / 2).toFixed(2)}) / ${SW.toFixed(2)}, .5 + vP.y / ${SH.toFixed(2)} * .5);
-  else if (n.z > .2) uv = vec2((vP.x + ${HW.toFixed(2)}) / ${SW.toFixed(2)}, vP.y / ${SH.toFixed(2)} * .5);
-  else if (n.z < -.28) uv = vec2(.5 + (-vP.x + ${HW.toFixed(2)}) / ${SW.toFixed(2)}, vP.y / ${SH.toFixed(2)} * .5);
+  else if (n.z > uCut.y) { flank = false; uv = vec2((vP.x + ${HW.toFixed(2)}) / ${SW.toFixed(2)}, vP.y / ${SH.toFixed(2)} * .5); }
+  else if (n.z < -uCut.x) { flank = false; uv = vec2(.5 + (-vP.x + ${HW.toFixed(2)}) / ${SW.toFixed(2)}, vP.y / ${SH.toFixed(2)} * .5); }
+  else if (uCut.z > .5) uv = vec2((vP.z + ${(SW / 2).toFixed(2)}) / ${SW.toFixed(2)}, .5 + vP.y / ${SH.toFixed(2)} * .5);
   cE = vec4(0., 0., 0., 1.); cM = vec3(.3, 0., 0.); cC = vec4(0.); cR = .3;
   if (uv.x < 0.) return;
-  cC = texture2D(tCol, uv); cE = texture2D(tEmi, uv); cM = texture2D(tMat, uv).rgb; cR = cM.r;
+  const vec2 k = vec2(1. / ${SW.toFixed(2)}, .5 / ${SH.toFixed(2)});
+  vec2 gx = (flank ? dx.zy : dx.xy) * k, gy = (flank ? dy.zy : dy.xy) * k;
+  cC = textureGrad(tCol, uv, gx, gy); cE = textureGrad(tEmi, uv, gx, gy); cM = textureGrad(tMat, uv, gx, gy).rgb; cR = cM.r;
   bool rp = inRect(uv, uPlateR), fp = inRect(uv, uPlateF);
   if (rp || fp) {
     vec4 r = rp ? uPlateR : uPlateF; vec2 l = (uv - r.xy) / (r.zw - r.xy);
@@ -684,6 +850,9 @@ export function carMaterial(variant, low, sig, { tint = false, color = 0xffffff,
     uLowRim: { value: low ? 1 : 0 },
     uLow: { value: T.lowY },
     uArch: { value: new THREE.Vector4(T.wf, T.wb, T.archY, T.archR) },
+    uCut: { value: new THREE.Vector3(...(T.far ? T.far.cut : [0.28, 0.2, 0])) },
+    uArchY: { value: new THREE.Vector2(...(T.far ? T.far.arch : [9, 9])) },
+    uDisc: { value: (T.far && T.far.disc) || 0 },
     uPlateR: { value: tx.plates.rear },
     uPlateF: { value: tx.plates.front },
     uTailC: { value: new THREE.Color(0xff1a0a) },
@@ -738,9 +907,11 @@ if (vPart > .5 && vPart < 1.5) { // wheel: tyre, and an alloy on the cap
     cR = .35;
   }
   cC = vec4(c, 1.);
-} else if (vPart > 1.5 && vPart < 2.5) { cC = vec4(.006, .007, .008, 1.); cR = .9; }
+  if (uDisc > .5 && vP.z < 0. && d < .8) { cC = d < .74 ? vec4(0.) : vec4(.02, .02, .02, 1.); cR = .3; }
+} else if (vPart > 3.5) { cC = vec4(.3, .012, .01, 1.); cR = .1; cLamp = vec4(1., 0., 0., 0.); }
+else if (vPart > 1.5 && vPart < 2.5) { cC = vec4(.006, .007, .008, 1.); cR = .9; }
 else if (vPart < .5) {
-  if (abs(vP.x) > .45 && (distance(vP.zy, vec2(uArch.x, uArch.z)) < uArch.w || distance(vP.zy, vec2(uArch.y, uArch.z)) < uArch.w)) discard;
+  if (abs(vP.x) > .45 && ((vP.y < uArchY.x && distance(vP.zy, vec2(uArch.x, uArch.z)) < uArch.w) || (vP.y < uArchY.y && distance(vP.zy, vec2(uArch.y, uArch.z)) < uArch.w))) discard;
   project();
   // the dark housing round a lamp, then the lens itself
   float hous = clamp((1. - cE.a) * 2., 0., 1.);

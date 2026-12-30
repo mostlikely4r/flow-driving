@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { VARIANTS } from './variants.js';
 import { pickWeighted } from './util.js';
 import { NEW_CAR_VARIANTS, makeSoloCar, carEmitters } from './carBody.js';
+import { farBody } from './farCars.js';
 import { frontKind, makeSoloWork, workEmitters, HITCH } from './workBody.js';
 
 /** Passenger cars (and the caravan's tow car) have a car body; the rest a work body. */
@@ -45,6 +46,13 @@ const JACKET = [[0x24364f, 5], [0x1c1d20, 5], [0x8c2f28, 2], [0x3f5a3c, 3], [0xc
 const TRACTOR = [[0x2a6b2c, 5], [0xa3211c, 3], [0x1d4f96, 3], [0x4d5a31, 1]];
 const TIPPER = [[0x7a2a1c, 3], [0x2f5a33, 3], [0x8a8c86, 2]];
 const TRUCK_TRAILERS = [['box', 4], ['curtain', 4], ['reefer', 2]];
+
+// F-48: the containers on the future's vans, by number plate (no draw from anyone's rng)
+const FAR_BOX = [0x2f6f9f, 0xd4d2c8, 0xb0843a, 0x5b7a58, 0x8e3f36, 0x87929a, 0x2f6f9f, 0xd4d2c8];
+/** The second paint of a van in the far land: its firm's colour if it has one. */
+export function farPaint2(variant, sig, pick, plate) {
+  return variant === 'van' && sig !== 'rack' ? FAR_BOX[plate % FAR_BOX.length] : pick.paint2 ?? pick.color;
+}
 
 /**
  * Paint and trailer picks for one vehicle: the body colour, the second paint
@@ -93,6 +101,7 @@ export function wheelState(geometry) {
 /**
  * Build a solo vehicle visual: ordinary meshes, a root group with the front body
  * (and the trailer), and `mats` whose emissiveIntensity drives the lamps.
+ * `opts.far`: the body it has in the far land (F-48), if it has one.
  */
 export function createVehicleVisual(variant, rng, opts = {}) {
   const mats = { head: lampState(), tail: lampState(), indL: lampState(), indR: lampState(), marker: lampState(), drl: lampState() };
@@ -106,11 +115,12 @@ export function createVehicleVisual(variant, rng, opts = {}) {
   if (car) {
     const low = !!opts.low && variant !== 'caravan';
     const sig = lampSig(variant, opts.lights);
-    made = makeSoloCar(variant, low, sig, { color: v.color, lamps: mats, plate, roll });
-    emFront = carEmitters(variant, low, sig);
+    const body = (opts.far && farBody(variant)) || variant;
+    made = makeSoloCar(body, low, sig, { color: v.color, lamps: mats, plate, roll });
+    emFront = carEmitters(body, low, sig);
   } else {
-    const kind = frontKind(variant, lampSig(variant, opts.lights));
-    made = makeSoloWork(kind, { color: v.color, paint2: v.paint2 ?? v.color, lamps: mats, plate, roll });
+    const sig = lampSig(variant, opts.lights), kind = frontKind(variant, sig, opts.far);
+    made = makeSoloWork(kind, { color: v.color, paint2: opts.far ? farPaint2(variant, sig, v, plate) : v.paint2 ?? v.color, lamps: mats, plate, roll });
     emFront = workEmitters(kind);
   }
   const front = made.group;

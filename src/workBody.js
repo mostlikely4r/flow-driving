@@ -27,15 +27,16 @@ const P_BODY = 0, P_WHEEL = 1, P_DARK = 2, P_PAINT = 3, P_BODY2 = 4, P_TRIM = 5,
 const P_THIGH_L = 8, P_SHIN_L = 9, P_THIGH_R = 10, P_SHIN_R = 11, P_SKIN = 12, P_HEADLAMP = 13, P_SHOE_L = 14, P_SHOE_R = 15, P_TAILLAMP = 16, P_BEACON = 17;
 
 /** The kinds drawn here: a van (plain or the bestelbus with its rack), the lorry's
- * tractor and its three trailers, the rigid lorry, and the caravan behind its car. */
-export const WORK_KINDS = ['van', 'van:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper'];
+ * tractor and its three trailers, the rigid lorry, and the caravan behind its car.
+ * `van:far`: the future's container van (F-48). */
+export const WORK_KINDS = ['van', 'van:rack', 'van:far', 'van:far:rack', 'tractor', 'rigid', 'trailer:box', 'trailer:curtain', 'trailer:reefer', 'trailer:caravan', 'bike', 'farm', 'trailer:tipper'];
 
 /** The articulation (variants.js: the crash bodies use it too, without Three.js). */
 export { HITCH };
 
-/** The kind for a vehicle's front body (cars are not drawn here). */
-export function frontKind(variant, sig) {
-  if (variant === 'van') return sig === 'rack' ? 'van:rack' : 'van';
+/** The kind for a vehicle's front body (cars are not drawn here). `far`: as it looks in the far land. */
+export function frontKind(variant, sig, far = false) {
+  if (variant === 'van') return (far ? 'van:far' : 'van') + (sig === 'rack' ? ':rack' : '');
   if (variant === 'truck') return 'tractor';
   if (variant === 'rigid') return 'rigid';
   if (variant === 'bike') return 'bike';
@@ -248,18 +249,67 @@ function buildVan(A, d, rack) {
     A.wheel(d, s * (w - 0.15), 0.34, f - 0.85, 0.34, 0.24);
     A.wheel(d, s * (w - 0.15), 0.34, r + 1.15, 0.34, 0.24);
   }
-  if (rack) {
-    // the bestelbus tells, readable from behind: a roof rack, and a ladder past the back
-    const H = 2.5, rl = 5.9 - 1.7, rz = r + rl / 2 + 0.1;
+  if (rack) buildRack(A, 5.9 - 1.7);
+}
+/** The bestelbus tells, readable from behind: a roof rack `rl` long, and a ladder past the back. */
+function buildRack(A, rl) {
+  const { r, w } = VAN;
+  {
+    const H = 2.5, rz = r + rl / 2 + 0.1;
     for (const s of [1, -1]) {
       A.box(P_TRIM, 0.06, 0.06, rl, s * (w - 0.1), H + 0.2, rz);
       for (let i = 0; i < 4; i++) A.box(P_TRIM, 0.05, 0.2, 0.05, s * (w - 0.1), H + 0.1, r + 0.2 + (i * (rl - 0.3)) / 3);
     }
     for (let i = 0; i < 4; i++) A.box(P_TRIM, 2 * w - 0.2, 0.05, 0.06, 0, H + 0.22, r + 0.2 + (i * (rl - 0.3)) / 3);
-    const ll = 5.9 - 1.6, lz = r - 0.3 + ll / 2;
+    const ll = rl + 0.1, lz = r - 0.3 + ll / 2;
     for (const lx of [0.42, 0.02]) A.box(P_CHROME, 0.05, 0.05, ll, lx, H + 0.29, lz);
     for (let i = 0; i < 10; i++) A.box(P_CHROME, 0.4, 0.03, 0.035, 0.22, H + 0.29, r - 0.2 + (i * (ll - 0.3)) / 9);
   }
+}
+
+// ---- F-48: the future's container van, at the van's size. Places are metres from the nose, as in
+// mockups/F-48-future-cars.html: a low cab with a pointed nose, a ribbed fairing over it, and a box
+// with its lower edge cut in, in a dark frame. The box takes the second paint.
+const FAR_VAN = { box: 2.14, wheels: [0.95, 4.75], wr: 0.36 };
+function buildFarVan(A, d, rack) {
+  const q0 = d.small ? d : { ...d, step: 9 }; // (from afar the long pieces need no sections in between)
+  const { f, r, w } = VAN, z = (x) => f - x, V = FAR_VAN;
+  const along = (pts) => curve(pts.map(([x, y]) => [z(x), y]).reverse());
+  const cab = along([[0, 0.72], [0.1, 0.84], [0.36, 0.97], [1.0, 1.66], [1.12, 1.71], [2.0, 1.78]]);
+  A.rbox({
+    z0: z(2.02), z1: f, w: (q) => 0.97 - 0.13 * smooth(f - 1.0, f, q), y0: (q) => 0.3 + 0.12 * smooth(f - 0.35, f, q), y1: cab,
+    rTop: 0.1, rBot: 0.06, e1: 0.1, k1: [1, 0.5, 0.5], at: [0.1, 0.36, 1.0, 1.12].map(z),
+    deform: (v) => { if (v[1] > 0.95) v[0] *= 1 - 0.2 * Math.min(1, (v[1] - 0.95) / 0.75); }, // the cab leans in
+  }, q0, P_BODY);
+  A.box(P_DARK, 1.5, 0.45, 1.5, 0, 0.55, z(1.2)); // inside the front arches
+  // the frame: under the box, behind the cab, and the beam at the back that carries the lamps
+  A.box(P_DARK, 1.86, 0.36, 3.7, 0, 0.52, z(3.95));
+  A.box(P_DARK, 1.8, 1.5, 0.16, 0, 1.2, z(2.08));
+  A.sbox({ z0: r, z1: r + 0.16, w: w - 0.04, y0: 0.33, y1: 0.67, rTop: 0.02, rBot: 0.02, e0: 0.02 }, d, P_TRIM);
+  // the box: straight above, cut in below
+  const b0 = z(5.86), b1 = z(V.box);
+  A.rbox({ z0: b0, z1: b1, w, y0: 1.0, y1: 2.44, rTop: 0.02, rBot: 0.004, e0: d.small ? 0.02 : 0, e1: d.small ? 0.02 : 0 }, q0, P_BODY2, [P_BODY2, P_PAINT2]);
+  A.rbox({
+    z0: b0, z1: b1, w, y0: 0.66, y1: 1.02, rTop: 0.004, rBot: 0.004,
+    deform: (v) => { const k = Math.max(0, 1 - (v[1] - 0.66) / 0.36); v[0] *= 1 - 0.14 * k; v[2] += (v[2] < (b0 + b1) / 2 ? 0.2 : -0.24) * k; },
+  }, q0, P_BODY2, [P_BODY2, P_PAINT2]);
+  A.sbox({ z0: r + 0.02, z1: b1 + 0.04, w: w - 0.002, y0: 2.4, y1: 2.5, rTop: 0.03, rBot: 0.02, e0: 0.02, e1: 0.02 }, d, P_CHROME); // the rail
+  // the fairing, from the box down over the cab: ribbed, with raised edges
+  const roof = along([[0.92, 1.62], [1.15, 1.8], [1.6, 1.99], [1.95, 2.33], [2.14, 2.46]]);
+  const wide = (q) => 0.94 - 0.18 * smooth(z(2.1), z(0.95), q);
+  const under = (q) => Math.min(cab(q) - 0.03, roof(q) - 0.04);
+  const steps = (d.small ? [1.15, 1.35, 1.6, 1.78, 1.95] : [1.6]).map(z);
+  A.rbox({ z0: z(2.14), z1: z(0.92), w: wide, y0: under, y1: roof, rTop: 0.02, rBot: 0.01, at: steps }, q0, P_CHROME);
+  for (const s of [1, -1]) {
+    if (d.small) A.rbox({
+      z0: z(2.14), z1: z(0.96), w: 0.035, y0: under, y1: (q) => roof(q) + 0.06, rTop: 0.02, rBot: 0.01, at: steps,
+      deform: (v) => { v[0] += s * (wide(v[2]) - 0.03); },
+    }, d, P_CHROME);
+    A.sbox({ z0: z(1.3), z1: z(1.18), w: 0.09, y0: 1.08, y1: 1.32, rTop: 0.03, rBot: 0.03, e0: 0.02, e1: 0.03, x: s * (w + 0.06) }, d, P_TRIM); // mirror
+    V.wheels.forEach((x) => A.wheel(d, s * (w - 0.17), V.wr, z(x), V.wr, 0.24));
+  }
+  if (d.small) for (const x of [1.25, 1.45, 1.65, 1.8, 1.93, 2.05]) A.box(P_TRIM, 2 * wide(z(x)) - 0.16, 0.02, 0.03, 0, roof(z(x)) + 0.004, z(x));
+  if (rack) buildRack(A, 3.55);
 }
 
 // ---- a lorry's cab, its front at fz (the tractor's and the rigid's)
@@ -437,6 +487,7 @@ export function workGeometry(kind, lod) {
   if (geoCache.has(key)) return geoCache.get(key);
   const A = new Acc(), d = LOD[lod];
   if (kind === 'van' || kind === 'van:rack') buildVan(A, d, kind === 'van:rack');
+  else if (kind.startsWith('van:far')) buildFarVan(A, d, kind === 'van:far:rack');
   else if (kind === 'tractor') buildTractor(A, d);
   else if (kind === 'rigid') buildRigid(A, d);
   else if (kind === 'trailer:caravan') buildCaravan(A, d);
@@ -477,6 +528,7 @@ const KINDS = {
   trailer: { proj: [-12.5, 13.9, 4.1, 1.35], PX: 60, arch: [99, 99, 0, 0], rim: [0.6, 0.61, 0.63], front: 1.2, rear: -12.35 },
   caravan: { proj: [-7.3, 7.4, 2.7, 1.2], PX: 100, arch: [-4.3, 99, 0.33, 0.38], rim: [0.45, 0.46, 0.48], front: -1.25, rear: -7.15 },
 };
+KINDS['van:far'] = KINDS['van:far:rack'] = { ...KINDS.van, arch: [VAN.f - FAR_VAN.wheels[0], VAN.f - FAR_VAN.wheels[1], FAR_VAN.wr, 0.43], rim: [0.42, 0.45, 0.47] };
 KINDS.bike = { proj: [-1, 2, 2, 0.4], PX: 32, arch: [99, 99, 0, 0], rim: [0.5, 0.5, 0.5], front: 0.46, rear: -0.78 };
 KINDS.farm = { proj: [-2.3, 4.6, 3.0, 1.1], PX: 90, arch: [99, 99, 0, 0], rim: [0.62, 0.5, 0.06], front: 2.05, rear: -2.2 };
 KINDS['trailer:tipper'] = { proj: [-6.7, 6.8, 2.6, 1.25], PX: 60, arch: [99, 99, 0, 0], rim: [0.5, 0.42, 0.08], front: -1.0, rear: -6.6 };
@@ -521,6 +573,15 @@ function sideMarkers(zA, zB, step, y) {
   return out;
 }
 function lampsOf(kind) {
+  if (kind.startsWith('van:far')) {
+    return [
+      L('head', 'front', 0.5, 0.6, 0.44, 0.145, [[0.5, 0.6, 1]]),
+      L('ind', 'front', 0.79, 0.6, 0.12, 0.145, [[0.79, 0.6, 0.8]]),
+      L('tail', 'rear', 0.75, 0.5, 0.36, 0.24, [[0.66, 0.5, 0.8], [0.83, 0.5, 0.8]]),
+      L('ind', 'rear', 0.48, 0.5, 0.15, 0.24, [[0.48, 0.5, 0.85]]),
+      L('ind', 'side', VAN.f - 1.65, 0.8, 0.08, 0.035, [], { sideEm: 0.5 }),
+    ];
+  }
   if (kind.startsWith('van')) {
     return [
       L('head', 'front', 0.68, 0.92, 0.42, 0.15, [[0.68, 0.92, 1]]),
@@ -724,6 +785,33 @@ function paintVan(S, rack) {
   S.plate('rear', 0.5);
 }
 
+function paintFarVan(S) {
+  const z = (x) => VAN.f - x, pts = (list) => list.map(([x, y]) => [z(x), y]);
+  const pane = (view, list, edge) => {
+    S.fill(S.P(view, edge), FRAME, 0.35);
+    S.fill(S.P(view, list), '#2a4654', 0.04, { glass: true });
+  };
+  // ---- side: a quarter window under the windscreen's slope, the door's and one behind it
+  pane('side', pts([[0.98, 1.03], [1.23, 1.54], [1.37, 1.54], [1.37, 1.06]]), pts([[0.93, 1.0], [1.21, 1.57], [1.4, 1.57], [1.4, 1.03]]));
+  pane('side', pts([[1.53, 1.08], [1.53, 1.54], [1.85, 1.54], [1.85, 1.1]]), pts([[1.5, 1.05], [1.5, 1.57], [1.88, 1.57], [1.88, 1.07]]));
+  S.line('side', pts([[1.45, 1.66], [1.45, 0.98], [1.38, 0.42]]), 'rgba(0,0,0,.7)', 0.012);
+  S.line('side', pts([[0.1, 0.84], [0.9, 0.91], [2.0, 0.95]]), 'rgba(0,0,0,.45)', 0.014);
+  S.fill(S.R('side', z(1.8), 0.99, z(1.64), 1.02, 0.01), '#22282b', 0.3);
+  // the box: quiet panels, and the fold where its edge is cut in
+  for (let x = 3.05; x < 5.6; x += 0.92) S.line('side', pts([[x, 1.02], [x, 2.4]]), 'rgba(0,0,0,.16)', 0.012);
+  S.line('side', pts([[2.14, 1.01], [5.86, 1.01]]), 'rgba(0,0,0,.4)', 0.014);
+  // ---- front: one wide windscreen, a slim bar in the middle
+  pane('front', [[-0.8, 1.02], [0.8, 1.02], [0.68, 1.58], [-0.68, 1.58]], [[-0.85, 0.98], [0.85, 0.98], [0.72, 1.62], [-0.72, 1.62]]);
+  S.fill(S.R('front', -0.03, 1.0, 0.03, 1.6), '#b9c2c6', 0.3);
+  S.fill(S.R('front', -0.96, 0.3, 0.96, 0.36), DARKP, 0.6);
+  S.plate('front', 0.38);
+  // ---- rear: two doors and their handles; the lamps and the plate are on the beam under them
+  S.line('rear', [[0, 0.68], [0, 2.4]], 'rgba(0,0,0,.75)', 0.014);
+  S.line('rear', [[-1, 1.01], [1, 1.01]], 'rgba(0,0,0,.4)', 0.014);
+  for (const s of [1, -1]) S.fill(S.R('rear', s * 0.08, 1.3, s * 0.12, 1.7, 0.02), '#c9cfd1', 0.3);
+  S.plate('rear', 0.44);
+}
+
 function paintCab(S, fz, w) {
   // ---- side: the door with its window, the steps under it, a grab handle
   const lean = (y) => 0.2 * ((y - 2.2) / 1.65) ** 1.4;
@@ -848,7 +936,8 @@ function texOf(ctx, srgb) {
 function workTextures(kind) {
   if (texCache.has(kind)) return texCache.get(kind);
   const S = new Sheet(kind);
-  if (kind.startsWith('van')) paintVan(S, kind === 'van:rack');
+  if (kind.startsWith('van:far')) paintFarVan(S);
+  else if (kind.startsWith('van')) paintVan(S, kind === 'van:rack');
   else if (kind === 'tractor') paintCab(S, 3.05, 1.24);
   else if (kind === 'rigid') paintRigid(S);
   else if (kind === 'trailer:caravan') paintCaravan(S);
@@ -883,12 +972,18 @@ vec4 cC; vec4 cE; vec3 cM; bool cPlate; float wRough, wMetal;
 bool inRect(vec2 uv, vec4 r) { return uv.x > r.x && uv.x < r.z && uv.y > r.y && uv.y < r.w; }
 void project() {
   vec3 n = normalize(vN), a = abs(n); vec2 uv = vec2(-1.);
-  if (a.x > .62 && a.z < .6) uv = vec2((vP.z - uProj.x) / uProj.y, .5 + vP.y / uProj.z * .5);
+  // (as in carBody.js: how fast the place on the sheet changes follows from the place on the body, not from uv: where the
+  // painting goes over from the side to the front, uv jumps, and the blurriest mip would draw a dotted line)
+  vec3 dx = dFdx(vP), dy = dFdy(vP);
+  bool flank = a.x > .62 && a.z < .6;
+  if (flank) uv = vec2((vP.z - uProj.x) / uProj.y, .5 + vP.y / uProj.z * .5);
   else if (n.z > .2) uv = vec2(.5 + (vP.x + uProj.w) / (4. * uProj.w), vP.y / uProj.z * .5);
   else if (n.z < -.28) uv = vec2((-vP.x + uProj.w) / (4. * uProj.w), vP.y / uProj.z * .5);
   cC = vec4(0.); cE = vec4(0., 0., 0., 1.); cM = vec3(.45, 0., 0.); cPlate = false;
   if (uv.x < 0. || uv.y > 1. || uv.y < 0.) return;
-  cC = texture2D(tCol, uv); cE = texture2D(tEmi, uv); cM = texture2D(tMat, uv).rgb;
+  vec2 k = vec2(flank ? 1. / uProj.y : .25 / uProj.w, .5 / uProj.z);
+  vec2 gx = (flank ? dx.zy : dx.xy) * k, gy = (flank ? dy.zy : dy.xy) * k;
+  cC = textureGrad(tCol, uv, gx, gy); cE = textureGrad(tEmi, uv, gx, gy); cM = textureGrad(tMat, uv, gx, gy).rgb;
   bool rp = inRect(uv, uPlateR), fp = inRect(uv, uPlateF);
   if (rp || fp) {
     vec4 r = rp ? uPlateR : uPlateF; vec2 l = (uv - r.xy) / (r.zw - r.xy);

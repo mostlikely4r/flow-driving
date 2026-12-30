@@ -1,6 +1,6 @@
 // F-48 Toekomstflitsen: what must hold however the promised world grows.
 //
-//  1. The sim never knows. No sim module may reach a future module through its
+//  1. The sim never knows. No sim module may reach a future module (src/future*, src/far*) through its
 //     imports, and none may read CONFIG.world or CONFIG.future.
 //  2. The guideway stays out of the way (slice 1b, rule 4 in the spec): below
 //     2.6 m only inside the barrier's footprint, 2.6 m over the left lane, 4.3 m
@@ -85,7 +85,7 @@ while (queue.length) {
     const spec = m[1];
     if (!spec.startsWith('.')) continue;
     const target = rel(resolve(ROOT, dirname(file), spec));
-    if (/^src\/future/.test(target)) {
+    if (/^src\/(future|far)/.test(target)) {
       fail(`${file} imports ${target}`);
       continue;
     }

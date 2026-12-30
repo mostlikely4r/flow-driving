@@ -31,16 +31,6 @@ Strong: new shader work, judged by eye.
 
 Strong: judged by eye, and what it costs per frame is still unknown.
 
-## Q-63 · The tunnel to the future, slice 2A: everyday cars, yours too · build
-- state: in progress
-- who: strong
-- after: Q-62
-- backlog: F-48
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-29
-
-Strong: car bodies and a cockpit, judged by eye. Drawings first (mockups/F-48-future-cars.html); no 3D before the user says yes to them.
-
 ## Q-70 · The tunnel to the future, slice 2B: trucks, caravans, campers · spec
 - state: queued
 - who: pair
@@ -230,6 +220,17 @@ Destination, navigation (F-33), arriving, and the logbook in plain words (F-71).
 Tier pair: this sets the shape of a whole drive.
 
 ## Done
+
+## Q-63 · The tunnel to the future, slice 2A: everyday cars, yours too · build
+- state: done
+- done: 2026-12-30
+- who: strong
+- after: Q-62
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Strong: car bodies and a cockpit, judged by eye, from drawings the user said yes to (mockups/F-48-future-cars.html).
 
 ## Q-59 · Crash, slice 1: your own crash · build
 - state: done

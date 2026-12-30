@@ -24,7 +24,8 @@ import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleIns
 import { createVehicleVisual, setLayerRecursive } from './vehicles.js';
 import { VARIANTS } from './variants.js';
 import { setMaxAnisotropy, matrixTexture } from './textures.js';
-import { paintAllCars, carMaterial, carGeometry, contactShadowMaterial, contactShadowGeometry, CAR_SIGS } from './carBody.js';
+import { makeFarCockpit } from './farCockpit.js';
+import { paintAllCars, makeSoloCar, carEmitters, carMaterial, carGeometry, contactShadowMaterial, contactShadowGeometry, CAR_SIGS } from './carBody.js';
 import { paintAllWork, workMaterial, workGeometry } from './workBody.js';
 import { MSI, gantryS } from './msi.js';
 import { ClosureView } from './closureView.js';
@@ -177,6 +178,14 @@ tintGround(CONFIG.world);
 const player = new Player(road);
 const rngP = mulberry32(99);
 const playerVis = createVehicleVisual('estate', rngP, { color: 0x23344d });
+// F-48: the same car as it is in the far land, on the same springs, lamps and wheels. Both are there
+// from the start, so the change at the end of a tunnel costs nothing (`wearWorld`).
+const nowParts = [...playerVis.front.children], nowEm = playerVis.emFront;
+const farVis = (() => {
+  const made = makeSoloCar('far:estate', false, 'std', { color: 0x23344d, lamps: playerVis.mats, roll: playerVis.wheels.roll });
+  playerVis.front.add(made.group);
+  return { front: made.group, frontMat: made.material, emFront: carEmitters('far:estate', false, 'std') };
+})();
 setLayerRecursive(playerVis.root, LAYER_SELF);
 scene.add(playerVis.root);
 
@@ -248,8 +257,11 @@ function updateStreetLamps(night, dusk) {
 }
 
 // ---------------------------------------------------------------- cockpit interior
-const cockpit = new THREE.Group();
+// `cockpit` holds what is the same in both worlds (mirrors, wipers, a cracked screen), `cabin` today's
+// interior and `farCabin` the far land's (farCockpit.js).
+const cockpit = new THREE.Group(), cabin = new THREE.Group(), farCabin = makeFarCockpit();
 playerVis.front.add(cockpit);
+cockpit.add(cabin, farCabin.group);
 const steeringWheel = new THREE.Group();
 let dashCanvas, dashCtx, dashTex;
 {
@@ -258,14 +270,14 @@ let dashCanvas, dashCtx, dashTex;
   const lining = new THREE.MeshStandardMaterial({ color: 0x45464a, roughness: 1 });
   const dash = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.6, 0.6), soft);
   dash.position.set(0, 0.69, 1.08);
-  cockpit.add(dash);
+  cabin.add(dash);
   const dashTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 0.4), dark);
   dashTop.position.set(0, 0.995, 1.15);
   dashTop.rotation.x = 0.12;
-  cockpit.add(dashTop);
+  cabin.add(dashTop);
   const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.2), dark);
   binnacle.position.set(0.37, 1.04, 0.86);
-  cockpit.add(binnacle);
+  cabin.add(binnacle);
   const header = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.2), dark);
   header.position.set(0, 1.405, 0.5);
   // pillars, doors (box between two points)
@@ -275,27 +287,27 @@ let dashCanvas, dashCtx, dashTex;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, len, d), m);
     mesh.position.copy(A).add(B).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
-    cockpit.add(mesh);
+    cabin.add(mesh);
   };
   for (const sx of [1, -1]) {
     beam([sx * 0.76, 1.0, 1.26], [sx * 0.67, 1.42, 0.42], 0.07, 0.1, dark); // A pillar
     beam([sx * 0.84, 0.95, -0.85], [sx * 0.76, 1.42, -0.8], 0.06, 0.16, soft); // B pillar
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 2.3), soft);
     door.position.set(sx * 0.86, 0.75, 0.1);
-    cockpit.add(door);
+    cabin.add(door);
     const sill = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 2.3), dark);
     sill.position.set(sx * 0.84, 0.97, 0.1);
-    cockpit.add(sill);
+    cabin.add(sill);
   }
   const floor = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 2.6), dark);
   floor.position.set(0, 0.32, -0.1);
-  cockpit.add(floor);
-  cockpit.add(header);
+  cabin.add(floor);
+  cabin.add(header);
   // (to the tailgate's header and no further: the cockpit layer shows in the
   // chase view too, and a longer liner stuck out behind the roof)
   const liner = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.02, 2.62), lining);
   liner.position.set(0, 1.42, -0.69);
-  cockpit.add(liner);
+  cabin.add(liner);
 
   // The back half of the estate, for looking over your shoulder or straight
   // back (B): the seats, the rear doors, the C and D pillars, the boot and the
@@ -306,7 +318,7 @@ let dashCanvas, dashCtx, dashTex;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x, y, z);
     mesh.rotation.x = rx;
-    cockpit.add(mesh);
+    cabin.add(mesh);
     return mesh;
   };
   // front seats: the passenger's in full; yours without its headrest (your
@@ -357,7 +369,7 @@ let dashCanvas, dashCtx, dashTex;
   );
   panel.position.set(0.37, 0.955, 0.765);
   panel.rotation.set(0.3, Math.PI, 0);
-  cockpit.add(panel);
+  cabin.add(panel);
   // steering wheel
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.022, 10, 36), dark);
   steeringWheel.add(rim);
@@ -374,14 +386,14 @@ let dashCanvas, dashCtx, dashTex;
   col.position.set(0.37, 0.78, 0.5);
   col.rotation.set(0.45, Math.PI, 0);
   col.add(steeringWheel);
-  cockpit.add(col);
+  cabin.add(col);
 }
 // F-24: wipers and the drops on the glass, only in the rain
 const wipers = createWipers();
 cockpit.add(wipers.group);
 setLayerRecursive(cockpit, LAYER_COCKPIT);
 
-const crashView = new CrashView({ scene, scenery, playerVis, cockpit, layers: { self: LAYER_SELF, cockpit: LAYER_COCKPIT } }); // F-70
+const crashView = new CrashView({ scene, scenery, playerVis, farVis, cockpit, layers: { self: LAYER_SELF, cockpit: LAYER_COCKPIT } }); // F-70
 
 // ---------------------------------------------------------------- mirrors
 const mres = CONFIG.mirrorRes;
@@ -649,6 +661,19 @@ const lookWorld = () => (inFar() ? otherWorld(CONFIG.world) : CONFIG.world);
 const lookRain = () => CONFIG.rain && !inFar();
 let homeMode = null;
 
+/** F-48: your own car and its seat, and the bodies of the others, as the land you are in has them. */
+function wearWorld() {
+  const far = lookWorld() === 'promised';
+  view.world = CONFIG.world;
+  for (const o of nowParts) o.visible = !far;
+  farVis.front.visible = far;
+  playerVis.emFront = far ? farVis.emFront : nowEm;
+  cabin.visible = !far;
+  farCabin.group.visible = far;
+  crashView.wear(far);
+  dashT = 0; // (its figures are drawn this very frame)
+}
+
 function applyTime(home = homeMode) {
   homeMode = home;
   const m = (mode = inFar() ? 'day' : home);
@@ -669,6 +694,7 @@ function applyTime(home = homeMode) {
   glow.mat.uniforms.uFade.value = m === 'night' ? 1 / 2600 : 1 / 900;
   spray.setMode(m);
 }
+let dashT = 0; // until the dash is drawn again
 let tunnelView = null; // (made below, once there is a world to look at)
 applyTime(CONFIG.timeOfDay);
 
@@ -690,6 +716,7 @@ function applyLook() {
   hud.setWorld(CONFIG.world);
   tintGround(lookWorld());
   streetLampColor(lookWorld());
+  wearWorld();
 }
 applyWeather(CONFIG.rain);
 hud.setView(VIEW_NAMES[VIEWS[viewIdx]]);
@@ -709,6 +736,7 @@ function applyWorld(w) {
   hud.setWorld(w);
   tintGround(lookWorld());
   streetLampColor(lookWorld());
+  wearWorld();
 }
 
 /** The flits: a short white flash, so the swap and the rebuild happen out of sight. */
@@ -736,6 +764,7 @@ function swapWorld(w) {
   }, 80);
 }
 
+wearWorld();
 // prebuild nearby scenery
 scenery.update(player.s, 999);
 if (CONFIG.tunnels) {
@@ -1174,8 +1203,16 @@ function handlePresses(pad) {
 }
 
 // ---------------------------------------------------------------- dashboard canvas
-let dashT = 0;
 function drawDash() {
+  if (farCabin.group.visible) {
+    const blink = blinkPhase(), p = player, on = (way) => (p.ind === way || p.hazard) && blink;
+    farCabin.draw({
+      kmh: p.speedKmh, limit: playerLimit(sim), gear: p.reversing ? 'R' : `D${p.gear}`, rpm: Math.min(1, p.rpm / 6500), cc: p.cc, acc: CONFIG.adaptiveCruise,
+      gap: p.leader && p.vAlong > 10 / 3.6 && p.leaderGap < 250 ? p.leaderGap / p.vAlong : null, // (as the panel in the corner: hud.js)
+      left: on(-1), right: on(1), high: p.highBeam && p.lightsOn, over: isOver(), night: mode !== 'day' && mode !== 'grey',
+    });
+    return;
+  }
   const g = dashCtx;
   g.fillStyle = '#050607';
   g.fillRect(0, 0, 512, 160);
@@ -1411,7 +1448,7 @@ function frame(now) {
   playerVis.wheels.roll.y = player.wheelAngle;
   if (sim.crash && sim.crash.me && sim.crash.me.body.lock > 0.5) playerVis.wheels.roll.x = lastRoll; // (blocked wheels do not turn)
   lastRoll = playerVis.wheels.roll.x;
-  steeringWheel.rotation.z = -player.steerVis * 1.6;
+  steeringWheel.rotation.z = farCabin.grips.rotation.z = -player.steerVis * 1.6;
   // The real lights stay weak so a white van ahead isn't blown out; the road
   // itself is lit by a ground beam below and the retroreflective lines.
   // A real dipped beam has a sharp cut-off: close behind a car it only lights

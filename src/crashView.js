@@ -7,6 +7,7 @@ import { Bent } from './crashDents.js';
 import { Smoke, Bits, Marks, bumper, plate } from './crashDebris.js';
 import { bodiesOf } from './crash.js';
 import { VARIANTS } from './variants.js';
+import { farBody } from './farCars.js';
 import { mulberry32, clamp } from './util.js';
 import { landH } from './land.js';
 import { pavementEdge } from './layout.js';
@@ -15,8 +16,8 @@ const LIGHT = { day: 0.95, grey: 0.62, dusk: 0.3, night: 0.07 }; // how bright d
 const MINE = 0x23344d;
 
 export class CrashView {
-  /** `layers`: { self, cockpit }: your own car from outside, and what you see from the seat. */
-  constructor({ scene, scenery, playerVis, cockpit, layers }) {
+  /** `layers`: { self, cockpit }: your own car from outside, and what you see from the seat. `farVis`: your car in the far land (F-48). */
+  constructor({ scene, scenery, playerVis, farVis, cockpit, layers }) {
     Object.assign(this, { scene, scenery, playerVis, layers });
     this.smoke = new Smoke();
     this.bits = new Bits(scene);
@@ -24,9 +25,13 @@ export class CrashView {
     scene.add(this.smoke.mesh, this.marks.mesh);
     this.rail = new RailBend(scene, scenery);
     // your own car can bend from the start: it looks the same until it does
-    this.bent = new Bent(playerVis, bodiesOf('estate').list[0], 'estate');
-    this.bent.bonnet.layers.set(layers.cockpit);
-    this.bent.bonnet.visible = false;
+    const mine = bodiesOf('estate').list[0];
+    this.bents = [new Bent(playerVis, mine, 'estate'), new Bent(farVis, mine, 'far:estate')];
+    for (const { bonnet } of this.bents) {
+      bonnet.layers.set(layers.cockpit);
+      bonnet.visible = false;
+    }
+    this.bent = this.bents[0]; // the body you wear
     this.screen = crackedScreen();
     this.screen.visible = false;
     this.screen.layers.set(layers.cockpit);
@@ -37,6 +42,17 @@ export class CrashView {
     this._w = {};
   }
 
+  /** F-48: your car is today's or the far land's; its dents go with it. */
+  wear(far) {
+    const was = this.bent;
+    this.bent = this.bents[far ? 1 : 0];
+    if (was === this.bent) return;
+    this.bent.body = was.body;
+    this.bent.update();
+    this.bent.bonnet.visible = was.bonnet.visible;
+    was.bonnet.visible = false;
+  }
+
   /** Draw one of everything behind the menu, so the first real hit does not wait for the graphics card. */
   warm(group) {
     const rng = mulberry32(1);
@@ -45,6 +61,10 @@ export class CrashView {
       const vis = createVehicleVisual(variant, rng, {});
       if (vis.isCar && variant !== 'caravan') new Bent(vis, bodiesOf(variant).list[0], variant);
       keep.add(vis.root);
+      if (variant !== 'van' && !farBody(variant)) continue;
+      const far = createVehicleVisual(variant, rng, { far: true });
+      if (far.isCar) new Bent(far, bodiesOf(variant).list[0], farBody(variant));
+      keep.add(far.root);
     }
     keep.add(bumper(1.8, MINE), plate('H-274-RX'));
     // (your own cracked screen and folded bonnet need shaders too)
@@ -63,9 +83,12 @@ export class CrashView {
     this.marks.clear();
     this.rail.flat();
     for (const c of [...this.cars.values()]) this.drop(c);
-    this.bent.body = bodiesOf('estate').list[0];
-    this.bent.update();
-    this.bent.bonnet.visible = this.screen.visible = false;
+    for (const b of this.bents) {
+      b.body = bodiesOf('estate').list[0];
+      b.update();
+      b.bonnet.visible = false;
+    }
+    this.screen.visible = false;
     this.off = {};
   }
 
@@ -77,7 +100,7 @@ export class CrashView {
   make(car) {
     const { drawn, veh, variant } = car, look = drawn?.look || null;
     const vis = createVehicleVisual(variant, mulberry32(veh.id * 31 + 7), {
-      color: drawn ? drawn.colors.paint.getHex() : undefined, lights: look?.lights, low: look?.low, plate: drawn?.plate ?? veh.id % 16, pick: drawn?.pick,
+      color: drawn ? drawn.colors.paint.getHex() : undefined, lights: look?.lights, low: look?.low, plate: drawn?.plate ?? veh.id % 16, pick: drawn?.pick, far: !!drawn?.far,
     });
     applyLook(vis, look);
     if (drawn?.wheels) vis.wheels.roll.copy(drawn.wheels.roll);
@@ -206,7 +229,7 @@ export class CrashView {
     const bend = all.filter((c) => c.bent || c.bends), turnOf = bend[(this.n = (this.n || 0) + 1) % bend.length];
     for (const c of all) {
       const b = c.car.body;
-      if (c === turnOf && !c.bent) c.bent = new Bent(c.vis, b, c.car.variant);
+      if (c === turnOf && !c.bent) c.bent = new Bent(c.vis, b, (c.car.drawn?.far && farBody(c.car.variant)) || c.car.variant);
       else if (c === turnOf && c.bent.update()) {
         // a bumper that came off lies on the road, the plate a little further on
         for (const [end, key] of [[1, 'x'], [-1, 'y']]) {

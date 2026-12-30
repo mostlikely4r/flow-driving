@@ -65,7 +65,7 @@ float web(vec2 q){q*=46.;vec2 i=floor(q),f=fract(q);float a=9.,b=9.;
 `;
 const HURT = `
 if (vPart < .5) {
-  vec3 n0 = normalize(vN); bool front = n0.z < -.28, back = n0.z > .2;
+  vec3 n0 = normalize(vN); bool front = n0.z < -uCut.x, back = n0.z > uCut.y;
   float glass = cM.b;
   if (glass > .5) {
     float k = front ? uCrack.x : back ? uCrack.y : vSide > 0. ? uCrack.z : uCrack.w;
@@ -92,7 +92,7 @@ if (vPart < .5) {
 }
 `;
 
-/** Make a solo car visual (vehicles.js) bendable. */
+/** Make a solo car visual (vehicles.js) bendable. `variant`: its body, today's or a far one (F-48). */
 export class Bent {
   constructor(vis, body, variant) {
     this.body = body;
@@ -109,8 +109,8 @@ export class Bent {
     this.mesh.geometry = g;
     this.mesh.frustumCulled = false;
     this.flat = this.normals(false);
-    this.out = new THREE.Vector4();
-    this.crack = new THREE.Vector4();
+    this.out = new THREE.Vector4(0, 0, 0, 0); // (its own default ends in a 1: a broken lamp on a whole car)
+    this.crack = new THREE.Vector4(0, 0, 0, 0);
     this.bare = new THREE.Vector2();
     this.hitF = new THREE.Vector2(0, 1.12);
     this.was = 0;
@@ -215,7 +215,7 @@ export class Bent {
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], k = part[i], j = i * 3;
       if (k === WHEEL) {
         // a wheel moves as a whole, and points where the bent wing pushes it
-        const wx = Math.sign(x) * (hw - 0.13), wz = z > 0 ? -T.wf : -T.wb;
+        const wx = Math.sign(x) * (hw - (T.far ? T.far.inset : 0.13)), wz = z > 0 ? -T.wf : -T.wb;
         at(Math.sign(x) * hw * 0.9, 0.5, wz, 0, k, o);
         const toe = clamp((o[2] * (z > 0 ? -1 : 1) * 0.9 + Math.abs(o[0]) * 1.4) * Math.sign(x), -0.45, 0.45) * (z > 0 ? 1 : 0.4), c = Math.cos(toe), s = Math.sin(toe), rx = x - wx, rz = z - wz;
         this.off[j] = clamp(o[0], -0.14, 0.14) + rx * c + rz * s - rx;
