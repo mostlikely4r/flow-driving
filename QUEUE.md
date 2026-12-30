@@ -42,7 +42,7 @@ Cheap: formulas, limits and what to try in which order are written out, and a ne
 Strong: a large building with people, judged by eye, within a tight triangle budget.
 
 ## Q-80 · Riding the guideway, build A: the track · build
-- state: queued
+- state: in progress
 - who: cheap
 - backlog: F-89
 - plan: docs/specs/F-89-guideway.md
