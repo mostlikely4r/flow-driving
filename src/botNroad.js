@@ -330,7 +330,9 @@ export class NroadPilot {
     this.pedals(p, a, me);
 
     // ---------- where to: a point a little further on
-    const look = plan && (w.on === 'ring' || s > plan.sLine - 14 || plan.kind === 'tee') && me.v < 13 ? clamp(3 + me.v * 0.55, 4, 14) : clamp(5 + me.v * 0.75, 6, 26);
+    // (a hairpin of the high land: aimed further ahead than steerKeys counts with, it would cut over the middle)
+    const hairpin = w.on === 'nroad' && !!w.bend && w.bend.kmh <= 50 && w.bend.d < 20;
+    const look = plan && (w.on === 'ring' || s > plan.sLine - 14 || plan.kind === 'tee') && me.v < 13 ? clamp(3 + me.v * 0.55, 4, 14) : clamp(5 + me.v * 0.75, 6, hairpin ? Math.max(8, me.v) : 26);
     let to = pts[pts.length - 1];
     for (let i = k + 1; i < pts.length; i++) if (pts[i].s > s + look) {
       to = pts[i];

@@ -52,6 +52,7 @@
     "hillstest": "node tools/hillstest.js",
     "landmap": "node tools/landmap.js",
     "maptest": "node tools/maptest.js",
+    "hightest": "node tools/hightest.js",
     "slopetest": "node tools/slopetest.js"
   },
   "dependencies": {

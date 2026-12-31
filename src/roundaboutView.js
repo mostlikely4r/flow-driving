@@ -20,7 +20,7 @@ function drawCar(view, car, poseAt, me, cam, night, time, promised) {
   }
   vis.root.visible = true;
   view.inst.wear(vis, promised); // (F-48: the far land's own cars wear the future, from its junction on)
-  const pitch = Math.min(0.02, Math.max(-0.012, -(car.acc || 0) * 0.0045));
+  const pitch = Math.min(0.02, Math.max(-0.012, -(car.acc || 0) * 0.0045)) - Math.atan(q.climb || 0); // (F-48: and the slope it is on)
   TrafficView.pose(vis, q.x, q.z, q.yaw, pitch, 0, q.y);
   const phase = (time + ((car.id ?? 0) % 7) * 0.09) % 0.72;
   const blinkOn = phase < 0.38;

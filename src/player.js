@@ -625,8 +625,12 @@ export class Player {
       this.cross = 0;
     }
     // a road that climbs (F-48): along the way you point, and across it when you stand askew
-    const g = gradeOf(this.road, this.s) * this.dir;
-    if (g) {
+    const g = gradeOf(this.road, this.s) * this.dir, land = this.drive && this.drive.land;
+    if (land) {
+      // (beside a road of the high land: the land itself, both ways)
+      this.grade = (land(WHEELBASE / 2, 0) - land(-WHEELBASE / 2, 0)) / WHEELBASE;
+      this.cross = (land(0, TRACK / 2) - land(0, -TRACK / 2)) / TRACK;
+    } else if (g) {
       this.grade += g * Math.cos(errNow);
       this.cross += g * Math.sin(errNow);
     }

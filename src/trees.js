@@ -566,7 +566,7 @@ export class TreeField {
 
   /** The land moved: does a tree stand off it by now? */
   relift() {
-    if (!this.dirty && this.list.some((p) => Math.abs((this.lift ? this.lift(p.x, p.z) : 0) - p.up) > 0.15)) this.dirty = true;
+    if (!this.dirty && this.list.some((p) => !p.own && Math.abs((this.lift ? this.lift(p.x, p.z) : 0) - p.up) > 0.15)) this.dirty = true;
   }
 
   rebuild(cam) {
@@ -591,7 +591,7 @@ export class TreeField {
         const g = (0.84 + 0.3 * c) * (p.shade ?? 1);
         p.tint = [g * (0.93 + 0.2 * a), g, g * (0.86 + 0.2 * b)];
       }
-      p.up = this.lift ? this.lift(p.x, p.z) : 0;
+      p.up = this.lift && !p.own ? this.lift(p.x, p.z) : 0; // (`own`: its height is the land's already)
       at.setXYZ(i, p.x - ox, p.y + p.up, p.z - oz);
       how.setXYZW(i, p.scale, p.rot, p.shape, p.tall);
       tint.setXYZ(i, ...p.tint);

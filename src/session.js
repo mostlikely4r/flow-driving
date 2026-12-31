@@ -458,6 +458,7 @@ function startNroads(sim) {
   const net = (sim.net = new NroadNet({
     road: sim.road, seed: sim.seed ?? CONFIG.seed, onAdd: sim.traffic.onAdd, onRemove: sim.traffic.onRemove,
   }));
+  net.highLand(); // (F-48: the far land's map is read now, not as you come to its junction)
   net.wet = sim.rain;
   net.night = !!sim.traffic.night;
   net.densityScale = sim.traffic.densityScale ?? 1;
@@ -550,15 +551,22 @@ function stepAway(sim, dt, ctl) {
  * For tools and look-dev: put the car on an N-road. `path` picks the arm at each
  * node from the junction's near roundabout on ('on', 'minor', 'cross'); `s` is the
  * place on the last road (negative: metres before its end), `dir` −1 drives back.
+ * `link` puts you on that link of the far land's map instead (F-48, the high land), `dir` 1 from its start on.
  */
-export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 1 } = {}) {
+export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 1, link = null } = {}) {
   const { net, player: p } = sim;
   const j = junctionsNear(motorwayS(sim), motorwayS(sim) + 20000).find((q) => q.sBridge > motorwayS(sim) - 50);
   if (!net.away) net.home = { road: p.road, onRoute: p.onRoute, sBridge: j.sBridge, traffic: sim.traffic, sg };
   net.home.sBridge = j.sBridge;
-  let e = net.rootsOf(j)[sg];
-  for (const role of path) e = (e.b.arms.find((a) => a.role === role) || e.b.arms.find((a) => a.role !== 'from')).edge;
-  const at = s < 0 ? e.L + s : s;
+  let e = link == null ? net.rootsOf(j)[sg] : net.highLand().edge(link);
+  let end = 1; // (the end you drive to: a road of the far land's map may be met at either)
+  for (const role of path) {
+    const on = (end ? e.b : e.a).arms.filter((a) => a.edge !== e), arm = on.find((a) => a.role === role) || on[0];
+    e = arm.edge;
+    end = 1 - arm.end;
+  }
+  if (!end) dir = -dir;
+  const from = s < 0 ? e.L + s : s, at = end ? from : e.L - from;
   const w = e.line.toWorld(at, dir * roadAt(e, at).lane0, {});
   p.straighten();
   Object.assign(p, { x: w.x, z: w.z, yaw: w.h + (dir < 0 ? Math.PI : 0), v: kmh / 3.6, vLat: 0, y: e.roadY(at), onRoute: null, net });

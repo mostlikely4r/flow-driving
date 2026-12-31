@@ -104,7 +104,10 @@ export function seeWay(p, { net, rings, traffic }) {
     }
     for (const b of E.bends) {
       const to = dir > 0 ? b.s0 - p.s : p.s - b.s1, past = dir > 0 ? p.s > b.s1 : p.s < b.s0;
-      if (!past && to < 200) way.bend = { d: Math.max(0, to), kmh: b.kmh };
+      if (past || to >= 200) continue;
+      // (more than one in sight: the one that asks you to slow down first)
+      const bend = { d: Math.max(0, to), kmh: b.kmh }, asks = (q) => (q.kmh / 3.6) ** 2 + 3 * q.d;
+      if (!way.bend || asks(bend) < asks(way.bend)) way.bend = bend;
     }
     if (d < BOARD + 30) {
       if (!E.rootAt(end)) {

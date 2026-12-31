@@ -14,6 +14,9 @@ export const DEFAULTS = {
   // F-48: the tunnel to the future, on the road you start on (tunnel.js). On in
   // free play in the browser (main.js), off here so every headless tool stays as it is.
   tunnels: false,
+  // F-48, the high land: the far land's N-roads from its one map (farMap.json), over its hills. A switch
+  // until build E of docs/specs/F-48-high-land.md; `?high=1` turns it on.
+  highLand: false,
   // F-48 slice 3: the shared new speed in the far land (the limit nobody is told it has to
   // follow by a ticket: it is simply what everybody drives). Numbers are guesses for a try.
   tunnel: {

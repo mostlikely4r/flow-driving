@@ -136,6 +136,7 @@ export class Journal {
         lanes: nLanes(),
         ...(CONFIG.splits ? { splits: true } : {}),
         ...(CONFIG.tunnels ? { tunnels: true } : {}), // (F-48)
+        ...(CONFIG.highLand ? { highLand: true } : {}),
         ...(CONFIG.nroads ? { nroads: true } : {}), // (F-31: on an N-road s and lane are that road's; `route` events say which)
         laneWidth: CONFIG.laneWidth,
         playerLen,

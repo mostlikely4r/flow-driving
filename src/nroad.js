@@ -24,6 +24,8 @@ import { Ring, arcFor, bodyBoxes, brakeTo, gapFor, wrap } from './roundabout.js'
 import { mulberry32, clamp, wrapAngle, smooth01, hash01, KMH } from './util.js';
 import { HILL, hillOf, roadAt, hillRails, laneTurn } from './futureRoad.js';
 import { Ride, gateD, bayOuter, BAY } from './ride.js';
+import { CUT } from './farGround.js';
+import { highLandOf } from './farRoads.js';
 
 // ------------------------------------------------------------------ classes
 /**
@@ -66,6 +68,11 @@ export const VILLAGES = [
   'Oudelande', 'Westerbroek', 'Lagewaard', 'Hoogveen', 'Nieuwerdijk', 'Zandkamp', 'Moerwijk', 'Elzendorp', 'Kerkwetering',
   'Bovenmeer', 'Sluisoord', 'Weidehaven', 'Rietkerk', 'Achterdijk', 'Molenhoek', 'Broekhuizerdijk', 'Vlietzicht', 'Dorrewold',
 ];
+
+const NO_BRIDGES = [];
+const FLAT_M = 20; // m between the places where the high land's roads look how level it is beside them
+/** The high land's bridges: the deck goes on this far past the grass-block strip, to its rail. */
+export const DECK_OUT = 0.6;
 
 const step2 = (x) => Math.max(ROAD_STEP, Math.round(x / ROAD_STEP) * ROAD_STEP);
 const TAU = Math.PI * 2;
@@ -206,7 +213,7 @@ export function rootLine(road, netSeed, j, sg) {
  * the next (one in 2-4), and not onto the motorway you came from (`avoid`).
  */
 export class NEdge {
-  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null, far = false, fixed = null }) {
+  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null, far = false, fixed = null, mapped = null }) {
     this.id = NEXT++;
     this.cls = cls;
     this.C = (far ? NCLASS_FAR : NCLASS)[cls];
@@ -218,6 +225,19 @@ export class NEdge {
     this.far = !!far; // F-48: in the far land's own N-road: the future's road, made from a far one
     // {j, sg, lat, G, way, end}: one end of it is a motorway junction's ring (end 0: it starts there)
     this.root = root;
+    this.mapped = mapped; // F-48, the high land: a link of the far land's map: { link, line, to, village, noLorries, ground }
+    if (mapped) {
+      const { link, line } = mapped;
+      this.L = line.L;
+      this.line = line;
+      this.bends = link.bends;
+      this.pass = mapped.noLorries;
+      this.village = mapped.village;
+      this.hill = link.terrace ? { c: (link.terrace[0] + link.terrace[1]) / 2 } : null;
+      this.b = mapped.to;
+      this.flats = [1, -1].map(() => new Float32Array(Math.ceil(line.L / FLAT_M) + 2).fill(NaN));
+      return;
+    }
     const rng = mulberry32(this.seed);
     const gate = CONFIG.nroadBack && cls === 'N-80' && !root && since > 0 && !this.far && hash01(this.seed, 501) < 1 / Math.max(1, 4 - since);
     // F-89: a road whose shape is given (the arm to a gatehouse, the N-roads from one)
@@ -271,20 +291,90 @@ export class NEdge {
 
   /** The level of the asphalt: an aansluiting's crossing road lies on the field, the N-road just above it. */
   roadY(s) {
+    if (this.mapped && !(this.rootD(s) < ARM_END + 76 - this.root?.lat)) return this.line.yAt(s);
     if (!this.root) return NY;
     const from = ARM_END - 4 - this.root.lat, d = this.rootD(s);
     if (d < from) return crossRoadY(this.root.lat + Math.max(0, d), this.root.G);
     return -0.24 + (NY + 0.24) * smooth01((d - from) / 80);
   }
 
-  /** How much of a ditch there is at s: none beside a node or the junction's own works, and 320 m from a gate. */
-  ditchK(s) {
+  /**
+   * How much of a ditch there is at s: none beside a node or the junction's own works, and 320 m from a gate.
+   * On the map's roads a side has its own (`sg`; 0: the least of the two).
+   */
+  ditchK(s, sg = 0) {
     const from = (end) => (this.gateAt(end) ? 320 : this.rootAt(end) ? ARM_END + 60 - this.root.lat : 40);
-    return Math.min(smooth01((s - from(0)) / 25), smooth01((this.L - from(1) - s) / 25));
+    const k = Math.min(smooth01((s - from(0)) / 25), smooth01((this.L - from(1) - s) / 25));
+    if (!this.mapped || !k) return k;
+    return k * (sg ? this.flatK(s, sg) : Math.min(this.flatK(s, 1), this.flatK(s, -1)));
+  }
+
+  /** The high land: 1 where water would lie still beside the road, 0 where the road climbs 3% or the land falls away 8%. */
+  flatK(s, sg) {
+    const F = this.flats[sg > 0 ? 0 : 1], u = clamp(s / FLAT_M, 0, F.length - 1.001), i = Math.floor(u);
+    const at = (k) => {
+      if (Number.isNaN(F[k])) {
+        const q = k * FLAT_M, l = this.C.ditch[3] + 20, w = this.line.toWorld(q, sg * l, {});
+        const fall = (this.line.yAt(q) - CUT.field - this.mapped.ground.bareAt(w.x, w.z)) / 20;
+        F[k] = this.bridges.some((b) => q > b.s0 - 25 && q < b.s1 + 25) ? 0
+          : smooth01((0.08 - fall) / 0.02) * smooth01((0.03 - Math.abs(this.line.gradeAt(q))) / 0.015);
+      }
+      return F[k];
+    };
+    return at(i) + (at(i + 1) - at(i)) * (u - i);
+  }
+
+  /** The high land: where this road stands on a bridge over the guideway, [{ s0, s1 }]. */
+  get bridges() {
+    return this._bridges || NO_BRIDGES;
+  }
+
+  /** The bridge at s, or null. */
+  bridgeAt(s) {
+    return this.mapped ? this.bridges.find((b) => s > b.s0 && s < b.s1) || null : null;
+  }
+
+  /** The high land: the ground at a place in the world past this road's own strip, with what the hubs at its ends lay on it. */
+  landY(x, z) {
+    let g = this.mapped.ground.at(x, z);
+    for (const n of [this.a, this.b]) if (n.hub && Math.hypot(x - n.x, z - n.z) < CUT.hubOut) g = Math.max(g, Math.min(hubGroundY(n, x, z), n.y - CUT.field));
+    return g;
+  }
+
+  /**
+   * The high land: the ground beside a road of the map. Its own strip, hung from the road's height, to the
+   * ditch; from there it goes over into the map's ground, on which it lies from CUT.out on.
+   */
+  mapGroundY(s, l) {
+    const C = this.C, y = this.roadY(s), sg = l < 0 ? -1 : 1, a = Math.abs(l);
+    if (a <= C.half) return y;
+    const D = this.rootD(s), lat = this.root ? this.root.lat : 0;
+    if (D < ARM_END - 4 - lat) return Math.max(N_FIELD_Y, y - 0.02 - Math.max(0, a - 7) * 0.5);
+    const w = this.line.toWorld(s, l, {}), bridge = this.bridgeAt(s);
+    if (bridge) return a <= DECK_OUT + C.strip ? y - 0.02 : this.landY(w.x, w.z);
+    const f = this.line.yAt(s) - CUT.field, d3 = C.ditch[3];
+    if (a <= d3) return this.profile(s, a, y, f, this.ditchK(s, sg));
+    let g = this.landY(w.x, w.z);
+    // (the motorway draws its own land here, level with the field)
+    if (D < 376 - lat) g = N_FIELD_Y + (g - N_FIELD_Y) * smooth01((D - 316 + lat) / 60);
+    if (a >= CUT.out) return g;
+    return Math.max(g, Math.min(f + (g - f) * smooth01((a - d3) / (CUT.out - d3)), this.mapped.ground.capAt(w.x, w.z)));
+  }
+
+  /** From the asphalt's edge to the ditch's far side: the road at y, the field at f. */
+  profile(s, l, y, f, k) {
+    const C = this.C, [d0, d1, d2, d3] = C.ditch;
+    const v0 = Math.min(y - 0.12, f + 0.15), bed = f + (N_DITCH_Y - N_FIELD_Y) * k;
+    const pts = [[C.half, y], [C.strip, y - 0.02], [d0, Math.min(v0, f + 0.05)], [d1, bed], [d2, bed], [d3, f]];
+    for (let i = 1; i < pts.length; i++) {
+      if (l <= pts[i][0]) return pts[i - 1][1] + ((pts[i][1] - pts[i - 1][1]) * (l - pts[i - 1][0])) / (pts[i][0] - pts[i - 1][0]);
+    }
+    return f;
   }
 
   /** The ground's height `l` metres from the road's middle (either side). */
   groundY(s, l) {
+    if (this.mapped) return this.mapGroundY(s, l);
     const C = this.C, y = this.roadY(s);
     // F-89 B.5: the lay-by of an N-road from a gatehouse (on the right of s) is asphalt too
     const bay = l > 0 ? bayOuter(this, s) : 0;
@@ -310,10 +400,12 @@ export class NEdge {
 
 /** A place where roads meet. Its other arms are made when it is first needed. */
 export class NNode {
-  constructor({ type, x, z, h, parent = null, seed, far = false }) {
+  constructor({ type, x, z, y = NY, h, parent = null, seed, far = false, hub = null }) {
     this.type = type;
     this.x = x;
     this.z = z;
+    this.y = y; // the level of its asphalt
+    this.hub = hub; // F-48, the high land: { id, map }: a hub of the far land's map, whose arms are its links
     this.h = h; // the heading you arrive with
     this.parent = parent;
     this.seed = seed;
@@ -331,6 +423,7 @@ export class NNode {
   }
 
   expand() {
+    if (this.hub) return (this._arms = this.hub.map.armsAt(this.hub.id));
     const rng = mulberry32(this.seed);
     const P = this.parent;
     const arms = [{ h: this.h + Math.PI, edge: P, end: 1, role: 'from' }];
@@ -401,6 +494,7 @@ export class NNode {
   armSign(arm) {
     const e = arm.edge;
     if (arm.role === 'gate') return { num: null, place: 'Guideway' };
+    if (this.hub && this.hub.map.leadsHome(this.hub.id, e)) return this.hub.map.homeSign(this.hub.id);
     if (e.rootAt(1 - arm.end)) return { num: e.root.j.route, place: e.root.j.place[0], motorway: true };
     return { num: e.num, place: e.village, minor: e.cls === 'N-minor' };
   }
@@ -424,12 +518,21 @@ const sAt = (edge, end, d) => (end ? edge.L - d : d);
 // ------------------------------------------------------------------ surfaces
 const inTri = (p, w0, w1, d0, d1) => p.d > d0 && p.d < d1 && Math.abs(p.t) < w0 + ((w1 - w0) * (p.d - d0)) / (d1 - d0);
 
+/** The high land: the ground round a roundabout, to 60 m from its middle: down to the field, and over into the map's ground. */
+export function hubGroundY(node, x, z) {
+  const rho = Math.hypot(x - node.x, z - node.z);
+  const y = node.y - 0.12, f = node.y - CUT.field;
+  if (rho <= CUT.hub) return y - Math.max(0, Math.min(1, (rho - 34) / (CUT.hub - 34))) * (y - f);
+  const g = node.hub.map.ground.at(x, z);
+  return rho >= CUT.hubOut ? g : Math.max(g, f + (g - f) * smooth01((rho - CUT.hub) / (CUT.hubOut - CUT.hub)));
+}
+
 /** What lies at (x, z) within about 45 m of a node: {y, kind}, or null when it is the edges' business. */
 export function nodeSurface(node, x, z) {
   const dx = x - node.x, dz = z - node.z;
   const rho = Math.hypot(dx, dz);
   if (rho > 45) return null;
-  const y = NY;
+  const y = node.y;
   let onArm = rho > 45;
   if (node.type === 'roundabout') {
     if (rho < RING.rApron) return { y: y + 0.12, kind: 'island' };
@@ -447,6 +550,7 @@ export function nodeSurface(node, x, z) {
     } else if (p.d < 32 && Math.abs(p.t) <= mouthAt(node, a, p.d)) return { y, kind: 'asphalt' };
   }
   // the ground between the arms, falling to the field
+  if (node.hub) return onArm ? null : { y: hubGroundY(node, x, z), kind: 'grass' };
   return onArm ? null : { y: y - 0.12 - Math.max(0, rho - 34) * ((y - 0.12 - N_FIELD_Y) / 12), kind: 'grass' };
 }
 
@@ -487,13 +591,14 @@ export class Path {
     this.len = s;
     this.p = p;
     this.q = q;
+    this.y = p.y ?? NY;
   }
 
   at(s) {
     const from = s < 0 ? this.p : this.q;
     if (s < 0 || s > this.len) {
       const d = s < 0 ? s : s - this.len;
-      return { x: from.x + Math.sin(from.yaw) * d, z: from.z + Math.cos(from.yaw) * d, yaw: from.yaw, y: NY };
+      return { x: from.x + Math.sin(from.yaw) * d, z: from.z + Math.cos(from.yaw) * d, yaw: from.yaw, y: this.y };
     }
     let i = 1;
     while (i < 40 && this.pts[i].s < s) i++;
@@ -501,7 +606,7 @@ export class Path {
     const t = (s - a.s) / Math.max(1e-6, b.s - a.s);
     const A = this.pts[Math.max(0, i - 2)], B = this.pts[Math.min(40, i + 1)];
     const y0 = Math.atan2(b.x - A.x, b.z - A.z), y1 = Math.atan2(B.x - a.x, B.z - a.z);
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: y0 + wrapAngle(y1 - y0) * t, y: NY };
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: y0 + wrapAngle(y1 - y0) * t, y: this.y };
   }
 }
 
@@ -782,7 +887,8 @@ class LiveEdge {
       const tr = new Traffic({
         dir, lanes: hill ? 2 : 1, density: minor ? CONFIG.nroadMinorDensity : CONFIG.nroadDensity,
         ahead: LIVE.ahead, behind: LIVE.behind, limitKmh: edge.C.limit,
-        seed: (edge.seed * 17 + (dir > 0 ? 3 : 5)) >>> 0, onAdd: net.onAdd, onRemove: net.onRemove,
+        seed: ((edge.seed * 17 + (dir > 0 ? 3 : 5)) ^ (edge.mapped ? net.seed : 0)) >>> 0, // (a map's roads are the same in every game, not who drives there)
+        onAdd: net.onAdd, onRemove: net.onRemove,
       });
       tr.single = tr.managed = true;
       tr.latShift = edge.C.off - laneLat(0, 1);
@@ -836,9 +942,10 @@ class LiveEdge {
   control(tr, veh) {
     const s = tr.dir * veh.u;
     let a = Infinity;
+    const into = this.edge.mapped ? 0 : 30; // (a bend of the map is tight from its first metre)
     for (const b of this.edge.bends) {
-      const d = tr.dir > 0 ? b.s0 + 30 - s : s - (b.s1 - 30);
-      const len = b.s1 - b.s0 - 60;
+      const d = tr.dir > 0 ? b.s0 + into - s : s - (b.s1 - into);
+      const len = b.s1 - b.s0 - 2 * into;
       if (d > 250 || d < -len) continue;
       a = Math.min(a, brakeTo(veh.v, (b.kmh + (veh.type === 'truck' ? -4 : 3)) * KMH, d, 1.2));
     }
@@ -936,7 +1043,7 @@ class LiveNode {
   constructor(net, node, rings = null) {
     this.net = net;
     this.node = node;
-    this.rng = mulberry32((node.seed * 5 + 11) >>> 0);
+    this.rng = mulberry32(((node.seed * 5 + 11) ^ (node.hub ? net.seed : 0)) >>> 0);
     this.links = [];
     this.ring = null;
     this.tee = null;
@@ -950,7 +1057,7 @@ class LiveNode {
     else {
       const w = { on: 0.6, cross: 0.4, minor: 0.15, gate: 0.15 };
       this.ring = new Ring({
-        x: node.x, z: node.z, y: NY, rng: this.rng,
+        x: node.x, z: node.z, y: node.y, rng: this.rng,
         arms: this.links.map((k) => ({
           key: armKey(k.arm), h: k.arm.h, off: k.off, inn: true, out: true, link: k, pass: !!k.edge.pass,
           w: k.arm.role === 'from' ? (k.edge.cls === 'N-minor' ? 0.15 : 0.6) : w[k.arm.role],
@@ -1101,10 +1208,23 @@ export class NroadNet {
     return this.way.roots;
   }
 
+  /** F-48: the far land's map, with `CONFIG.highLand` on and on the road it was made for; else null. */
+  highLand() {
+    if (this.way.salt) return null;
+    if (this.map === undefined) this.map = highLandOf(this);
+    return this.map;
+  }
+
   /** The two N-roads at junction j's roundabouts: starting there, but for the one you came by. */
   rootsOf(j) {
     const r = this.roots.get(j.b) || {};
     if (r[1] && r[-1]) return r;
+    const map = inFarLand(j.sBridge) && this.highLand();
+    if (map) {
+      for (const sg of [1, -1]) r[sg] = map.root(sg);
+      this.roots.set(j.b, r);
+      return r;
+    }
     const came = r[1] || null;
     for (const sg of [1, -1]) {
       if (r[sg]) continue;
@@ -1442,6 +1562,8 @@ export class NroadNet {
         out.kind = n.kind;
       }
     }
+    const bridge = out.kind == null ? E.bridgeAt(s) : null;
+    if (E.mapped) this.onLand(p, E, out, bridge);
     if (out.kind == null && r) {
       // F-48 nroad C: two roads either side of a planted middle, and the rails on your side of it
       const x = Math.abs(s - hill.c), sg = lat < 0 ? -1 : 1;
@@ -1475,7 +1597,8 @@ export class NroadNet {
       out.kind = l <= C.half || onBay ? 'asphalt' : l <= C.strip ? 'apron' : l > C.ditch[1] - 0.3 && l < C.ditch[2] + 0.3 && E.ditchK(s) > 0.5 ? 'water' : 'grass';
       if (l > C.strip && !onBay) out.ground = (dl) => E.groundY(s, lat + dl);
     }
-    if (!out.ring) {
+    if (E.mapped) this.feelLand(p, E, out, node);
+    if (!out.ring && !out.below) {
       const x = p.latLocal, hw = p.halfAcross;
       if (r) {
         // (the hill: the nearest lane's middle, and both lanes when you are across the line)
@@ -1490,6 +1613,40 @@ export class NroadNet {
       }
     }
     return out;
+  }
+
+  /**
+   * F-48, the high land: a bridge holds you between its rails, unless you drive on the land below it. And
+   * beside the road (feelLand) the car feels the land both ways: `land`, the height so far ahead and to its right.
+   */
+  onLand(p, E, out, bridge) {
+    const { s, lat } = p, edge = E.C.strip + DECK_OUT;
+    if (bridge) {
+      if (p.y > E.roadY(s) - 2.5) {
+        if (Math.abs(lat) < edge + 1) {
+          out.latHi = edge - p.halfAcross;
+          out.latLo = -out.latHi;
+        }
+      } else {
+        out.y = E.landY(p.x, p.z);
+        out.kind = 'grass';
+        out.below = true;
+      }
+    }
+  }
+
+  /** Set on `out` once its kind is known: only off the road, and not between the terrace hill's rails. */
+  feelLand(p, E, out, node) {
+    if ((out.kind !== 'grass' && out.kind !== 'water') || (Math.abs(p.lat) <= E.C.strip && !out.below)) return;
+    const { s, lat } = p;
+    const c = Math.cos(p.yaw), n = Math.sin(p.yaw), t = E.line.sample(s, {}), far = out.below || Math.abs(lat) > CUT.out + 3;
+    out.land = (ahead, right) => {
+      const dx = n * ahead - c * right, dz = c * ahead + n * right;
+      const on = node && nodeSurface(node, p.x + dx, p.z + dz);
+      if (on) return on.y;
+      if (far) return E.landY(p.x + dx, p.z + dz);
+      return E.groundY(s + dx * t.tx + dz * t.tz, lat + dx * t.nx + dz * t.nz);
+    };
   }
 
   limit() {
@@ -1564,6 +1721,7 @@ export class NroadNet {
   step(dt, p, jts) {
     this.time += dt;
     this.window(p, dt, jts);
+    if (this.at && this.at.mapped) this.map.warm(this.at);
     for (const l of this.live.values()) for (const tr of Object.values(l.tr)) tr.phantoms.length = 0;
     const ends = new Set();
     for (const l of this.live.values()) for (const n of l.ends) if (n) ends.add(n);
@@ -1607,7 +1765,9 @@ export class NroadNet {
             const q = e.line.sample(s, t);
             const lat = dir * car.latLocal;
             const yaw = q.h + (dir < 0 ? Math.PI : 0) + (hill ? laneTurn(e, car.lane, s, dir) : 0);
-            return { x: q.x + q.nx * lat, z: q.z + q.nz * lat, yaw, y: e.roadY(s) };
+            const o = { x: q.x + q.nx * lat, z: q.z + q.nz * lat, yaw, y: e.roadY(s) };
+            if (e.mapped) o.climb = dir * e.line.gradeAt(s); // (metres up a metre, the way it drives)
+            return o;
           }, l.tr[dir], e.far);
         }
       }

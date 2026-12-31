@@ -12,6 +12,8 @@ import { junctionsNear } from './junctions.js';
 import { relicsNear } from './landmarks.js';
 import { sightOf, SIZE } from './rideSights.js';
 import { inFarLand, TUNNEL } from './tunnel.js';
+import { FAR_Y } from './land.js';
+import { CUT } from './farGround.js';
 
 export const HG = { n: 256, cell: 40 }; // the grid: cells a side, metres a cell
 const N = HG.n, M = N - 1, C = HG.cell, HALF = N / 2;
@@ -68,6 +70,79 @@ function press(d) {
   if (d >= RISE.reach) return 0;
   const o = RISE.onset, e = d < o ? (RISE.slope * d * d) / (2 * o) : RISE.slope * (d - o / 2);
   return (1 - smooth01((d - RISE.fade) / (RISE.reach - RISE.fade))) / (e * e * e) ** 2;
+}
+
+// ------------------------------------------------------------------ the high land
+/**
+ * F-48, the high land: with the far land's one map there is nothing to press, wait for or sink. Two of
+ * these lie still on the world, 40 m and 10 m a cell: heights and slopes, straight from its ground.
+ */
+class Patch {
+  constructor(H, by) {
+    Object.assign(this, { H, by, cell: by * CUT.cell, S: new Float32Array(2 * N * N), ci: null, cj: null, todo: [], left: 0, version: 0 });
+  }
+
+  centre(x, z) {
+    const i = Math.round(x / this.cell), j = Math.round(z / this.cell), { ci, cj } = this;
+    if (i === ci && j === cj) return;
+    this.ci = i;
+    this.cj = j;
+    const add = (i0, i1, j0, j1) => {
+      if (i0 >= i1 || j0 >= j1) return;
+      this.todo.push({ i0, i1, j1, i: i0, j: j0 });
+      this.left += (i1 - i0) * (j1 - j0);
+    };
+    if (ci == null || Math.abs(i - ci) >= N || Math.abs(j - cj) >= N) {
+      this.todo = [];
+      this.left = 0;
+      add(i - HALF, i + HALF, j - HALF, j + HALF);
+      return;
+    }
+    if (i > ci) add(ci + HALF, i + HALF, j - HALF, j + HALF);
+    else add(i - HALF, ci - HALF, j - HALF, j + HALF);
+    const a = Math.max(i, ci) - HALF, b = Math.min(i, ci) + HALF; // (the columns that were there already)
+    if (j > cj) add(a, b, cj + HALF, j + HALF);
+    else add(a, b, j - HALF, cj - HALF);
+  }
+
+  /** Work out at most n cells of what came in; gives how many it did. */
+  fill(ground, n) {
+    const { H, S, by, ci, cj } = this, k = 1 / (2 * this.cell);
+    let did = 0;
+    while (this.todo.length && did < n) {
+      const r = this.todo[0], { i, j } = r;
+      if (++r.i === r.i1) {
+        r.i = r.i0;
+        if (++r.j === r.j1) this.todo.shift();
+      }
+      this.left--;
+      if (i < ci - HALF || i >= ci + HALF || j < cj - HALF || j >= cj + HALF) continue; // (it went out again)
+      const q = (i & M) + N * (j & M), at = (a, b) => ground.cell((i + a) * by, (j + b) * by);
+      H[q] = at(0, 0) - FAR_Y;
+      S[2 * q] = (at(1, 0) - at(-1, 0)) * k;
+      S[2 * q + 1] = (at(0, 1) - at(0, -1)) * k;
+      did++;
+    }
+    if (did) this.version++;
+    return did;
+  }
+
+  /** The height here above FAR_Y, blended as the shader does. */
+  at(x, z) {
+    return spline(x / this.cell, z / this.cell, (i, j) => this.H[(i & M) + N * (j & M)]);
+  }
+}
+/** Where the picture goes over from the fine cells to the coarse, metres from you; and the cells worked out a frame. */
+export const FINE = { from: 900, to: 1100, frame: 200, unseen: 600 };
+
+/** Heights blended round cell (u, v) as the picture's shader does. */
+function spline(u, v, cell) {
+  const i = Math.floor(u), j = Math.floor(v);
+  const w = (t) => [((1 - t) ** 3) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, (t * t * t) / 6];
+  const a = w(u - i), b = w(v - j);
+  let h = 0;
+  for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += a[p] * b[q] * cell(i + p - 1, j + q - 1);
+  return h;
 }
 
 const same = (a, b) => Math.abs(a - b) < 1;
@@ -191,12 +266,11 @@ export class Hills {
 
   /** Metres above FAR_Y at a place in the WORLD, blended as the picture's shader does. */
   at(x, z) {
-    const u = (x - this.shift.x) / C, v = (z - this.shift.z) / C, i = Math.floor(u), j = Math.floor(v);
-    const w = (t) => [((1 - t) ** 3) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, (t * t * t) / 6];
-    const a = w(u - i), b = w(v - j);
-    let h = 0;
-    for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += a[p] * b[q] * this.cell(i + p - 1, j + q - 1);
-    return h;
+    if (this.high) {
+      const k = smooth01((FINE.to - Math.hypot(x - this.x, z - this.z)) / (FINE.to - FINE.from));
+      return (k ? k * this.high.fine.at(x, z) : 0) + (k < 1 ? (1 - k) * this.high.wide.at(x, z) : 0);
+    }
+    return spline((x - this.shift.x) / C, (z - this.shift.z) / C, (i, j) => this.cell(i, j));
   }
 
   // ---------------------------------------------------------------- what presses it flat
@@ -332,6 +406,8 @@ export class Hills {
    */
   update(sim, shift, dt = 1 / 60, { work = 12, unseen = false } = {}) {
     const p = sim.player, net = sim.net, x = p.x - shift.x, z = p.z - shift.z;
+    const map = net && net.highLand();
+    if (map) return this.updateHigh(map.ground, p.x, p.z, unseen);
     this.x = x;
     this.z = z;
     this.hx = Math.sin(p.yaw);
@@ -366,6 +442,20 @@ export class Hills {
       this.todo = !this.walk(sim, x, z);
     }
     this.settleWaiting(leap || unseen, dt);
+  }
+
+  /** The high land: the same frame, from the ground of the map. */
+  updateHigh(ground, x, z, unseen) {
+    const { fine, wide } = (this.high ||= { fine: new Patch(new Float32Array(N * N), 1), wide: new Patch(this.H, C / CUT.cell) });
+    this.x = x;
+    this.z = z;
+    fine.centre(x, z);
+    wide.centre(x, z);
+    // (all at once when you are put down somewhere new; from the tunnel bit by bit)
+    let n = unseen ? FINE.unseen : fine.left + wide.left > 20000 ? Infinity : FINE.frame;
+    n -= fine.fill(ground, n);
+    if (n > 0) wide.fill(ground, n);
+    this.version = fine.version + wide.version;
   }
 
   /** Breadth first by metres of road from you; false when the work for this frame ran out. */

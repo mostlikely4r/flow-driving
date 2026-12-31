@@ -115,6 +115,8 @@ if (REPLAY) {
 // F-24: ?rain=1 drives wet without saving it (like ?scenario=); a replay takes
 // it from its config instead.
 if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '0';
+// F-48: ?high=1 has the far land's N-roads from its one map, over its hills
+if (DEV && !REPLAY && PARAMS.has('high')) CONFIG.highLand = PARAMS.get('high') !== '0';
 // F-49: ?rail=1 starts you 1.5 km before the first railway, at dusk (?rail=night: at night;
 // ?rail=freight: at night, before the first one where a freight train is planned)
 const RAIL_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('rail');

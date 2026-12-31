@@ -1,6 +1,6 @@
 # F-48: the high land, one map for the far land (spec)
 
-Date: 2026-12-31. Status: building; A and B built (Q-93, Q-94), C to F to come (Q-95 to Q-98), all `strong` (the user's choice). Backlog: F-48.
+Date: 2026-12-31. Status: building; A, B and C built (Q-93 to Q-95), D to F to come (Q-96 to Q-98), all `strong` (the user's choice). Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces build D (Q-92) of
 [F-48-far-skies-and-hills.md](F-48-far-skies-and-hills.md) and these decisions in it: "roads stay on level ground", "hills of 30 to 60 m" and look-outs of 5 to 8 m.
 Later items on the same map: F-92 (guideway stations) and F-93 (the guideway along the motorway).
@@ -159,7 +159,7 @@ over the land, the line at most 177 m high and 130 m over the land. 17 buildings
 
 ---
 
-## Build C: the N-roads on the map (Q-95)
+## Build C: the N-roads on the map (Q-95) · *built 2026-12-31*
 
 The sim and the numbers; the look follows in D. `src/nroad.js`, `src/futureRoad.js`, `src/session.js`, `src/hills.js`, `src/perceptionWay.js`, `tools/hillstest.js`. All behind `CONFIG.highLand`.
 
@@ -180,6 +180,20 @@ The sim and the numbers; the look follows in D. `src/nroad.js`, `src/futureRoad.
 | C3 | You find home | following the motorway's number from every hub ends at the junction |
 | C4 | Switch off, nothing changed | `hillstest`, `tunneltest`, `guidetest` as before |
 | C5 | No hitch | making the longest link takes at most 4 ms; the grid at most 1 ms a frame |
+
+**As built** (steps 1 to 7 *built*; `?high=1` in dev; `src/farRoads.js` is the map as edges and hubs, `src/farGround.js` its ground):
+
+- **The checks** have a tool of their own, `npm run hightest` (about half a minute), so that `hillstest` stays what it was for C4.
+- **The ground (3)** is a grid of its own that lies still on the world, a height every 10 m, blended as the shader does it; the car's wheels, the trees and the picture all read that. Under a road it dips 1.4 m out of the way and the road draws
+  its own strip to 31 m out (`CUT.out`). It is in `farGround.js`, not `farLand.js`.
+- **No ditch (3)** also where the road itself climbs more than about 3%, because water lies level; each side has its own. About a fifth of the roadside has one.
+- **Bridges (3):** the six places where a link goes over the guideway, worked out from the ground: rails hold you on them, and you can drive under them. The deck, rails and piers are plain: D's to judge. No bank comes within 3.1 m under the track.
+- **`Hills` (4)** keeps two grids, 40 m a cell to 5 km and 10 m a cell to 1.3 km, 200 cells a frame at most. `HillsView` has finer rings with the switch on (5 m to 240 m from you) and blends the two between 900 and 1,100 m.
+- **Lorries:** besides the three passes link 52 has none, as it only leads to one (hub 44).
+- **The bot** cut over the middle of the road in hairpins and hit a car there; it now aims nearer in bends of 50 km/h and tighter. With more bends in sight it slows for the one that asks it first.
+- **The old church** beside the motorway is not there with the switch on: link 1 runs through its village, 55 m up. The gables stay. **For D or F:** give it a place on the map if it is missed.
+- **For D:** the land falls up to 95% steep beside the pass of link 70 (136 m out), where it goes down to a valley; the road's strip is a darker green than the land behind it; signs of bends that follow each other closely crowd; there are no farms yet.
+- **Found, not touched:** every junction's crossing road has a step of 6 cm at the foot of its ramp (`crossRoadY`); `guidetest`'s D4 (cars that join and leave your chain) already failed before this build, and still does with the same lines.
 
 ---
 

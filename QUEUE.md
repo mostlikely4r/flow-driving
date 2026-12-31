@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-95 · The high land, build C: the N-roads on the map · build
-- state: in progress
-- who: strong
-- after: Q-93, Q-94
-- backlog: F-48
-- plan: docs/specs/F-48-high-land.md
-- added: 2026-12-31
-
-Strong: the user's choice. The sim and the numbers, behind the switch `highLand`.
-
 ## Q-96 · The high land, build D: the high land to look at · build
 - state: queued
 - who: strong
@@ -272,6 +262,16 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-95 · The high land, build C: the N-roads on the map · build
+- state: done
+- who: strong
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+- done: 2026-12-31
+
+With `?high=1` you drive the far land's map: its N-roads over the hills and passes, bridges over the guideway, land you can drive on, signs home from every hub (`npm run hightest`).
 
 ## Q-94 · The high land, build B: cars that feel a slope · build
 - state: done

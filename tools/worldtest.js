@@ -87,7 +87,8 @@ while (queue.length) {
     const target = rel(resolve(ROOT, dirname(file), spec));
     // (F-48 nroad C: futureRoad.js looks like the future's files by its name, but it is the road's
     // own rules: no Three.js, no world, nothing in CONFIG.future)
-    if (/^src\/(future|far)/.test(target) && target !== 'src/futureRoad.js') {
+    // (F-48, the high land: and so are the four that hold the far land's map: its roads and heights in numbers)
+    if (/^src\/(future|far)/.test(target) && !['src/futureRoad.js', 'src/farLand.js', 'src/farMap.js', 'src/farGround.js', 'src/farRoads.js', 'src/farMap.json'].includes(target)) {
       fail(`${file} imports ${target}`);
       continue;
     }

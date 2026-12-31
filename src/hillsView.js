@@ -2,16 +2,19 @@
 // ground, 20 m cells near by to 160 m at the haze. Its heights come from the grid of hills.js, as a
 // texture; it moves in steps of its own cells, so a hill never swims. Today's world never has it.
 import * as THREE from 'three';
-import { HG } from './hills.js';
+import { HG, FINE } from './hills.js';
+import { CUT } from './farGround.js';
 import { FAR_Y } from './land.js';
 
 const N = HG.n, C = HG.cell;
 const RINGS = [[20, 640], [40, 1280], [80, 2560], [160, 3520]]; // [cell, half its size]
+// F-48, the high land: finer near you, where the land meets the roads' own strips
+const HIGH_RINGS = [[5, 240], [10, 480], [20, 960], [40, 1920], [80, 2560], [160, 3520]];
 const STEP = 160; // it moves by the largest cell, so every ring's corners stay where they were
 const WAIT = 0.2; // s between two pictures of land that sinks
 
 /** The rings as one mesh. `seam` is, on a ring's outer edge, the way to the two corners of the next ring it lies between. */
-function ringMesh() {
+function ringMesh(RINGS) {
   const pos = [], seam = [], idx = [];
   RINGS.forEach(([c, R], k) => {
     const n = (2 * R) / c, hole = k ? RINGS[k - 1][1] : 0, last = k === RINGS.length - 1, at = new Map();
@@ -46,6 +49,10 @@ function ringMesh() {
 
 const VERT = `
 uniform highp sampler2D uH;
+#ifdef HIGH
+uniform highp sampler2D uFine;
+uniform vec2 uFineCell, uEye;
+#endif
 uniform vec2 uCell;
 attribute vec2 seam;
 varying vec2 vCell;
@@ -54,18 +61,31 @@ vec4 spline(float t) {
   float s = 1. - t;
   return vec4(s * s * s, 3. * t * t * t - 6. * t * t + 4., 3. * s * s * s - 6. * s * s + 4., t * t * t) / 6.;
 }
-float hill(vec2 at) {
-  vec2 c = at / ${C.toFixed(1)}, f = fract(c);
-  ivec2 i = ivec2(floor(c)) + ivec2(uCell);
+float blend(highp sampler2D tex, vec2 c, vec2 cell) {
+  vec2 f = fract(c);
+  ivec2 i = ivec2(floor(c)) + ivec2(cell);
   vec4 a = spline(f.x), b = spline(f.y);
   float h = 0.;
-  for (int q = 0; q < 4; q++) for (int p = 0; p < 4; p++) h += a[p] * b[q] * texelFetch(uH, (i + ivec2(p - 1, q - 1)) & ${N - 1}, 0).r;
+  for (int q = 0; q < 4; q++) for (int p = 0; p < 4; p++) h += a[p] * b[q] * texelFetch(tex, (i + ivec2(p - 1, q - 1)) & ${N - 1}, 0).r;
   return h;
+}
+float hill(vec2 at) {
+#ifdef HIGH
+  float k = smoothstep(${FINE.from.toFixed(1)}, ${FINE.to.toFixed(1)}, distance(at, uEye));
+  float h = k < 1. ? (1. - k) * blend(uFine, at / ${CUT.cell.toFixed(1)}, uFineCell) : 0.;
+  return k > 0. ? h + k * blend(uH, at / ${C.toFixed(1)}, uCell) : h;
+#else
+  return blend(uH, at / ${C.toFixed(1)}, uCell);
+#endif
 }
 `;
 const HEAD = `
 uniform sampler2D uSlope;
 uniform vec2 uCell;
+#ifdef HIGH
+uniform sampler2D uFineSlope;
+uniform vec2 uFineCell, uEye;
+#endif
 uniform vec3 uMeadow;
 varying vec2 vCell;
 varying float vHill;
@@ -84,6 +104,7 @@ export class HillsView {
       t.magFilter = t.minFilter = filter;
       return t;
     };
+    this.tex = tex;
     this.full = renderer.extensions.has('OES_texture_float_linear');
     this.slope = this.full ? new Float32Array(N * N * 2) : new Uint16Array(N * N * 2);
     this.tH = tex(hills.H, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
@@ -109,6 +130,9 @@ export class HillsView {
       sh.fragmentShader = HEAD + sh.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
           slopeHere = texture2D(uSlope, (vCell / ${C.toFixed(1)} + mod(uCell, ${N.toFixed(1)}) + .5) / ${N.toFixed(1)}).rg;
+          #ifdef HIGH
+          slopeHere = mix(texture2D(uFineSlope, (vCell / ${CUT.cell.toFixed(1)} + mod(uFineCell, ${N.toFixed(1)}) + .5) / ${N.toFixed(1)}).rg, slopeHere, smoothstep(${FINE.from.toFixed(1)}, ${FINE.to.toFixed(1)}, distance(vCell, uEye)));
+          #endif
           float steep = length(slopeHere);
           float up = max(smoothstep(.03, .10, steep), smoothstep(6., 16., vHill));
           vec2 at = vCell + mod(uCell, 5120.) * 40.;
@@ -127,19 +151,53 @@ export class HillsView {
           vec3 nonPerturbedNormal = normal;
           float faceDirection = 1.;`);
     };
-    this.mesh = new THREE.Mesh(ringMesh(), m);
+    this.mesh = new THREE.Mesh(ringMesh(RINGS), m);
     this.mesh.position.y = FAR_Y;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
 
+  /** The high land's own rings, and its fine cells beside the coarse ones. */
+  goHigh({ fine }) {
+    const { u } = this, half = this.full ? THREE.FloatType : THREE.HalfFloatType;
+    this.fineSlope = this.full ? fine.S : new Uint16Array(fine.S.length);
+    this.tF = this.tex(fine.H, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+    this.tFS = this.tex(this.fineSlope, THREE.RGFormat, half, THREE.LinearFilter);
+    Object.assign(u, { uFine: { value: this.tF }, uFineSlope: { value: this.tFS }, uFineCell: { value: new THREE.Vector2() }, uEye: { value: new THREE.Vector2() } });
+    this.mat.defines = { ...this.mat.defines, HIGH: '' };
+    this.mat.needsUpdate = true;
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = ringMesh(HIGH_RINGS);
+    this.sent = {};
+  }
+
+  /** ...and what changed in them since the last picture. */
+  sendHigh({ fine, wide }) {
+    const send = (patch, S, ...tex) => {
+      if (this.sent[patch.by] === patch.version) return;
+      this.sent[patch.by] = patch.version;
+      if (S !== patch.S) for (let i = 0; i < S.length; i++) S[i] = this.full ? patch.S[i] : THREE.DataUtils.toHalfFloat(patch.S[i]);
+      for (const t of tex) t.needsUpdate = true;
+    };
+    send(fine, this.fineSlope, this.tF, this.tFS);
+    send(wide, this.slope, this.tH, this.tS);
+  }
+
   update(on, dt, shift, p) {
     this.mesh.visible = on;
     if (!on) return;
+    const { high } = this.hills;
+    if (high && !this.tF) this.goHigh(high);
     const H = this.hills, bx = Math.round((p.x - shift.x) / STEP) * STEP, bz = Math.round((p.z - shift.z) / STEP) * STEP;
     this.mesh.position.set(bx + shift.x, FAR_Y, bz + shift.z);
     this.u.uCell.value.set(bx / C, bz / C);
+    if (high) {
+      this.u.uFineCell.value.set(bx / CUT.cell, bz / CUT.cell);
+      this.u.uEye.value.set(p.x - bx, p.z - bz);
+      this.sendHigh(high);
+      return;
+    }
     this.wait -= dt;
     if (H.version === this.seen || (this.wait > 0 && this.seen >= 0)) return;
     this.seen = H.version;

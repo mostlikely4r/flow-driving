@@ -29,7 +29,7 @@ export function unpack(p) {
 }
 
 /** The spline's place and its first and second change at u (0 .. rows - 1), for x, y and z. */
-function curveAt(rows, u, out) {
+export function curveAt(rows, u, out) {
   const n = rows.length - 1, i = Math.min(n - 1, Math.max(0, Math.floor(u))), t = u - i, w = 1 - t;
   const p1 = rows[i], p2 = rows[i + 1];
   for (let k = 0; k < 3; k++) {

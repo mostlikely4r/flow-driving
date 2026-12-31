@@ -1042,6 +1042,9 @@ stops, and places for 17 large buildings. `npm run landmap` makes and draws it, 
 Built 2026-12-31, the high land, build B (Q-94): cars feel a slope. Yours climbs, runs on downhill, holds itself standing still, and the cruise keeps its speed both ways; drivers ease off before a top they can't see
 over and leave more room going down; lorries lose speed above 6.5% and stay off the passes. No road has a slope until the next build. `npm run slopetest` checks it.
 
+Built 2026-12-31, the high land, build C (Q-95): the N-roads lie on the map. With `?high=1` you leave the far junction onto roads that climb the hills and the passes, over bridges where they meet the guideway, with banks,
+ditches where it is level, and land you can drive on; from every roundabout the motorway's number shows the way home. Still behind a switch, and plain to look at until the next build. `npm run hightest` checks it.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1
