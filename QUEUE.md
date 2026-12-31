@@ -13,7 +13,7 @@
 Strong: judged by eye and ear.
 
 ## Q-83 · Riding the guideway, build D: the chains · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-82
 - backlog: F-89
