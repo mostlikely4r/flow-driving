@@ -9,6 +9,7 @@ import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { drawRing } from './ringScenery.js';
 import { markPaved } from './streaks.js';
 import { LAYER_TRAFFIC } from './vehicleInstances.js';
+import { farLandMaterial } from './farFields.js';
 import { futureNroadMaterials, plantIsland, slabUV, FAR_ROAD } from './futureNroad.js';
 import {
   futureMaterials,
@@ -189,10 +190,12 @@ export class Scenery {
     // F-68: the land beside the road, the same grass with a colour per place
     M.land = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0xd8e8c8, vertexColors: true, side: THREE.DoubleSide });
     patchyGrass(M.land, this.grassShift);
+    M.farLand = farLandMaterial(grass, this.grassShift); // (F-48, the high land)
     this.fieldsTex = TX.fieldsTexture(); // (the far plane's, in main.js)
     M.water = new THREE.MeshStandardMaterial({ color: 0x2a3434, roughness: 0.04, metalness: 0.6, envMapIntensity: 0.7 });
     M.ditch = new THREE.MeshStandardMaterial({ color: 0x2a3434, roughness: 0.08, metalness: 0.6, envMapIntensity: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     M.steel = new THREE.MeshStandardMaterial({ color: 0xb4b9be, roughness: 0.38, metalness: 0.8, side: THREE.DoubleSide });
+    M.benchWood = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.85 });
     M.post = new THREE.MeshStandardMaterial({ color: 0x7a7f84, roughness: 0.6, metalness: 0.5 });
     M.gantry = new THREE.MeshStandardMaterial({ color: 0x9aa1a7, roughness: 0.5, metalness: 0.6 });
     M.dark = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.7 });

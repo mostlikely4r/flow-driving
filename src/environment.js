@@ -75,6 +75,18 @@ const PROMISED_WET = {
 PROMISED_WET.grey = PROMISED_WET.day; // (as today: grey in the rain is the rainy day)
 
 /**
+ * F-48, the high land: from a top there you look out much further than from the plain. Where the haze begins
+ * and ends (m), in a valley and on a top, dry and wet; its colour stays the sky's own.
+ */
+const HIGH_HAZE = {
+  day: [[260, 4000, 700, 12000], [165, 2600, 350, 6500]],
+  grey: [[320, 3600, 550, 8500], [165, 2600, 350, 6500]],
+  dusk: [[240, 3600, 600, 10000], [130, 2200, 300, 5500]],
+  night: [[120, 3200, 300, 8000], [90, 2000, 200, 5000]],
+};
+const HIGH_FROM = 12, HIGH_TO = 75; // m over the valleys' floor: here it begins to clear, and from here on it is as clear as it gets
+
+/**
  * F-24: the wet variant of each time of day, laid over the world's table. An
  * overcast grey sky, a dim sun that casts no shadow, the fog pulled in (`fogMul`)
  * and the exposure a touch down. Night loses its stars.
@@ -199,6 +211,8 @@ export class Environment {
     this.world = CONFIG.world;
     this.rain = false;
     this.envCache = {};
+    this.haze = { near: 200, far: 3000 }; // where it begins and ends now (tunnelView.js lays it over the view)
+    this.height = 0; // F-48, the high land: how high your eye is; the sun's shadow, the sky and the haze go up with you
   }
 
   makeNightSky() {
@@ -329,8 +343,8 @@ export class Environment {
     this.hemi.groundColor.set(m.hemiGround);
     this.hemi.intensity = m.hemiI;
     this.scene.fog.color.set(m.fog);
-    this.scene.fog.near = m.fogNear;
-    this.scene.fog.far = m.fogFar;
+    this.scene.fog.near = this.haze.near = m.fogNear;
+    this.scene.fog.far = this.haze.far = m.fogFar;
     this.scene.background = far ? null : night ? new THREE.Color(0x010204) : !table ? new THREE.Color(m.fog) : null;
     this.scene.environment = this.envFor(mode, world, this.rain);
     this.scene.environmentIntensity = m.envI;
@@ -351,14 +365,26 @@ export class Environment {
     if (this.mode) this.setMode(this.mode, world);
   }
 
+  /** F-48, the high land: the height of your eye and of your car there; null: you are not in it. Before the frame's haze is laid. */
+  setHeight(y, car = 0) {
+    const m = this.base;
+    this.height = y == null ? 0 : Math.max(0, car);
+    if (y == null) Object.assign(this.haze, { near: m.fogNear, far: m.fogFar });
+    else {
+      const [n0, f0, n1, f1] = HIGH_HAZE[this.mode][this.rain ? 1 : 0], k = THREE.MathUtils.smoothstep(y, HIGH_FROM, HIGH_TO);
+      Object.assign(this.haze, { near: n0 + (n1 - n0) * k, far: f0 + (f1 - f0) * k });
+    }
+  }
+
   update(focus, time = 0, s = 0) {
     this.nightSky.children[0].material.uniforms.uOn.value.z = greenGlowAt(s);
     // shadow camera follows the player, snapped to texel grid to avoid shimmer
     const texel = 140 / 2048;
     const fx = Math.round(focus.x / texel) * texel;
     const fz = Math.round(focus.z / texel) * texel;
-    this.sun.target.position.set(fx, 0, fz);
-    this.sun.position.set(fx + this.sunDir.x * 300, this.sunDir.y * 300, fz + this.sunDir.z * 300);
+    const fy = Math.round(this.height / texel) * texel;
+    this.sun.target.position.set(fx, fy, fz);
+    this.sun.position.set(fx + this.sunDir.x * 300, fy + this.sunDir.y * 300, fz + this.sunDir.z * 300);
     this.nightSky.position.set(focus.x, 0, focus.z);
     this.dome.mesh.position.set(focus.x, 0, focus.z);
     this.dome.tick(time);
@@ -367,5 +393,6 @@ export class Environment {
     this.wasFar = far;
     this.lastTime = time;
     this.farSky.update(focus, time);
+    this.farSky.group.position.y = this.height * 0.65; // (from a top the land's edge lies under the level of your eye: 12 km off, the sky's own at 4.2)
   }
 }

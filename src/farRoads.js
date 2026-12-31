@@ -40,7 +40,9 @@ export class FarRoads {
       });
     });
     this.arms = MAP.hubs.map((h) => armsOf(h.id));
-    this.findHome(rows.map(lengthOf));
+    const len = rows.map(lengthOf);
+    this.findHome(len);
+    this.findPass(len);
     this.numbers(rows);
     this.lorries();
   }
@@ -59,6 +61,22 @@ export class FarRoads {
         if (d >= this.homeD[o]) continue;
         this.homeD[o] = d;
         this.homeBy[o] = link.id;
+      }
+    }
+  }
+
+  /** By which link the nearest mountain pass is reached from every hub (at its foot: the pass itself), for the signs. */
+  findPass(len) {
+    const d = MAP.hubs.map(() => Infinity);
+    this.passBy = MAP.hubs.map(() => null);
+    for (const l of MAP.links) if (l.pass) for (const h of [l.a, l.b]) [d[h], this.passBy[h]] = [0, l.id];
+    for (let more = true; more;) {
+      more = false;
+      for (const l of MAP.links) for (const [h, o] of [[l.a, l.b], [l.b, l.a]]) {
+        if (l.pass || MAP.hubs[o].type === 'ring' || d[o] + len[l.id] >= d[h]) continue;
+        d[h] = d[o] + len[l.id];
+        this.passBy[h] = l.id;
+        more = true;
       }
     }
   }
@@ -117,7 +135,8 @@ export class FarRoads {
       from: this.nodes[link.a], cls: link.cls, num: this.num[id], seed, far: true,
       root: end < 0 ? null : { j: this.j, sg, lat: Math.abs(ringOf(this.j, sg).lat), G: guardrailLat(), way: this.net.way, end },
       mapped: {
-        link, line: lineOf(link, this.frame), to: this.nodes[link.b], ground: this.ground, noLorries: this.noLorries.has(id),
+        link, line: lineOf(link, this.frame), to: this.nodes[link.b], ground: this.ground, map: this, noLorries: this.noLorries.has(id),
+        bays: MAP.viewpoints.filter((v) => v.link === id && v.bay).map((v) => ({ c: v.s, sg: v.bay, h: v.h + this.frame.h })),
         village: VILLAGES[Math.floor(hash01(seed, 812) * VILLAGES.length)],
       },
     });

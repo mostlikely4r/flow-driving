@@ -7,6 +7,7 @@
 //  the junction: from either road of the map back to the motorway's junction, and out again
 //  C5 what making a road and filling the picture's land costs
 //  C7 off the road: the car is on the land, to 195 m out, and under a bridge as well as on it
+//  D5, D7 (build D) you can stand in the viewpoints' lay-bys, and the guardrails hold the car
 // Usage: npm run hightest [-- --only=C2] [-- --only=C1 --seed=3]
 import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
@@ -15,7 +16,8 @@ import { createSim, advanceDrive, placeOnNroad, stepSim } from '../src/session.j
 import { MAP, MapLine, lineOf, unpack } from '../src/farMap.js';
 import { CUT } from '../src/farGround.js';
 import { Hills } from '../src/hills.js';
-import { nodeSurface, hubGroundY, N_FIELD_OUT } from '../src/nroad.js';
+import { woodHere } from '../src/farFields.js';
+import { nodeSurface, hubGroundY, N_FIELD_OUT, RAIL } from '../src/nroad.js';
 import { ARM_END } from '../src/junctionDrive.js';
 import { TUNNEL } from '../src/tunnel.js';
 import { Perception } from '../src/perception.js';
@@ -244,7 +246,7 @@ function c5() {
   ms.sort((a, b) => a - b);
   rule('C5 the longest link', ms[12] <= 4, `${(long[0] / 1000).toFixed(1)} km, its line and its bridges in ${ms[12].toFixed(1)} ms (the first time ${ms[24].toFixed(1)})`);
   // the picture's land over the same road, there at 80 and back at 100 km/h: every frame of it
-  const hills = new Hills(1), at = { x: 0, z: 0, yaw: 0, v: 22 }, fake = { net: sim.net, player: at }, line = lineOf(long[1], map.frame), took = [];
+  const hills = Object.assign(new Hills(1), { more: woodHere }), at = { x: 0, z: 0, yaw: 0, v: 22 }, fake = { net: sim.net, player: at }, line = lineOf(long[1], map.frame), took = [];
   for (const [dir, kmh] of [[1, 80], [-1, 100]]) for (let s = 0; s < line.L; s += (kmh * KMH) / 60) {
     line.sample(dir > 0 ? s : line.L - s, at);
     const t = performance.now();
@@ -295,10 +297,66 @@ function c7() {
   rule('C7 the bridges', on === 6 && below === 6 && rail < 5.5, `${on} of 6 driven over, held ${rail.toFixed(1)} m from the middle, and ${below} of 6 driven under`);
 }
 
+/** Build D: the guardrails and the viewpoints' low walls hold the car, from both sides, and a lay-by is road to stand on. */
+function d7() {
+  const sim = game(), { net, player: p } = sim, past = worst(-9), jump = worst(), level = worst(), side = worst(-9);
+  let rails = 0, km = 0, bays = 0, still = 0;
+  Object.assign(p, { bodies: null, wrecks: null, collide: () => false }); // (the rails, not a bump with another car)
+  const into = (e, s, sg, name) => {
+    placeOnNroad(sim, { link: e.mapped.link.id, s, kmh: 60 });
+    p.yaw -= sg * 0.3; // (yaw grows to the left)
+    let lat = p.lat, in0 = false;
+    for (let i = 0; i < 150; i++) {
+      stepSim(sim, 1 / 60, IDLE);
+      if (net.at !== e) return;
+      const wall = e.railAt(p.s, sg);
+      // (one that ran off the road where there is no rail, and comes along behind the next, is not past it)
+      if (wall != null && in0 && e.railAt(p.s - RAIL.soft, sg) != null && e.railAt(p.s + RAIL.soft, sg) != null) more(past, sg * p.lat + p.halfAcross - wall, name);
+      in0 = wall != null && sg * p.lat < wall;
+      more(jump, Math.abs(p.lat - lat), `${name}, now ${p.s.toFixed(0)}, ${lat.toFixed(1)} to ${p.lat.toFixed(1)} m`);
+      lat = p.lat;
+    }
+  };
+  for (const l of MAP.links) {
+    const e = net.map.edge(l.id);
+    for (const sg of [1, -1]) for (const [k, r] of e.railsOn(sg).entries()) {
+      rails++;
+      km += (r.s1 - r.s0) / 1000;
+      if (k % 3 === 0) into(e, (r.s0 + r.s1) / 2, sg, `link ${l.id} at ${Math.round((r.s0 + r.s1) / 2)}`);
+      // and back in from the land: the rail's end lets you by, its middle does not
+      if (k % 9) continue;
+      const s = (r.s0 + r.s1) / 2, q = e.line.toWorld(s, sg * 16, {});
+      placeOnNroad(sim, { link: l.id, s, kmh: 20 });
+      Object.assign(p, { x: q.x, z: q.z, y: e.groundY(s, sg * 16), yaw: q.h + sg * 1.2, v: 5 });
+      net.moveTo(p, e, s);
+      for (let i = 0; i < 120 && net.at === e; i++) {
+        stepSim(sim, 1 / 60, IDLE);
+        const wall = e.railAt(p.s, sg);
+        if (wall != null) more(side, wall - (sg * p.lat - p.halfAcross), `link ${l.id} at ${Math.round(p.s)}`);
+      }
+    }
+    for (const b of e.bays || []) {
+      bays++;
+      into(e, b.c - 20, b.sg, `link ${l.id}'s lay-by`);
+      const lat = b.sg * 5.4;
+      placeOnNroad(sim, { link: l.id, s: b.c, kmh: 0 });
+      const q = e.line.toWorld(b.c, lat, {});
+      Object.assign(p, { x: q.x, z: q.z, yaw: q.h + (b.sg > 0 ? 0 : Math.PI), v: 0 });
+      net.moveTo(p, e, b.c);
+      for (let i = 0; i < 30; i++) stepSim(sim, 1 / 60, { ...IDLE, brake: 1 });
+      if (p.surface === 'asphalt' && Math.abs(p.v) < 0.1) still++;
+      for (let s = b.c - 60; s <= b.c + 60; s += 10) more(level, Math.abs(e.groundY(s, lat) - e.roadY(s)), `link ${l.id}`);
+    }
+  }
+  rule('D7 the guardrails', past.v <= 0.35 && side.v <= 0.35 && jump.v < 0.6, `${rails} of them, ${km.toFixed(1)} km: driven into, the car comes at most ${(past.v * 100).toFixed(0)} cm past one (${past.at}), from the land ${(side.v * 100).toFixed(0)} cm (${side.at}); never more than ${(jump.v * 100).toFixed(0)} cm aside in a step (${jump.at})`);
+  rule('D5 the lay-bys', bays === 6 && still === 6 && level.v < 1e-6, `${bays}, and in ${still} you stand on asphalt, level with the road`);
+}
+
 const parts = { C5: c5, C2: c2, C3: c3, junction: through, C7: c7 }; // (what is timed goes first, alone)
 if (only === 'C1' && seedArg) c1(seedArg);
 else {
   for (const [k, f] of Object.entries(parts)) if (!only || only === k) f();
+  if (!only || only === 'D7') d7();
   if (!only || only === 'C1') {
     const outs = await Promise.all([1, 2, 3, 4, 5].map((s) => new Promise((res) => {
       let out = '';

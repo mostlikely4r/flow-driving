@@ -41,9 +41,10 @@ export class Gaze {
 
   /**
    * `me` { x, y, z, yaw }, `idle` seconds without input, `free` gazeFree(), `targets` [{ id, x, y, z }].
+   * `most`: how far aside it looks (rad).
    * Sets yaw (left positive) and pitch from ahead; true while the gaze has the head.
    */
-  update(dt, me, idle, free, targets) {
+  update(dt, me, idle, free, targets, most = GAZE.most) {
     if (idle < GAZE.idle) {
       if (this.phase) this.stop();
       this.rest = Math.max(0, this.rest - dt);
@@ -59,7 +60,7 @@ export class Gaze {
       let best = null;
       for (const o of targets) {
         const a = see(o);
-        if (Math.abs(a.yaw) <= GAZE.most && Math.abs(a.yaw) >= GAZE.least && (!best || a.d < best.d)) best = { d: a.d, id: o.id };
+        if (Math.abs(a.yaw) <= most && Math.abs(a.yaw) >= GAZE.least && (!best || a.d < best.d)) best = { d: a.d, id: o.id };
       }
       if (!best) return false;
       this.on = best.id;
@@ -78,12 +79,12 @@ export class Gaze {
       pitch = this.from[1] * k;
     } else {
       const k = this.phase === 'to' ? smooth01(this.t / GAZE.turn) : 1;
-      yaw = clamp(a.yaw, -GAZE.most, GAZE.most) * k;
+      yaw = clamp(a.yaw, -most, most) * k;
       pitch = a.pitch * k;
     }
-    const most = GAZE.rate * dt;
-    this.yaw += clamp(yaw - this.yaw, -most, most);
-    this.pitch += clamp(pitch - this.pitch, -most, most);
+    const step = GAZE.rate * dt;
+    this.yaw += clamp(yaw - this.yaw, -step, step);
+    this.pitch += clamp(pitch - this.pitch, -step, step);
     if (this.phase === 'to' && this.t >= GAZE.turn) {
       this.phase = 'at';
       this.t = 0;

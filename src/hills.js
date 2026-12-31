@@ -38,7 +38,7 @@ export const LATE = { sight: 2640, back: 1500, soon: 5000, drawn: 1700, ease: [1
 // ------------------------------------------------------------------ the hills themselves
 const grad = (i, j, salt) => hash01(Math.imul(i, 73856093) ^ Math.imul(j, 19349663), salt) * Math.PI * 2;
 /** Smooth gradient noise, about -0.7 to 0.7, one wave in about 1.6 units. */
-function noise(x, z, salt) {
+export function noise(x, z, salt) {
   const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j;
   const f = (t) => t * t * t * (t * (t * 6 - 15) + 10);
   const g = (a, b) => {
@@ -74,12 +74,13 @@ function press(d) {
 
 // ------------------------------------------------------------------ the high land
 /**
- * F-48, the high land: with the far land's one map there is nothing to press, wait for or sink. Two of
- * these lie still on the world, 40 m and 10 m a cell: heights and slopes, straight from its ground.
+ * F-48, the high land: with the far land's one map there is nothing to press, wait for or sink. Three of
+ * these lie still on the world, 160 m, 40 m and 10 m a cell: heights and slopes straight from its ground, and
+ * what else the picture wants to know of each cell (`more`: hillsView.js asks where the woods are).
  */
 class Patch {
   constructor(H, by) {
-    Object.assign(this, { H, by, cell: by * CUT.cell, S: new Float32Array(2 * N * N), ci: null, cj: null, todo: [], left: 0, version: 0 });
+    Object.assign(this, { H, by, cell: by * CUT.cell, S: new Float32Array(4 * N * N), ci: null, cj: null, todo: [], left: 0, version: 0 });
   }
 
   centre(x, z) {
@@ -106,7 +107,7 @@ class Patch {
   }
 
   /** Work out at most n cells of what came in; gives how many it did. */
-  fill(ground, n) {
+  fill(ground, n, more) {
     const { H, S, by, ci, cj } = this, k = 1 / (2 * this.cell);
     let did = 0;
     while (this.todo.length && did < n) {
@@ -119,8 +120,9 @@ class Patch {
       if (i < ci - HALF || i >= ci + HALF || j < cj - HALF || j >= cj + HALF) continue; // (it went out again)
       const q = (i & M) + N * (j & M), at = (a, b) => ground.cell((i + a) * by, (j + b) * by);
       H[q] = at(0, 0) - FAR_Y;
-      S[2 * q] = (at(1, 0) - at(-1, 0)) * k;
-      S[2 * q + 1] = (at(0, 1) - at(0, -1)) * k;
+      S[4 * q] = (at(1, 0) - at(-1, 0)) * k;
+      S[4 * q + 1] = (at(0, 1) - at(0, -1)) * k;
+      if (more) S[4 * q + 2] = more(ground, i * this.cell, j * this.cell);
       did++;
     }
     if (did) this.version++;
@@ -132,8 +134,9 @@ class Patch {
     return spline(x / this.cell, z / this.cell, (i, j) => this.H[(i & M) + N * (j & M)]);
   }
 }
-/** Where the picture goes over from the fine cells to the coarse, metres from you; and the cells worked out a frame. */
-export const FINE = { from: 900, to: 1100, frame: 200, unseen: 600 };
+/** Where the picture goes over from the fine cells to the coarse and from those to the far ones, metres from you; and the cells worked out a frame. */
+export const FINE = { from: 900, to: 1100, frame: 100, unseen: 600 };
+export const WIDE = { from: 3700, to: 4700 };
 
 /** Heights blended round cell (u, v) as the picture's shader does. */
 function spline(u, v, cell) {
@@ -267,8 +270,9 @@ export class Hills {
   /** Metres above FAR_Y at a place in the WORLD, blended as the picture's shader does. */
   at(x, z) {
     if (this.high) {
-      const k = smooth01((FINE.to - Math.hypot(x - this.x, z - this.z)) / (FINE.to - FINE.from));
-      return (k ? k * this.high.fine.at(x, z) : 0) + (k < 1 ? (1 - k) * this.high.wide.at(x, z) : 0);
+      const d = Math.hypot(x - this.x, z - this.z), { fine, wide, far } = this.high;
+      const k = smooth01((FINE.to - d) / (FINE.to - FINE.from)), f = smooth01((d - WIDE.from) / (WIDE.to - WIDE.from));
+      return (k ? k * fine.at(x, z) : 0) + (k < 1 && f < 1 ? (1 - k) * (1 - f) * wide.at(x, z) : 0) + (f ? f * far.at(x, z) : 0);
     }
     return spline((x - this.shift.x) / C, (z - this.shift.z) / C, (i, j) => this.cell(i, j));
   }
@@ -444,18 +448,23 @@ export class Hills {
     this.settleWaiting(leap || unseen, dt);
   }
 
+  /** The high land's three patches, empty until `updateHigh` fills them. */
+  openHigh() {
+    return (this.high ||= { fine: new Patch(new Float32Array(N * N), 1), wide: new Patch(this.H, C / CUT.cell), far: new Patch(new Float32Array(N * N), (4 * C) / CUT.cell) });
+  }
+
   /** The high land: the same frame, from the ground of the map. */
   updateHigh(ground, x, z, unseen) {
-    const { fine, wide } = (this.high ||= { fine: new Patch(new Float32Array(N * N), 1), wide: new Patch(this.H, C / CUT.cell) });
+    const { fine, wide, far } = this.openHigh();
     this.x = x;
     this.z = z;
     fine.centre(x, z);
     wide.centre(x, z);
+    far.centre(x, z);
     // (all at once when you are put down somewhere new; from the tunnel bit by bit)
-    let n = unseen ? FINE.unseen : fine.left + wide.left > 20000 ? Infinity : FINE.frame;
-    n -= fine.fill(ground, n);
-    if (n > 0) wide.fill(ground, n);
-    this.version = fine.version + wide.version;
+    let n = unseen ? FINE.unseen : fine.left + wide.left + far.left > 20000 ? Infinity : FINE.frame;
+    for (const patch of [fine, wide, far]) if (n > 0) n -= patch.fill(ground, n, this.more);
+    this.version = fine.version + wide.version + far.version;
   }
 
   /** Breadth first by metres of road from you; false when the work for this frame ran out. */

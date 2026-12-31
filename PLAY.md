@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-44 · The high land to look at
+- from: Q-96
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+- blocks: yes
+- demo: high-road
+
+Menu, "High land (try-out)" on, "Start in the far land", leave at the junction by the right-hand road. Drive over the first hill to the viewpoint (3.5 km, the blue P sign), then follow the two white peaks on the direction signs to the pass (31 km). Do the climb and the bends feel good in the hands? Are the hills high enough, and the bends tight enough? Is the pass a treat or a chore?
+
 ## Passed
 
 ## P-41 · The guideway as a pause screen

@@ -23,7 +23,7 @@ import { inFarLand } from './tunnel.js';
 import { Ring, arcFor, bodyBoxes, brakeTo, gapFor, wrap } from './roundabout.js';
 import { mulberry32, clamp, wrapAngle, smooth01, hash01, KMH } from './util.js';
 import { HILL, hillOf, roadAt, hillRails, laneTurn } from './futureRoad.js';
-import { Ride, gateD, bayOuter, BAY } from './ride.js';
+import { Ride, gateD, bayOuter, BAY, BAY_HALF } from './ride.js';
 import { CUT } from './farGround.js';
 import { highLandOf } from './farRoads.js';
 
@@ -73,6 +73,11 @@ const NO_BRIDGES = [];
 const FLAT_M = 20; // m between the places where the high land's roads look how level it is beside them
 /** The high land's bridges: the deck goes on this far past the grass-block strip, to its rail. */
 export const DECK_OUT = 0.6;
+/**
+ * The high land's guardrails: where the land lies `near` m under the road at the strip's outer edge and `far` m at 60 m,
+ * on that side, so far past the strip. (Its banks are 1 in 3 at most, so it never falls 3 m within 10 m of the verge.)
+ */
+export const RAIL = { near: 3.5, far: 10, at: 60, out: 0.75, least: 40, join: 60, ends: 60, soft: 12 };
 
 const step2 = (x) => Math.max(ROAD_STEP, Math.round(x / ROAD_STEP) * ROAD_STEP);
 const TAU = Math.PI * 2;
@@ -235,6 +240,7 @@ export class NEdge {
       this.village = mapped.village;
       this.hill = link.terrace ? { c: (link.terrace[0] + link.terrace[1]) / 2 } : null;
       this.b = mapped.to;
+      this.bays = mapped.bays || null; // the viewpoints' lay-bys, [{ c, sg, h }]
       this.flats = [1, -1].map(() => new Float32Array(Math.ceil(line.L / FLAT_M) + 2).fill(NaN));
       return;
     }
@@ -316,7 +322,7 @@ export class NEdge {
       if (Number.isNaN(F[k])) {
         const q = k * FLAT_M, l = this.C.ditch[3] + 20, w = this.line.toWorld(q, sg * l, {});
         const fall = (this.line.yAt(q) - CUT.field - this.mapped.ground.bareAt(w.x, w.z)) / 20;
-        F[k] = this.bridges.some((b) => q > b.s0 - 25 && q < b.s1 + 25) ? 0
+        F[k] = this.bridges.some((b) => q > b.s0 - 25 && q < b.s1 + 25) || (this.bays && this.bays.some((b) => b.sg === sg && Math.abs(q - b.c) < BAY_HALF + 35)) ? 0
           : smooth01((0.08 - fall) / 0.02) * smooth01((0.03 - Math.abs(this.line.gradeAt(q))) / 0.015);
       }
       return F[k];
@@ -334,6 +340,34 @@ export class NEdge {
     return this.mapped ? this.bridges.find((b) => s > b.s0 && s < b.s1) || null : null;
   }
 
+  /** The high land: the guardrails of side sg, [{ s0, s1 }]. */
+  railsOn(sg) {
+    this._rails ||= {};
+    if (this._rails[sg]) return this._rails[sg];
+    const out = [], { ground } = this.mapped, hill = this.hill, p = {};
+    const falls = (s, l, by) => {
+      this.line.toWorld(s, sg * l, p);
+      return ground.bareAt(p.x, p.z) < this.line.yAt(s) - by;
+    };
+    for (let s = RAIL.ends; s <= this.L - RAIL.ends; s += 10) {
+      if (this.rootD(s) < 400 || (hill && Math.abs(s - hill.c) < HILL.wide + 20)) continue;
+      if (this.bays && this.bays.some((b) => b.sg === sg && Math.abs(s - b.c) < BAY_HALF + 10)) continue;
+      if (this.bridgeAt(s) || !falls(s, CUT.out, RAIL.near) || !falls(s, RAIL.at, RAIL.far)) continue;
+      const last = out[out.length - 1];
+      const clear = (a, b) => !this.bridges.some((q) => q.s0 < b && q.s1 > a) && !(this.bays && this.bays.some((q) => q.sg === sg && q.c - BAY_HALF - 10 < b && q.c + BAY_HALF + 10 > a)) && !(hill && hill.c > a && hill.c < b);
+      if (last && s - last.s1 <= RAIL.join && clear(last.s1, s)) last.s1 = s;
+      else out.push({ s0: s, s1: s });
+    }
+    return (this._rails[sg] = out.filter((r) => r.s1 - r.s0 >= RAIL.least));
+  }
+
+  /** The high land: how far from the middle a guardrail or a lay-by's low wall stands at s on side sg, or null. */
+  railAt(s, sg) {
+    if (!this.mapped) return null;
+    if (this.bays) for (const b of this.bays) if (b.sg === sg && Math.abs(s - b.c) <= BAY_HALF - BAY.taper + 4) return BAY.hi + 0.3;
+    return this.railsOn(sg).some((r) => s >= r.s0 && s <= r.s1) ? this.C.strip + RAIL.out : null;
+  }
+
   /** The high land: the ground at a place in the world past this road's own strip, with what the hubs at its ends lay on it. */
   landY(x, z) {
     let g = this.mapped.ground.at(x, z);
@@ -347,7 +381,7 @@ export class NEdge {
    */
   mapGroundY(s, l) {
     const C = this.C, y = this.roadY(s), sg = l < 0 ? -1 : 1, a = Math.abs(l);
-    if (a <= C.half) return y;
+    if (a <= C.half || (this.bays && a <= bayOuter(this, s, sg))) return y;
     const D = this.rootD(s), lat = this.root ? this.root.lat : 0;
     if (D < ARM_END - 4 - lat) return Math.max(N_FIELD_Y, y - 0.02 - Math.max(0, a - 7) * 0.5);
     const w = this.line.toWorld(s, l, {}), bridge = this.bridgeAt(s);
@@ -492,6 +526,11 @@ export class NNode {
 
   /** What the signs say about an arm: road numbers and places. */
   armSign(arm) {
+    const e = arm.edge, pass = this.hub && e.mapped && this.hub.map.passBy[this.hub.id] === e.mapped.link.id;
+    return pass ? { ...this.nameSign(arm), pass } : this.nameSign(arm); // (F-48, the high land: the way to a mountain pass)
+  }
+
+  nameSign(arm) {
     const e = arm.edge;
     if (arm.role === 'gate') return { num: null, place: 'Guideway' };
     if (this.hub && this.hub.map.leadsHome(this.hub.id, e)) return this.hub.map.homeSign(this.hub.id);
@@ -1571,13 +1610,13 @@ export class NroadNet {
       const open = inner > 0 ? inner : null;
       if (sg > 0) {
         if (open != null) out.latLo = open;
-        out.latHi = outer;
+        out.latHi = E.mapped ? Math.min(out.latHi, outer) : outer; // (a guardrail further along holds as well)
       } else {
-        out.latLo = -outer;
+        out.latLo = E.mapped ? Math.max(out.latLo, -outer) : -outer;
         if (open != null) out.latHi = -open;
       }
       const l = Math.abs(lat);
-      const onBay = lat > 0 && lat <= bayOuter(E, s);
+      const onBay = Math.abs(lat) <= bayOuter(E, s, lat < 0 ? -1 : 1);
       if (Math.abs(l - r.off) <= r.w || (r.k < 0.1 && (l <= C.half || onBay))) {
         out.y = E.roadY(s);
         out.kind = 'asphalt';
@@ -1593,7 +1632,7 @@ export class NroadNet {
       const l = Math.abs(lat);
       out.y = E.groundY(s, lat);
       // F-89 B.5: the lay-by is asphalt (on the right of s)
-      const onBay = lat > 0 && lat <= bayOuter(E, s);
+      const onBay = Math.abs(lat) <= bayOuter(E, s, lat < 0 ? -1 : 1);
       out.kind = l <= C.half || onBay ? 'asphalt' : l <= C.strip ? 'apron' : l > C.ditch[1] - 0.3 && l < C.ditch[2] + 0.3 && E.ditchK(s) > 0.5 ? 'water' : 'grass';
       if (l > C.strip && !onBay) out.ground = (dl) => E.groundY(s, lat + dl);
     }
@@ -1616,7 +1655,8 @@ export class NroadNet {
   }
 
   /**
-   * F-48, the high land: a bridge holds you between its rails, unless you drive on the land below it. And
+   * F-48, the high land: a bridge holds you between its rails, unless you drive on the land below it. A guardrail
+   * or a lay-by's wall holds you on the side of it you are on. And
    * beside the road (feelLand) the car feels the land both ways: `land`, the height so far ahead and to its right.
    */
   onLand(p, E, out, bridge) {
@@ -1632,6 +1672,23 @@ export class NroadNet {
         out.kind = 'grass';
         out.below = true;
       }
+      return;
+    }
+    if (out.kind != null) return; // (a roundabout)
+    for (const sg of [1, -1]) {
+      const a = sg * lat;
+      if (a < 0) continue;
+      const rail = E.railAt(s, sg);
+      if (rail == null) continue;
+      // (coming in from the side of its end you are eased past it, never thrown)
+      let give = 0;
+      if (Math.abs(a - rail) < p.halfAcross) {
+        let k = 0;
+        while (k < RAIL.soft && E.railAt(s - k, sg) != null && E.railAt(s + k, sg) != null) k++;
+        give = (p.halfAcross - Math.abs(a - rail)) * (1 - k / RAIL.soft);
+      }
+      if (a < rail) out[sg > 0 ? 'latHi' : 'latLo'] = sg * (rail - p.halfAcross + give);
+      else out[sg > 0 ? 'latLo' : 'latHi'] = sg * (rail + p.halfAcross - give);
     }
   }
 

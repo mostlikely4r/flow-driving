@@ -175,8 +175,8 @@ export class BeamSystem {
     this.origin.copy(origin);
     this.mesh.position.copy(origin);
   }
-  /** Beam on the ground: from point (x,z) with forward (fx,fz), near/far distance, widths */
-  add(x, z, fx, fz, near, far, wNear, wFar, y, intensity, r = 1, g = 0.95, b = 0.85) {
+  /** Beam on the ground: from point (x,z) with forward (fx,fz), near/far distance, widths; `up(d)`: how much higher the ground is d m on (F-48, the high land) */
+  add(x, z, fx, fz, near, far, wNear, wFar, y, intensity, r = 1, g = 0.95, b = 0.85, up = null) {
     if (this.count >= this.cap) return;
     const i = this.count++;
     const rx = -fz, rz = fx; // right
@@ -187,12 +187,12 @@ export class BeamSystem {
       const t = row / ROWS;
       const d = near + (far - near) * t;
       const hw = (wNear + (wFar - wNear) * t) * 0.5;
-      const cx = x + fx * d - o.x, cz = z + fz * d - o.z;
+      const cx = x + fx * d - o.x, cz = z + fz * d - o.z, cy = up ? y + up(d) - o.y : y - o.y;
       for (let c = 0; c < 3; c++) {
         const side = c - 1; // -1 left edge, 0 centre, +1 right edge
         const v = i * VPB + row * 3 + c;
         P[v * 3] = cx + rx * hw * side;
-        P[v * 3 + 1] = y - o.y;
+        P[v * 3 + 1] = cy;
         P[v * 3 + 2] = cz + rz * hw * side;
         U[v * 2] = (side + 1) * 0.5;
         U[v * 2 + 1] = t;

@@ -3,6 +3,7 @@
 // Usage: npm run landmap [-- --salt=<n>] [--out=<file>] [--same] [--picture]
 //   --salt     another country (default: SALT below, the one that was chosen)
 //   --out      write there instead of over src/farMap.json (to try a salt)
+//   --views    plan nothing: only find the viewpoints of the map there is again (seconds)
 //   --same     write nothing: plan it again and say whether src/farMap.json is what comes out (A8)
 //   --tell     say what moved, and why
 //   --until=guideway  stop after the guideway and write nothing (to try numbers)
@@ -18,6 +19,8 @@ import { ringOf } from '../src/junctionDrive.js';
 import { NY } from '../src/nroad.js';
 import { makeLand, toLine } from '../src/farLand.js';
 import { hash01, mulberry32, clamp } from '../src/util.js';
+import { BAY_HALF } from '../src/ride.js';
+import { viewpoints } from './lib/viewpoints.js';
 import { DIRS, DIR_H, DIR_LEN, lengthOf, nearestDir, profile, resample, route, smoothLine, turnTo } from './lib/roadPlanner.js';
 
 const arg = (k) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || '').split('=')[1];
@@ -876,8 +879,14 @@ async function write(m, file) {
     },
     stops: m.stops.map((s, id) => ({ id, track: s.track, s: s.s, len: s.len, hub: nameOf.get(s.hub.node), x: s.x, z: s.z, h: +s.h.toFixed(4), y: s.y })),
     sites: m.sites.map((s, id) => ({ id, kind: s.kind, on: s.on, x: s.x, z: s.z, h: s.h, w: s.w, l: s.l, tall: s.tall, y: s.y, road: s.road, ...(s.link && { link: s.link.no }), ...(s.track && { track: s.track, s: s.trackS }) })),
-    viewpoints: [], // (build D finds them)
+    viewpoints: [],
   };
+  map.viewpoints = viewpoints(map, makeLand({ salt: map.salt, rare: map.rare, valley: map.motorways[0].pts }), map.links.map((l) => new MapLine(unpack(l.p))), { half: BAY_HALF });
+  say(`${map.viewpoints.length} viewpoints, a lay-by at ${map.viewpoints.filter((v) => v.bay).map((v) => `link ${v.link}, ${v.s} m`).join('; ')}`);
+  return save(map, file);
+}
+
+function save(map, file) {
   // one line a thing: a change of the map shows where it is
   const list = (a) => `[\n${a.map((v) => JSON.stringify(v)).join(',\n')}\n]`;
   const text = `{\n${Object.entries(map).map(([k, v]) => `${JSON.stringify(k)}: ${k === 'guideway' ? `{"apart": ${v.apart}, "loops": ${JSON.stringify(v.loops)}, "nodes": ${list(v.nodes)}, "tracks": ${list(v.tracks)}}` : Array.isArray(v) && v.length ? list(v) : JSON.stringify(v)}`).join(',\n')}\n}\n`;
@@ -885,7 +894,12 @@ async function write(m, file) {
   return text;
 }
 
-if (process.argv.includes('--same')) {
+if (process.argv.includes('--views')) {
+  const map = JSON.parse(readFileSync(FILE, 'utf8')), { unpack, MapLine } = await import('../src/farMap.js');
+  map.viewpoints = viewpoints(map, makeLand({ salt: map.salt, rare: map.rare, valley: map.motorways[0].pts }), map.links.map((l) => new MapLine(unpack(l.p))), { half: BAY_HALF });
+  console.log(`${map.viewpoints.length} viewpoints, a lay-by at ${map.viewpoints.filter((v) => v.bay).map((v) => `link ${v.link}, ${v.s} m`).join('; ')}`);
+  save(map, FILE);
+} else if (process.argv.includes('--same')) {
   const text = await write(plan(JSON.parse(readFileSync('src/farMap.json', 'utf8')).salt), null);
   const same = text === readFileSync('src/farMap.json', 'utf8').replace(/\r\n/g, '\n');
   console.log(same ? 'PASS A8: planned again, the same file to the last digit' : 'FAIL A8: planned again, the file differs');

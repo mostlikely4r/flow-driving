@@ -11,14 +11,22 @@ import { Chains } from './chains.js';
 /** F-89 B.5: the lay-by of an N-road from a gatehouse: its asphalt and where the car stands. */
 export const BAY = { a0: 90, a1: 310, t0: 130, t1: 270, move: 180, stop: 235, out: 5.3, hi: 7.0, taper: 40 };
 
-/** The outer edge of the lay-by's asphalt at s (metres right of the middle), or 0 beside no bay. */
-export function bayOuter(edge, s) {
-  if (!edge.gateFrom || s <= BAY.a0 || s >= BAY.a1) return 0;
+/**
+ * The outer edge of a lay-by's asphalt at s (metres from the middle), or 0 beside no bay. `side` 1: right of s growing.
+ * F-48, the high land: the same lay-by at a viewpoint, `edge.bays` [{ c: its middle, sg: its side, h }].
+ */
+export function bayOuter(edge, s, side = 1) {
+  if (edge.bays) for (const b of edge.bays) {
+    const d = BAY_HALF - Math.abs(s - b.c);
+    if (b.sg === side && d > 0) return edge.C.half + (BAY.hi - edge.C.half) * Math.min(1, d / BAY.taper);
+  }
+  if (!edge.gateFrom || side < 0 || s <= BAY.a0 || s >= BAY.a1) return 0;
   const h0 = edge.C.half;
   if (s < BAY.t0) return h0 + ((BAY.hi - h0) * (s - BAY.a0)) / BAY.taper;
   if (s > BAY.t1) return h0 + ((BAY.hi - h0) * (BAY.a1 - s)) / BAY.taper;
   return BAY.hi;
 }
+export const BAY_HALF = (BAY.a1 - BAY.a0) / 2;
 
 /** Metres to the gatehouse you are driving toward on the N-road edge you are on, or null. */
 export function gateD(net, p) {

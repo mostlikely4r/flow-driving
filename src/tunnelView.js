@@ -280,8 +280,8 @@ export class TunnelView {
   fog(way, main) {
     const { env } = this, f = this.scene.fog, m = env.base;
     f.color.set(m.fog);
-    f.near = m.fogNear;
-    f.far = m.fogFar;
+    f.near = env.haze.near;
+    f.far = env.haze.far;
     if (this.away || !this.touched) return;
     if (this.tube) {
       const e = this.ends.find((o) => o.tube === this.part && o.dir === way), d = Math.abs(e.s - this.s);

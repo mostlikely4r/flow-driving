@@ -7,7 +7,9 @@ import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { innerEdge, pavementEdge } from './layout.js';
 import { ARM_END, RING } from './junctionDrive.js';
 import { junctionsNear } from './junctions.js';
-import { NCLASS, NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt, rootLine, hubGroundY, DECK_OUT } from './nroad.js';
+import { NCLASS, NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouthAt, rootLine, hubGroundY, DECK_OUT, RAIL } from './nroad.js';
+import { bendGroups, steepOf } from './farSigns.js';
+import { beforeView } from './farFields.js';
 import { CUT } from './farGround.js';
 import { PARALLEL, armLimit, parallelOf } from './parallelRoad.js';
 import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
@@ -18,7 +20,7 @@ import { HILL, HILL_BODY, HILL_RAIL, hillOf, hillRails, insideHill, roadAt } fro
 import { FutureHill, hillFace, hillTakes } from './futureHill.js';
 import { SIGHT, hillPlace } from './rideSights.js';
 import { RED, CHARGE } from './futureScenery.js';
-import { BAY, bayOuter } from './ride.js';
+import { BAY, BAY_HALF, bayOuter } from './ride.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
 import { LAYER_TRAFFIC } from './vehicleInstances.js';
 
@@ -104,6 +106,52 @@ const giveWayTex = () => cachedTex('giveway', 256, 232, (g, w, h) => {
   g.lineWidth = 28;
   g.stroke();
 });
+
+/** F-48, the high land: more bends, the first to the left or to the right (J4, J5). */
+const windingTex = (first) => cachedTex(`winding|${first}`, 256, 232, (g, w, h) => {
+  triangle(g, w, h);
+  const m = first === 'left' ? -1 : 1;
+  g.lineWidth = 13;
+  g.beginPath();
+  g.moveTo(w / 2 - m * 8, 198);
+  g.bezierCurveTo(w / 2 - m * 8, 160, w / 2 + m * 34, 166, w / 2 + m * 24, 142);
+  g.bezierCurveTo(w / 2 + m * 16, 122, w / 2 - m * 26, 128, w / 2 - m * 14, 96);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(w / 2 - m * 4, 72);
+  g.lineTo(w / 2 - m * 34, 98);
+  g.lineTo(w / 2 + m * 6, 108);
+  g.fill();
+});
+/** A steep climb (J6) or descent (J7), with its percentage; the far land's own figures. */
+const slopeTex = (up, pct) => cachedTex(`slope|${up ? 'up' : 'down'}|${pct}`, 256, 232, (g, w, h) => {
+  triangle(g, w, h);
+  g.beginPath();
+  g.moveTo(up ? 62 : 194, 200);
+  g.lineTo(up ? 200 : 56, 200);
+  g.lineTo(up ? 200 : 56, 148);
+  g.fill();
+  const t = `${pct}%`, size = 40;
+  segText(g, String(pct), w / 2 - segWidth(g, String(pct), size) / 2 - 12, 118, size);
+  g.font = `bold 34px ${FONT}`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText(t.slice(-1), w / 2 + segWidth(g, String(pct), size) / 2 - 8, 119);
+});
+function triangle(g, w, h) {
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(w / 2, 16);
+  g.lineTo(w - 14, h - 14);
+  g.lineTo(14, h - 14);
+  g.closePath();
+  g.fillStyle = '#fff';
+  g.fill();
+  g.strokeStyle = '#c4161c';
+  g.lineWidth = 26;
+  g.stroke();
+  g.strokeStyle = g.fillStyle = '#111';
+}
 
 /** The round blue plate under it: go round this way. */
 const ringPlateTex = () => cachedTex('ringplate', 192, 192, (g, w) => {
@@ -248,6 +296,33 @@ const parkingTex = () => cachedTex('parking', 256, 256, (g, w, h) => {
   g.fillText('P', w / 2, h / 2 + 8);
 });
 
+/** F-48, the high land: the P of a lay-by with a view (a hill with the sun over it), and how far on it is. */
+const viewTex = (far) => cachedTex(`view|${far}`, 256, 256, (g, w, h) => {
+  g.fillStyle = '#0a4ea2';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = g.fillStyle = '#fff';
+  g.lineWidth = 12;
+  g.strokeRect(10, 10, w - 20, h - 20);
+  g.font = `bold 130px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('P', 78, far ? 92 : 128);
+  const y = far ? 124 : 164;
+  g.beginPath();
+  g.moveTo(122, y);
+  g.quadraticCurveTo(152, y - 58, 178, y - 26);
+  g.quadraticCurveTo(200, y - 48, 232, y);
+  g.fill();
+  g.beginPath();
+  g.arc(206, y - 72, 13, 0, 7);
+  g.fill();
+  if (far) segText(g, far, (w - segWidth(g, far, 62) - 34) / 2, 188, 62);
+  if (far) {
+    g.font = `bold 44px ${FONT}`;
+    g.fillText('m', w / 2 + segWidth(g, far, 62) / 2 + 8, 194);
+  }
+});
+
 function plate(g, x, y, num, size, far = false) {
   if (!num) return 0;
   g.font = `bold ${size}px ${FONT}`;
@@ -261,6 +336,14 @@ function plate(g, x, y, num, size, far = false) {
   if (far) segText(g, num, x + (w - segWidth(g, num, size * 0.72)) / 2, y, size * 0.72);
   else g.fillText(num, x + size * 0.25, y + size * 0.05);
   return w;
+}
+
+/** The way to a mountain pass: two white peaks, 90 wide, standing on y. */
+function peaks(g, x, y) {
+  g.fillStyle = '#fff';
+  g.beginPath();
+  [[0, 0], [34, -62], [50, -34], [62, -48], [90, 0]].forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](x + u, y + v));
+  g.fill();
 }
 
 /** The blue board before a roundabout or a T: its shape and where each arm goes. */
@@ -343,7 +426,8 @@ export function directionTex(entries, ring, far = false) {
         const w = g.measureText(e.num).width + 32;
         const px = side < 0 ? edge : side > 0 ? W - edge - w : cx - w / 2;
         plate(g, px, side ? cy + 86 : 58, e.num, 64, far);
-      }
+        if (e.pass) peaks(g, side > 0 ? px - 114 : px + w + 24, (side ? cy + 86 : 58) + 30);
+      } else if (e.pass) peaks(g, side < 0 ? edge : side > 0 ? W - edge - 90 : cx - 45, (side ? cy + 86 : 58) + 30);
     }
   }, true);
 }
@@ -612,18 +696,25 @@ export class NroadScenery {
     const signLat = (d) => Math.min(C.strip + d, C.ditch[0] - 0.25); // (never in the far land's water)
     const rng = mulberry32((e.seed ^ Math.imul(i + 3, 0x5bd1e995)) >>> 0);
     const rows = [];
-    for (let s = s0; ; s = Math.min(s1, s + 5)) {
+    // (F-48, the high land: closer together in a sharp bend, or its edge shows corners)
+    const step = (s) => { const k = e.mapped ? Math.max(Math.abs(e.line.sample(s, _t).k), Math.abs(e.line.sample(s + 4, _t).k)) : 0; return k > 1 / 45 ? 2 : k > 1 / 150 ? 3.5 : 5; };
+    for (let s = s0; ; s = Math.min(s1, s + step(s))) {
       const q = e.line.sample(s, {});
       rows.push({ s, q, y: e.roadY(s), k: e.ditchK(s), rd: hill ? roadAt(e, s) : null, lim: { 1: fieldLimit(e, s, 1), [-1]: fieldLimit(e, s, -1) } });
       if (s >= s1) break;
     }
     const at = (R, l, y) => [R.q.x - ox + R.q.nx * l, y, R.q.z - oz + R.q.nz * l];
     const E = pavementEdge(), L0 = innerEdge() + 0.5;
-    const mk = bucket('marking'), land = bucket('land', true);
+    const mk = bucket('marking'), land = bucket(e.mapped && future ? 'farLand' : 'land', true);
     const asph = bucket(!future ? 'asphalt' : big ? 'nConcrete' : 'nConcreteX'), block = future ? null : bucket('grassBlock');
     const strip = (b, A, B, l0, l1, dy) => groundQuad(b, at(A, l0, A.y + dy), at(A, l1, A.y + dy), at(B, l1, B.y + dy), at(B, l0, B.y + dy), Z4);
     const green = big ? bucket('nGreen') : null;
     const uvG = (p) => [(p[0] + ox) / 7, -(p[2] + oz) / 7];
+    // (F-48, the high land: how steep the land beside the road is, as its own picture has it)
+    const slopeAt = (R, sg) => (R[sg > 0 ? 'gr' : 'gl'] ??= (() => {
+      const { ground } = e.mapped, x = R.q.x + R.q.nx * sg * CUT.out, z = R.q.z + R.q.nz * sg * CUT.out;
+      return Math.hypot(ground.at(x + 10, z) - ground.at(x - 10, z), ground.at(x, z + 10) - ground.at(x, z - 10)) / 20;
+    })());
     // (in from the motorway's own land, which falls away 320 m out)
     const fieldFrom = e.root ? 316 - e.root.lat : -Infinity;
     const lay = -(e.id % 5) * 0.012; // (two edges' fields never lie in one plane)
@@ -652,15 +743,20 @@ export class NroadScenery {
           // (right of the road seen along s: a, b, c, d wound so it faces up)
           const up = (v[1][2] - v[0][2]) * (v[2][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) >= 0;
           const w = up ? v : [v[1], v[0], v[3], v[2]];
-          land.quad(w[0], w[1], w[2], w[3], ...w.map(uvG), col);
+          land.quad(w[0], w[1], w[2], w[3], ...w.map(uvG), col.length ? col : [1, 0, 0]);
+          if (col.length || land.c.length < 18) return;
+          // (F-48, the high land: [how light, how much field, the slope] at each corner: farFields.js)
+          const C4 = w.map((p) => { const i = q.indexOf(p); return col.at(i === 0 || i === 3 ? l0 : l1, i < 2 ? A : B); });
+          [0, 1, 2, 0, 2, 3].forEach((c, i) => C4[c].forEach((v, k) => (land.c[land.c.length - 18 + i * 3 + k] = v)));
         };
         const gy = (R, l) => e.groundY(R.s, e.mapped ? sg * l : l); // (the high land's two sides are not alike)
         if (e.mapped) {
           // F-48, the high land: its strip to where it lies on the map's ground, and a skirt down into that
           if (e.bridgeAt((A.s + B.s) / 2)) continue;
           const out = [...ls, 11, 15, 20, 25, CUT.out];
-          for (let j = 0; j + 1 < out.length; j++) put(out[j], out[j + 1], gy, j < 4 ? [0.95, 1, 0.88] : tone);
-          put(CUT.out, CUT.out + 3, (R, l) => gy(R, l) - (l > CUT.out ? 0.8 : 0), tone);
+          const field = future ? { at: (l, R) => [l < 11 ? 0.93 : 1, Math.min(1, Math.max(0, (l - 11) / 12)), slopeAt(R, sg)] } : null;
+          for (let j = 0; j + 1 < out.length; j++) put(out[j], out[j + 1], gy, field || (j < 4 ? [0.95, 1, 0.88] : tone));
+          put(CUT.out, CUT.out + 3, (R, l) => gy(R, l) - (l > CUT.out ? 0.8 : 0), field || tone);
           const ka = e.ditchK(A.s, sg), kb = e.ditchK(B.s, sg), full = future ? 0 : 0.75;
           if (Math.max(ka, kb) > 0 && Math.min(ka, kb) >= full && Math.min(A.lim[sg], B.lim[sg]) > C.ditch[3]) {
             const [l0, l1, dy] = future ? [C.ditch[0] + 0.05, C.ditch[3] - 0.02, FAR_WATER_Y - NY] : [C.ditch[1] - 0.35, C.ditch[2] + 0.35, N_WATER_Y - NY];
@@ -704,6 +800,7 @@ export class NroadScenery {
       for (const sg of [1, -1]) {
         let l = sg * (e.far && big ? NCLASS[e.cls].strip + 0.55 : C.strip + 0.55);
         if (e.gateFrom && sg > 0 && s > BAY.a0 && s < BAY.a1) l = Math.max(l, bayOuter(e, s) + 0.55); // (outside the lay-by)
+        if (e.mapped && (e.railAt(s, sg) != null || (e.bays && bayOuter(e, s, sg)))) continue; // (the guardrail has its own)
         const g = e.groundY(s, l);
         const x = q.x - ox + q.nx * l, z = q.z - oz + q.nz * l;
         white.addGeo(new THREE.BoxGeometry(0.11, 1.0, 0.06), mat(x, g + 0.45, z, q.h));
@@ -714,12 +811,13 @@ export class NroadScenery {
       const s = i * NCHUNK + 100;
       if (s > s0 && s < s1) {
         const km = ((((e.seed >>> 3) % 300) * 100 + s) / 1000).toFixed(1).replace('.', ',');
-        for (const dir of [1, -1]) this.sign(part, e, s + dir * 6, dir, signLat(1), (future ? farHectoTex : hectoTex)(e.num, km), 0.36, 0.45, 0.95);
+        for (const dir of [1, -1]) if (!(e.bays && bayOuter(e, s + dir * 6, dir))) this.sign(part, e, s + dir * 6, dir, signLat(1), (future ? farHectoTex : hectoTex)(e.num, km), 0.36, 0.45, 0.95);
       }
     }
     // a sharp bend: the warning, its advisory speed and the red-and-white chevrons
     const has = (s) => s >= s0 && s < s1;
-    for (const b of e.bends) {
+    if (e.mapped) this.farSigns(part, e, s0, s1, signLat);
+    else for (const b of e.bends) {
       for (const dir of [1, -1]) {
         const s = dir > 0 ? b.s0 - 130 : b.s1 + 130;
         if (!has(s)) continue;
@@ -766,9 +864,17 @@ export class NroadScenery {
     const side = parallelOf(e);
     if (side) this.parallel(part, side, s0, s1, e.L, lay);
     if (e.gateFrom) this.layby(part, e, s0, s1);
+    if (e.mapped) {
+      this.guardrails(part, e, s0, s1);
+      for (const b of e.bays || []) this.viewpoint(part, e, b, s0, s1);
+    }
     this.plant(part, e, i, s0, s1, rng);
     if (future) this.planters(part, e, s0, s1);
-    if (e.mapped) for (const t of part.trees) t.own = true;
+    if (e.mapped) {
+      for (const t of part.trees) t.own = true;
+      // (none before a viewpoint: farFields.js)
+      part.trees = part.trees.filter((t) => t.scale < 0.38 || !beforeView(e.mapped.map, t.x, t.y, t.z, 11 * t.scale));
+    }
     return this.finish(part);
   }
 
@@ -894,6 +1000,115 @@ export class NroadScenery {
       const q = e.line.sample(s, {}), m = g.frame.map(q.x, q.z), top = e.roadY(s) - 1.2, foot = g.at(q.x, q.z) - 0.5;
       if (top - foot < 1.5 || g.around(m.x, m.z, 2).some((t) => t.d < 9)) continue; // (not on the guideway)
       conc.addGeo(new THREE.BoxGeometry(edge * 1.3, top - foot, 1.1), mat(q.x - ox, (top + foot) / 2, q.z - oz, q.h));
+    }
+  }
+
+  /** F-48, the high land: the signs before steep stretches and sharp bends, and the chevrons in those. */
+  farSigns(part, e, s0, s1, signLat) {
+    const has = (s) => s >= s0 && s < s1, ends = 75;
+    // (each `at` m before what it warns of, but on this road; none where there is no room)
+    const before = (s, dir, at) => {
+      const q = dir > 0 ? Math.max(ends, s - at) : Math.min(e.L - ends, s + at);
+      return (s - q) * dir > 25 && has(q) ? q : null;
+    };
+    const bad = (s, dir) => e.bridgeAt(s) || bayOuter(e, s, dir) > 0;
+    const put = (s, dir, tex, h, y, post = true) => {
+      while (bad(s, dir)) s -= dir * 5;
+      const rail = e.railAt(s, dir);
+      this.sign(part, e, s, dir, rail != null ? rail + 0.5 : signLat(1.4), tex, h * 1.1, h, y, { post });
+    };
+    for (const g of steepOf(e)) for (const dir of [1, -1]) {
+      const s = before(dir > 0 ? g.s0 : g.s1, dir, 150);
+      if (s != null) put(s, dir, slopeTex(g.sign * dir > 0, g.pct), 0.86, 2.3);
+    }
+    for (const dir of [1, -1]) for (const g of bendGroups(e, dir)) {
+      const s = before(g.from, dir, g.own ? 90 : 130);
+      if (s == null) continue;
+      const side = g.sign * dir > 0 ? 'left' : 'right';
+      put(s, dir, (g.n > 1 ? windingTex : warnTex)(side), 0.86, 2.4);
+      put(s, dir, farAdviceTex(g.kmh), 0.6, 1.6, false);
+    }
+    for (const b of e.bends) {
+      if (b.kmh > 60) continue;
+      const every = b.kmh <= 40 ? 9 : b.kmh <= 50 ? 14 : 22, n = Math.max(2, Math.round((b.s1 - b.s0) / every));
+      for (let k = 0; k <= n; k++) {
+        const s = b.s0 + ((b.s1 - b.s0) * k) / n;
+        if (!has(s)) continue;
+        // on the outside: a curve to the left (sign > 0) has it on the right
+        const dir = b.sign > 0 ? 1 : -1;
+        if (bad(s, dir)) continue;
+        const rail = e.railAt(s, dir), x = rail != null ? rail + 0.45 : signLat(1.1);
+        this.sign(part, e, s, dir, x, chevronTex(-1), 0.7, 0.7, 1.1);
+        this.sign(part, e, s, -dir, -x, chevronTex(1), 0.7, 0.7, 1.1, { post: false });
+      }
+    }
+  }
+
+  /** F-48, the high land: the guardrails where the land falls away (nroad.js RAIL says where, and holds the car there). */
+  guardrails(part, e, s0, s1) {
+    const { bucket, ox, oz } = part, steel = bucket('steel'), lat = e.C.strip + RAIL.out;
+    for (const sg of [1, -1]) for (const r of e.railsOn(sg)) {
+      const a = Math.max(s0, r.s0), b = Math.min(s1, r.s1);
+      if (b <= a) continue;
+      // (it goes down into the verge at its ends)
+      const P = (s, dl, up) => {
+        const q = e.line.sample(s, _p), down = 0.75 * (1 - Math.min(1, Math.min(s - r.s0, r.s1 - s) / 8)), l = sg * (lat + dl);
+        return [q.x - ox + q.nx * l, e.roadY(s) + up - down, q.z - oz + q.nz * l];
+      };
+      for (let s = a; s < b - 0.01; s += 4) {
+        const t = Math.min(b, s + 4);
+        // (a rail with a fold in it, seen from both sides)
+        for (const [d0, u0, d1, u1] of [[0, 0.76, -0.05, 0.68], [-0.05, 0.68, 0.02, 0.6], [0.02, 0.6, -0.05, 0.52], [-0.05, 0.52, 0, 0.44]]) {
+          const q = [P(s, d0, u0), P(t, d0, u0), P(t, d1, u1), P(s, d1, u1)];
+          steel.quad(...q, ...Z4);
+        }
+        const q = P(s, 0.1, 0.32);
+        bucket('post').addGeo(new THREE.BoxGeometry(0.07, 0.85, 0.1), mat(...q, _p.h));
+      }
+      for (let s = Math.ceil(a / 40) * 40; s < b; s += 40) bucket('reflector').addGeo(new THREE.BoxGeometry(0.05, 0.12, 0.07), mat(...P(s, -0.03, 0.84), _p.h));
+    }
+  }
+
+  /** F-48, the high land: a viewpoint's lay-by: its asphalt and edge line, a low wall on the side of the view, a bench behind it and a P sign. */
+  viewpoint(part, e, b, s0, s1) {
+    const a = Math.max(s0, b.c - BAY_HALF), z1 = Math.min(s1, b.c + BAY_HALF);
+    const { bucket, ox, oz } = part, C = e.C, { sg } = b;
+    const P = (s, l, dy) => {
+      const q = e.line.sample(s, _p);
+      return [q.x - ox + q.nx * sg * l, e.roadY(s) + dy, q.z - oz + q.nz * sg * l];
+    };
+    const both = (k, ...q) => { k.quad(...q, ...Z4); k.quad(q[3], q[2], q[1], q[0], ...Z4); };
+    const wall0 = b.c - BAY_HALF + BAY.taper - 4, wall1 = b.c + BAY_HALF - BAY.taper + 4, wl = BAY.hi + 0.3;
+    for (let s = a; s < z1 - 0.01; s += 5) {
+      const t = Math.min(z1, s + 5), oA = Math.max(C.strip, bayOuter(e, s, sg)), oB = Math.max(C.strip, bayOuter(e, t, sg)), in0 = C.strip - 0.05;
+      groundQuad(bucket('nConcreteX'), P(s, in0, 0.003), P(s, oA, 0.003), P(t, oB, 0.003), P(t, in0, 0.003), [slabUV(in0, s), slabUV(oA, s), slabUV(oB, t), slabUV(in0, t)]);
+      if (oA > C.strip + 0.35 && oB > C.strip + 0.35) {
+        groundQuad(bucket('marking'), P(s, oA - 0.16, 0.015), P(s, oA - 0.04, 0.015), P(t, oB - 0.04, 0.015), P(t, oB - 0.16, 0.015), Z4);
+        both(bucket('nConcrete'), P(s, oA, 0.003), P(t, oB, 0.003), P(t, oB, -0.6), P(s, oA, -0.6));
+      }
+    }
+    // the wall, 0.55 m high: to sit on, and low enough to look over from the car
+    for (let s = Math.max(s0, wall0); s < Math.min(s1, wall1) - 0.01; s += 5) {
+      const t = Math.min(s1, wall1, s + 5), W = bucket('nConcrete');
+      both(W, P(s, wl, 0.55), P(t, wl, 0.55), P(t, wl, -0.5), P(s, wl, -0.5));
+      both(W, P(s, wl + 0.4, 0.55), P(t, wl + 0.4, 0.55), P(t, wl + 0.4, -0.9), P(s, wl + 0.4, -0.9));
+      groundQuad(W, P(s, wl, 0.55), P(s, wl + 0.4, 0.55), P(t, wl + 0.4, 0.55), P(t, wl, 0.55), Z4);
+      for (const c of [wall0, wall1]) if (Math.abs(s - c) < 0.01 || Math.abs(t - c) < 0.01) both(W, P(c, wl, 0.55), P(c, wl + 0.4, 0.55), P(c, wl + 0.4, -0.9), P(c, wl, -0.9));
+    }
+    for (const at of [b.c - 32, b.c + 18]) {
+      if (at < s0 || at >= s1) continue;
+      const l = wl + 2, q = e.line.sample(at, {}), g = e.groundY(at, sg * l), h = q.h, o = [q.x - ox + q.nx * sg * l, q.z - oz + q.nz * sg * l];
+      const box = (w, t, d, up, out) => bucket(up > 0.5 || t < 0.1 ? 'benchWood' : 'nConcrete').addGeo(new THREE.BoxGeometry(d, t, w), mat(o[0] + q.nx * sg * out, g + up, o[1] + q.nz * sg * out, h));
+      box(1.9, 0.07, 0.42, 0.45, 0);
+      box(1.9, 0.34, 0.06, 0.74, -0.22);
+      for (const k of [-0.7, 0.7]) bucket('nConcrete').addGeo(new THREE.BoxGeometry(0.4, 0.6, 0.12), mat(o[0] + q.tx * k, g + 0.12, o[1] + q.tz * k, h));
+    }
+    for (const [back, w] of [[BAY_HALF + 6, 0.85], [BAY_HALF + 290, 0.85]]) {
+      const s = b.c - sg * back;
+      if (s >= s0 && s < s1 && s > 80 && s < e.L - 80) {
+        const rail = e.railAt(s, sg);
+        this.sign(part, e, s, sg, rail != null ? rail + 0.6 : Math.min(C.strip + 1.4, C.ditch[0] - 0.25), viewTex(back > BAY_HALF + 50 ? '300' : ''), w, w, 2.1);
+      }
     }
   }
 
@@ -1076,7 +1291,7 @@ export class NroadScenery {
     const part = this.begin(key, n.x, n.z, dy);
     const { bucket } = part;
     const c = { x: 0, y: NY, z: 0 };
-    const grass = bucket('grass'), mk = bucket('marking');
+    const grass = n.hub && this.future(n) ? bucket('farLand', true) : bucket('grass'), mk = bucket('marking');
     // the ground under it, falling to the field between the arms
     const N = 48;
     const at = (r, a, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
@@ -1084,15 +1299,15 @@ export class NroadScenery {
       const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
       const uv = (p) => [(p[0] + n.x) / 7, -(p[2] + n.z) / 7];
       const q = [at(0, 0, NY - 0.12), at(34, a0, NY - 0.12), at(34, a1, NY - 0.12), at(0, 0, NY - 0.12)];
-      groundQuad(grass, ...q, q.map(uv));
+      groundQuad(grass, ...q, q.map(uv), VERGE);
       const r = [at(34, a0, NY - 0.12), at(46, a0, N_FIELD_Y - 0.06), at(46, a1, N_FIELD_Y - 0.06), at(34, a1, NY - 0.12)];
-      groundQuad(grass, ...r, r.map(uv));
+      groundQuad(grass, ...r, r.map(uv), VERGE);
       if (n.hub) for (const [r0, r1] of [[46, 50], [50, 55], [55, CUT.hubOut], [CUT.hubOut, CUT.hubOut + 3]]) {
         const p = [[r0, a0], [r1, a0], [r1, a1], [r0, a1]].map(([d, a]) => {
           const x = Math.sin(a) * d, z = Math.cos(a) * d;
           return [x, hubGroundY(n, n.x + x, n.z + z) - dy - 0.06 - (d > CUT.hubOut ? 0.8 : 0), z];
         });
-        groundQuad(grass, ...p, p.map(uv));
+        groundQuad(grass, ...p, p.map(uv), r0 < 55 ? VERGE : FIELD);
       }
     }
     const ring = n.type === 'roundabout', future = this.future(n);
@@ -1147,3 +1362,4 @@ export class NroadScenery {
   }
 }
 const _t = {}, _p = {}, NONE = { at: [], hill: null };
+const VERGE = [0.96, 0, 0], FIELD = [1, 0.6, 0.2]; // (farFields.js: [how light, how much field, the slope])

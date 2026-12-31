@@ -225,6 +225,25 @@ The sim and the numbers; the look follows in D. `src/nroad.js`, `src/futureRoad.
 **Try it** (`blocks: yes`): menu, "High land" on, "Start in the far land", leave at the junction. Drive over the first hill to the viewpoint, then follow the signs to the pass. Do the climb and the bends feel good in the hands? Are the hills high enough, and
 the bends tight enough? Is the pass a treat or a chore? Demo clip: `high-road`.
 
+**As built (2026-12-31):** steps 1 to 9 *built*. What differs from the plan, or is good to know:
+- **The land (1)** is three grids of 256 by 256 heights: 10, 40 and 160 m a cell, to 12.2 km, blended by distance (900 to 1,100 m and 3.7 to 4.7 km). The colours of fields, crops and hedges are one shader function (`src/farFields.js`) for the land and for the strips
+  beside the roads, so the strip no longer shows. A strip's outer part is drawn a hand nearer to the eye than it lies, or the land's larger triangles show through it.
+- **The haze (2)** has a row per sky for the valley and for a top (`HIGH_HAZE` in `src/environment.js`), blended between 12 and 75 m of height.
+- **Woods (3)** come from one number a place, on a 40 m grid (`woodHere`): the shader makes the land dark there and `src/farWoods.js` plants the trees, in tiles of 624 m to 2.5 km; past that the dark alone reads as wood. They are not in `TreeField`'s own mesh (some 17,000 trees), only their
+  near ones are. No wood within about 35 m of a road. Farms, villages and every road of the map far off are in `src/farPlaces.js`; a road's ribbon lies 25 cm under the road that is drawn whole, so nothing has to give way.
+- **Views (4):** `tools/lib/viewpoints.js`, 289 of them; `landmap -- --views` finds them again in seconds. Trees that would stand before one within 350 m are left out, over 400 m of road. A bank is not dug away, and no road was moved: "on the side that is open" is not done, the views are on
+  the side that is open instead.
+- **Lay-bys (5):** links 53, 63 and 70, and links 0, 33 and 54. Link 0's is at 3.5 km, on the first hill from the junction. The view of a lay-by lies ahead and to the right as you stand there, so that the gaze can reach it; the gaze follows the menu's setting for looking around. Link 1, on the other side of the junction, has no place that is straight, not steep and open at once.
+- **Signs (6):** bends closer than 150 m share one sign (the winding one), a hairpin among them keeps its own; that is 831 instead of about 2,400. Slope signs before 127 stretches, up to 12%.
+- **The way to a pass** (not in the plan, but "follow the signs to the pass" needs it): from every hub the direction sign has two white peaks at the arm that leads to the nearest pass; from the junction that is link 63, 31 km out.
+- **Guardrails (7):** the plan's 3 m within 10 m never happens, as the banks are 1 in 3 at most. They stand where the land lies 3.5 m lower at 31 m and 10 m lower at 60 m: 279 of them, 130 km. They hold the car, as the lay-bys' walls do (`RAIL`, `railAt` in `src/nroad.js`; `hightest` D7).
+- **At height (8):** headlight beams and a lorry's trailer lay level on a slope; they follow it now.
+- **Lit windows** in the houses, plain ones, are here already; F's own (7) can take their place.
+- **For E or F:** the bridges' decks and piers are still plain; the land beside link 70's pass is still 95% steep at 136 m out.
+- **The checks:** `npm run highshots` (stills, `--walk`, `--pops`, `--budget`, `--cost`).
+- **Measured:** D1 stills beside the sketch's, in all seven skies; D2 no hole in 400 looks from 100 places, and at most 0.001% of the picture changes at once over 1.2 km; D3 at most 576 calls and 0.87 M triangles over five tops at density 25, 0.5 ms a frame more than build C; D4 a braking car at 60 m reads uphill
+  into the low sun, dry and in rain. `skyshots -- --same`: today's world is the same picture. `guidetest`'s D4 still fails as before. The full check took about 9 minutes, `hightest` 40 s of it (its C5 is timed, so run it alone).
+
 ---
 
 ## Build E: the guideway round the hills (Q-97) · stop for the user

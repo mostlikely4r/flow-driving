@@ -6,6 +6,7 @@
 import { TrafficView } from './trafficView.js';
 import { inMirrorRange } from './vehicleInstances.js';
 import { worldAt, otherWorld } from './tunnel.js';
+import { NY } from './nroad.js';
 
 /** One car: pose it and feed its lamps, exactly as TrafficView does for a lane car. `promised` is the body it wears. */
 function drawCar(view, car, poseAt, me, cam, night, time, promised) {
@@ -22,6 +23,11 @@ function drawCar(view, car, poseAt, me, cam, night, time, promised) {
   view.inst.wear(vis, promised); // (F-48: the far land's own cars wear the future, from its junction on)
   const pitch = Math.min(0.02, Math.max(-0.012, -(car.acc || 0) * 0.0045)) - Math.atan(q.climb || 0); // (F-48: and the slope it is on)
   TrafficView.pose(vis, q.x, q.z, q.yaw, pitch, 0, q.y);
+  const half = (car.frontLen || 2.2) / 2;
+  // (F-48, the high land: a trailer lies on the slope behind its cab, and the light of the lamps on the road ahead)
+  const climb = q.climb ?? (Math.abs(q.y - NY) > 0.5 ? 0 : null);
+  if (vis.trailer && climb) vis.trailer.rotation.x = -Math.atan(climb);
+  const beam = (...a) => (climb == null ? view.beams.add(...a) : view.beams.add(...a.slice(0, 8), q.y + 0.03, a[9], 1, 0.95, 0.85, (d) => climb * (d + half)));
   const phase = (time + ((car.id ?? 0) % 7) * 0.09) % 0.72;
   const blinkOn = phase < 0.38;
   // (a tractor's beacon flashes, by day too; a bicycle's crank goes round with its phase)
@@ -36,13 +42,12 @@ function drawCar(view, car, poseAt, me, cam, night, time, promised) {
   if (vis.trailer) TrafficView.glowPart(view.glow, vis.trailer, vis.emTrailer, cam, st, 1, q.y);
   if (night && dist < 700) {
     const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw);
-    const half = (car.frontLen || 2.2) / 2;
     const big = car.type === 'truck';
     if (car.type === 'bike') {
-      view.beams.add(q.x + fx * half, q.z + fz * half, fx, fz, 0.5, 7, 0.4, 2, 0.035, 0.08);
+      beam(q.x + fx * half, q.z + fz * half, fx, fz, 0.5, 7, 0.4, 2, 0.035, 0.08);
       return;
     }
-    view.beams.add(q.x + fx * half, q.z + fz * half, fx, fz, 0.3, big ? 32 : 26, 2.2, big ? 9 : 8, 0.035, big ? 0.2 : 0.16);
+    beam(q.x + fx * half, q.z + fz * half, fx, fz, 0.3, big ? 32 : 26, 2.2, big ? 9 : 8, 0.035, big ? 0.2 : 0.16);
   }
 }
 

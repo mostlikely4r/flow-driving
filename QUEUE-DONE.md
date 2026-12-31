@@ -4,6 +4,102 @@
 
 ## Done
 
+## Q-83 · Riding the guideway, build D: the chains · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-82
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the cars on the guideway and their chains of at most six (`src/chains.js`): the following rule at 1/30 s, joins,
+who comes and who leaves, the sixth-car limit, drawn in the traffic's far bodies, and `· N cars` on the ride bar;
+`npm run guidetest` part D measures D1–D6 over 60 minutes a seed (D1, D2, D3, D5, D6 pass on five seeds; D4's count per
+10 minutes is below 3 in some windows: left open by the user on 2026-12-31) ([plan](docs/specs/F-89-guideway.md), build D).
+To try: P-40.
+
+## Q-82 · Riding the guideway, build C: seeing it · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-81
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the guideway drawn around you (deck, kerbs, red lane and charge rail, pillars, joins, what passes below, the far land's
+meadow and tree rows, the gatehouse boxes and their second track, the lay-by with a P sign, signs 2,000 and 1,000 m before a
+node); the `#ride` bar with its states a–h and beeps; a shift moving the view in one frame; "Start on the guideway" in the menu;
+`npm run guideshots` checks C1–C6 ([plan](docs/specs/F-89-guideway.md), build C). To try: P-39.
+
+## Q-81 · Riding the guideway, build B: the ride · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-80, Q-78
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the arm to a gatehouse at the far roundabouts, the take-over before it, `Ride` on the track (200 km/h, left/right/off, the park shift), the way offs (hill, home, plain) and the lay-by, the bot's `rides` option; `guidetest` part B measures B1 to B8 over five seeds.
+
+## Q-79 · The future off the motorway, build D: the hill you drive through · build
+- state: done
+- done: 2026-12-31
+- who: strong
+- after: Q-78
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: the terrace hill the N-road runs through, with its café on the water, glass walkway, people and boats; the light and sound close in inside ([plan](docs/specs/F-48-nroad-and-hill.md), build D). To try: P-38.
+
+## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-77
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: two lanes each way over the hill's stretch, red with a charge rail, overtaking and a zip back to one lane; `npm run hilltest` measures the shape, the overtakes, contacts, braking and standing ([plan](docs/specs/F-48-nroad-and-hill.md), build C). To try: P-37.
+
+## Q-77 · The future off the motorway, build B: how its N-road looks · build
+- state: done
+- done: 2026-12-30
+- who: strong
+- after: Q-76
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: the far land's N-road in pale concrete, with planters, water, round trees, planted roundabouts and its own signs; F9 turns it round ([plan](docs/specs/F-48-nroad-and-hill.md)). To try: P-36.
+
+## Q-64 · The tunnel to the future, slice 3: the shared new speed · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- after: Q-62
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+
+Built: the far land's own speed: 150 together (half of each driver's own km/h over the limit kept), lorries and caravans 120, down to 100 over the last 600 m before the way back; the dash and your cruise follow, and 150 and 100 signs stand on both verges. `npm run tunneltest` measures it ([plan](docs/specs/F-48-tunnel.md), slice 3). To try: P-35.
+
+## Q-74 · The tunnel to the future, slice 2B, build C: the camper in both worlds · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- after: Q-72
+- backlog: F-48
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+
+One ordinary van in eight is a white camper with two bicycles on the back: today a box on a van cab with a bed over it, in the far land a glass one-box whose lower half takes the stripe colour
+([plan](docs/specs/F-48-freight.md)). To try: P-34.
+
 ## Q-76 · The future off the motorway, build A: a junction in the far land · build
 - state: done
 - done: 2026-12-30

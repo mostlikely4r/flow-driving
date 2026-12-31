@@ -435,7 +435,8 @@ function nearMaterial(map) {
   return m;
 }
 
-function farMaterial(pics, shapes, mirror) {
+/** `out`: [from, to] m where it goes, for the woods, which end somewhere (farWoods.js). */
+function farMaterial(pics, shapes, mirror, out = null) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, alphaTest: 0.5, envMapIntensity: 0.8 });
   const dims = shapes.map((s) => new THREE.Vector2(s.w, s.top));
   m.onBeforeCompile = (sh) => {
@@ -457,7 +458,7 @@ function farMaterial(pics, shapes, mirror) {
         vQ = position.xy; // -1..1, 0..1
         vTint = aTint;
         vView = (atan(vF.x, vF.z) - aHow.y) * ${(VIEWS / (2 * Math.PI)).toFixed(6)};
-        vFar = ${mirror ? '1.0' : `smoothstep(${NEAR_IN.toFixed(1)}, ${NEAR_OUT.toFixed(1)}, dist / ${nearK('aHow.x')})`};
+        vFar = ${mirror ? '1.0' : `smoothstep(${NEAR_IN.toFixed(1)}, ${NEAR_OUT.toFixed(1)}, dist / ${nearK('aHow.x')})`}${out ? ` * (1.0 - smoothstep(${out[0].toFixed(1)}, ${out[1].toFixed(1)}, dist))` : ''};
         vec3 transformed = aAt + vR * position.x * dim.x + vec3(0.0, (position.y - ${(PAD / TILE).toFixed(5)}) * dim.y * aHow.w, 0.0);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -488,8 +489,19 @@ function farMaterial(pics, shapes, mirror) {
         vec3 nT = nq.xyz / max(nq.a, 0.02) * 2.0 - 1.0;`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(vR * nT.x + vec3(0.0, nT.y, 0.0) + vF * nT.z, 0.0)).xyz); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
   };
-  m.customProgramCacheKey = () => `f68far${mirror ? 'm' : ''}`;
+  m.customProgramCacheKey = () => `f68far${mirror ? 'm' : ''}${out ? 'w' : ''}`;
   return m;
+}
+
+/** Its own shape, height and a small shift of colour, all from its turn. */
+export function dress(p) {
+  if (p.shape !== undefined) return p;
+  const a = (p.rot * 137.31) % 1, b = (p.rot * 71.17) % 1, c = (p.rot * 311.7) % 1;
+  p.shape = KINDS.indexOf(p.kind) * SHAPES + Math.floor(a * SHAPES);
+  p.tall = 0.9 + 0.22 * b;
+  const g = (0.84 + 0.3 * c) * (p.shade ?? 1);
+  p.tint = [g * (0.93 + 0.2 * a), g, g * (0.86 + 0.2 * b)];
+  return p;
 }
 
 // ---------------------------------------------------------------- the field
@@ -503,6 +515,7 @@ export class TreeField {
     this.dirty = false;
     this.lift = null; // F-48: (x, z) -> how far the far land's hills stand above the flat there
     this.list = [];
+    this.woods = null; // F-48, the high land: { x, z, lists }: plants whose pictures farWoods.js draws, and where its world lies
     this.map = leafTexture();
     this.shapes = growShapes();
     this.pics = bakePictures(renderer, this.shapes, this.map);
@@ -583,14 +596,7 @@ export class TreeField {
     this.list.length = 0;
     let i = 0;
     for (const s of shown) for (const p of s) {
-      // its own shape, height and a small shift of colour, all from its turn
-      if (p.shape === undefined) {
-        const a = (p.rot * 137.31) % 1, b = (p.rot * 71.17) % 1, c = (p.rot * 311.7) % 1;
-        p.shape = KINDS.indexOf(p.kind) * SHAPES + Math.floor(a * SHAPES);
-        p.tall = 0.9 + 0.22 * b;
-        const g = (0.84 + 0.3 * c) * (p.shade ?? 1);
-        p.tint = [g * (0.93 + 0.2 * a), g, g * (0.86 + 0.2 * b)];
-      }
+      dress(p);
       p.up = this.lift && !p.own ? this.lift(p.x, p.z) : 0; // (`own`: its height is the land's already)
       at.setXYZ(i, p.x - ox, p.y + p.up, p.z - oz);
       how.setXYZW(i, p.scale, p.rot, p.shape, p.tall);
@@ -608,27 +614,34 @@ export class TreeField {
     const ox = this.group.position.x, oz = this.group.position.z;
     const n = this.near.map(() => 0);
     const R2 = NEAR_OUT * NEAR_OUT;
-    for (const p of this.list) {
-      const dx = p.x - cam.x, dz = p.z - cam.z;
+    const one = (p, sx, sz) => {
+      const dx = p.x + sx - cam.x, dz = p.z + sz - cam.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > (p.scale < SMALL ? R2 / 4 : R2)) continue;
+      if (d2 > (p.scale < SMALL ? R2 / 4 : R2)) return;
       // behind you only what can still throw a shadow into view
-      if (d2 > 30 * 30 && dx * dir.x + dz * dir.z < 0.25 * Math.sqrt(d2)) continue;
+      if (d2 > 30 * 30 && dx * dir.x + dz * dir.z < 0.25 * Math.sqrt(d2)) return;
       const im = this.near[p.shape], i = n[p.shape];
-      if (i >= im.instanceMatrix.count) continue;
+      if (i >= im.instanceMatrix.count) return;
       const m = im.instanceMatrix.array, o = i * 16, c = Math.cos(p.rot) * p.scale, s = Math.sin(p.rot) * p.scale;
       m[o] = c; m[o + 1] = 0; m[o + 2] = -s; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = p.scale * p.tall; m[o + 6] = 0; m[o + 7] = 0;
       m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0;
-      m[o + 12] = p.x - ox; m[o + 13] = p.y + p.up; m[o + 14] = p.z - oz; m[o + 15] = 1;
+      m[o + 12] = p.x + sx - ox; m[o + 13] = p.y + p.up; m[o + 14] = p.z + sz - oz; m[o + 15] = 1;
       im.instanceColor.array.set(p.tint, i * 3);
       n[p.shape]++;
-    }
+    };
+    for (const p of this.list) one(p, 0, 0);
+    if (this.woods) for (const l of this.woods.lists) for (const p of l) one(p, this.woods.x, this.woods.z);
     this.near.forEach((im, k) => {
       im.count = n[k];
       im.visible = n[k] > 0;
       if (n[k]) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
     });
+  }
+
+  /** The far pictures' two materials (yours, the mirrors') for plants that end at out[1] m. */
+  woodMaterials(out) {
+    return [false, true].map((mirror) => farMaterial(this.pics, this.shapes, mirror, out));
   }
 
   /** For the tools: plants, near trees, triangles of the biggest near shape. */

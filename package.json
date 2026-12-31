@@ -53,6 +53,7 @@
     "landmap": "node tools/landmap.js",
     "maptest": "node tools/maptest.js",
     "hightest": "node tools/hightest.js",
+    "highshots": "node tools/highshots.js",
     "slopetest": "node tools/slopetest.js"
   },
   "dependencies": {

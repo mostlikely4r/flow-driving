@@ -22,6 +22,7 @@ import { NroadScenery } from './nroadScenery.js';
 import { GuidewayView, drawChains } from './guidewayView.js';
 import { rideHud, rideSound } from './ride.js';
 import { Gaze, gazeFree } from './rideGaze.js';
+import { BAY_HALF } from './ride.js';
 import { topAt, bankAt } from './guideway.js';
 import { Rails, RailTraffic, bindRails, heard as trainHeard, plannedKind } from './rail.js';
 import { RailView } from './railScenery.js';
@@ -49,6 +50,8 @@ import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
 import { Hills } from './hills.js';
 import { HillsView } from './hillsView.js';
+import { FarWoods } from './farWoods.js';
+import { FarPlaces } from './farPlaces.js';
 import { TUNNEL, tunnelAt, otherWorld, farLimit } from './tunnel.js';
 import { junction } from './junctions.js';
 import { TunnelView } from './tunnelView.js';
@@ -217,7 +220,9 @@ function tintGround(w) {
 tintGround(CONFIG.world);
 // F-48 far skies, build C: the promised far land has hills in its place
 const hills = CONFIG.tunnels ? new Hills(CONFIG.seed) : null;
-const hillsView = hills && new HillsView({ scene, hills, map: scenery.fieldsTex, renderer });
+const hillsView = hills && new HillsView({ scene, hills, map: scenery.fieldsTex, grass: scenery.M.land.map, renderer });
+let farWoods = null, farPlaces = null; // F-48, the high land
+const woodsAt = { x: 0, z: 0 };
 let treesOn = -1, treesT = 0; // the hills' version the trees stand on
 
 // ---------------------------------------------------------------- player
@@ -666,6 +671,8 @@ function clearNroads() {
   const net = sim && sim.net;
   if (net && net !== clearOf) scenery.keepClear = NroadScenery.keepClear((clearOf = net));
 }
+/** F-48, the high land: its map while you are in it, else null. */
+const highMap = () => (hillsView && sim && sim.net && inFar() && lookWorld() === 'promised' ? sim.net.highLand() : null);
 /** The far land's hills, worked out in the tunnel on your way there. */
 function updateHills(dt) {
   if (!hills || !sim || !tunnelView) return;
@@ -673,6 +680,20 @@ function updateHills(dt) {
   const coming = !on && otherWorld(CONFIG.world) === 'promised' && !(sim.net && sim.net.away) && tunnelAt(s);
   if (on || coming) hills.update(sim, worldShift, dt, { unseen: !on });
   hillsView.update(on, dt, worldShift, player);
+  // the high land: its woods, its far roads and its houses (made in the tunnel too, or as you are put down)
+  const map = CONFIG.highLand && (on || coming) && sim.net ? sim.net.highLand() : null;
+  if (map && !farWoods) {
+    farWoods = new FarWoods(scene, scenery.trees);
+    farPlaces = new FarPlaces(scene);
+  }
+  if (farWoods) {
+    const put = !!map && (farWoods.map !== map || Math.hypot(player.x - woodsAt.x, player.z - woodsAt.z) > 250);
+    woodsAt.x = player.x;
+    woodsAt.z = player.z;
+    farWoods.update(map, player, worldShift, put && on);
+    farPlaces.update(map, player, worldShift, scenery.night);
+    farWoods.group.visible = farPlaces.group.visible = !!map && on;
+  }
   ground.visible = !on;
   const { trees } = scenery;
   if (on !== !!trees.lift) {
@@ -865,6 +886,7 @@ if (CONFIG.tunnels) {
   });
   scenery.convoys.shows = view.shows = crashView.shows = tunnelView.shows;
   if (tunnelView.place(sim && sim.net && sim.net.away ? motorwayS(sim) : player.s)) applyLook();
+  if (sim && sim.net && sim.net.highLand()) hillsView.goHigh(hills.openHigh()); // (now, so its shaders are made behind the start screen)
   if (nroads) hillLight = new HillLight({ scene, renderer, env, cabins: [cabin, farCabin.group] });
   airliner = new AirlinerView({ scene, road, always: TUNNEL_START != null, keep: !REPLAY });
 }
@@ -1391,8 +1413,18 @@ function blinkPhase() {
 // ---------------------------------------------------------------- camera update
 const _v3 = new THREE.Vector3();
 const _fogCol = new THREE.Color();
+/** F-48, the high land: what there is to look at from the viewpoint's lay-by you stand in, or null. */
+function viewFrom() {
+  const E = sim.net && sim.net.at;
+  if (!highMap() || !E || !E.bays || Math.abs(player.v) > 0.3) return null;
+  const b = E.bays.find((q) => Math.abs(player.s - q.c) < BAY_HALF && player.lat * q.sg > E.C.half);
+  if (!b) return null;
+  const all = [0, 0.42, -0.42].map((a, i) => ({ id: `view${i}`, x: player.x + 3000 * Math.sin(b.h + a), y: player.y - 60, z: player.z + 3000 * Math.cos(b.h + a) }));
+  return gaze.phase ? all : [all[gaze.n % 3]]; // (one after the other)
+}
 let freeCam = null; // tools: a camera of our own (F-89 C checks, stills from 20 m up)
 function updateCamera(dt, pad) {
+  camera.far = highMap() ? 14000 : 6000;
   const v = VIEWS[viewIdx];
   if (freeCam) {
     if (camera.parent !== scene) scene.add(camera);
@@ -1424,7 +1456,8 @@ function updateCamera(dt, pad) {
   if (guidewayView && sim && v === 'cockpit' && CONFIG.rideGaze && !paused) {
     const targets = guidewayView.targets(sim.net);
     if (airliner && airliner.flight && airliner.group.visible) targets.push({ id: 'air', ...airliner.group.position });
-    gazing = gaze.update(dt, { x: player.x, y: player.y + 1.2, z: player.z, yaw: player.yaw }, input.idle, gazeFree(sim.net && sim.net.ride), targets);
+    const over = viewFrom(); // (F-48: standing still in a viewpoint's lay-by, over the land)
+    gazing = gaze.update(dt, { x: player.x, y: player.y + 1.2, z: player.z, yaw: player.yaw }, input.idle, !!over || gazeFree(sim.net && sim.net.ride), over || targets, over ? 1.9 : undefined);
   } else if (gaze.phase) gaze.stop();
   if (gazing) {
     target = gaze.yaw;
@@ -1731,8 +1764,11 @@ function frame(now) {
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
     const high = player.highBeam || player.flashT > 0;
     const hx = player.x + fx * 2.4, hz = player.z + fz * 2.4;
-    beams.add(hx, hz, fx, fz, 0.3, 46, 3.0, 15, 0.035, 0.55 * (inTube ? 0.3 * dark : 1));
-    if (high) beams.add(hx, hz, fx, fz, 6, 110, 4, 22, 0.036, 0.35, 0.95, 0.97, 1);
+    // (F-48, the high land: it lies on the road, up and down with it)
+    const E = highMap() && sim.net.at && sim.net.at.mapped ? sim.net.at : null, y0 = E ? player.y : 0;
+    const up = E && ((d) => E.roadY(clamp(player.s + player.dir * (d + 2.4), 0, E.L)) - player.y);
+    beams.add(hx, hz, fx, fz, 0.3, 46, 3.0, 15, y0 + 0.035, 0.55 * (inTube ? 0.3 * dark : 1), 1, 0.95, 0.85, up);
+    if (high) beams.add(hx, hz, fx, fz, 6, 110, 4, 22, y0 + 0.036, 0.35, 0.95, 0.97, 1, up);
   }
   glow.end();
   beams.end();
@@ -1757,6 +1793,7 @@ function frame(now) {
   glow.sink = selfGlow.sink = null; // (the cast stage feeds the same glows)
   if (streaks.on) streaks.end();
 
+  env.setHeight(highMap() ? camWorld.y : null, player.y);
   env.update(playerVis.front.position, time, sMain);
   if (tunnelView) {
     tunnelView.warmUp(camera);
