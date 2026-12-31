@@ -1,6 +1,6 @@
 # F-48: every hour and all weather in the far land, and hills (spec)
 
-Date: 2026-12-31. Status: ready to build, A (Q-89), B (Q-90), C (Q-91, then the user tries it), D (Q-92), in that order. Backlog: F-48.
+Date: 2026-12-31. Status: A (Q-89) and B (Q-90) built 2026-12-31; ready to build C (Q-91, then the user tries it), D (Q-92), in that order. Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces that plan's "always a sunny day in the future" (1.5).
 
 ## Why
@@ -129,6 +129,29 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 | B6 | Rule 1 | `lookshots` in today's world: pixel for pixel as before, at a frozen time |
 
 **Try it** (play item, does not block): menu, "Start in the far land", and press N and the rain key through all skies, then once through the tunnel at night. Is each one a place you would stop for? Demo clip: `far-skies`.
+
+---
+
+### B as built (2026-12-31, *built*: 1 to 10)
+
+- **Where:** `src/farSky.js` has the shader, its table (`SKIES`), where the sun and moon stand (`FAR_SUN`), the stars, and when the bow and the shooting star come (`bowAt`, `starAt`).
+  The light and haze that go with each sky are `PROMISED` and `PROMISED_WET` in `src/environment.js`. `skyDome.js` now draws today's world only.
+- **Tools:** `npm run skyshots` (stills; `--bow` B3, `--same=<dist>` B6, `--cost=<dist>` B5), `window.__game.sky(mode, rain)`, `env.farSky.bow` and `.star` to hold them, and `clip.js drive --skies`.
+- **Checked:** B1 and B2 by eye, on stills of all eight combinations from the motorway (braking cars at 25 and 60 m), the N-road and the guideway. B3: the bow's middle is
+  0.01 to 0.03 degrees off, and what the mirrors show of it lies at 42 degrees. B4: `--drive` in seven lights (8 min): the worst frame 82 ms, `ups` 1 on all fourteen passages; one shader made
+  on the way, the `MeshDepthMaterial` at the mouth of tunnel 1 by day and at dusk that build A had too. B5: 0.7 ms faster to 0.3 ms slower. B6: at most one step in 255 on under 200 pixels, less
+  than the old build differs from itself. Build, `simtest`, `personas`, `moments`, `bottest`, `worldtest`, `junction` and `tunneltest` ok. `guidetest` fails its D4 (cars joining and leaving
+  your chain), with the same lines as on the commit before this build.
+- **Changed from the plan:**
+  - The heading is the mean over the first 2.5 km past the tunnel, not that at `b + 2500`: over seven seeds the road at the opening is within 19 degrees of it, and bends up to 40 further on.
+  - The dusk sun stands 10 degrees beside the road, not 20, where the interior mirror hid it; the rain's 35, the moon's 24. All on the right: the guideway is on the left.
+    On a road that bends (seed 7 at the opening: 19 degrees) the mirror can still cover it for a while.
+  - Grey has a sun's place too (28 degrees beside, 24 up), or its bright patch was behind you. Grey in the rain is the rainy day, as at home.
+  - The dome is drawn after all that is solid, so only the sky you can see is worked out; that pays for the clouds.
+  - At night the opening is dimmer than a third (0.36, 0.48, 0.8): at a third the tone mapping made it white.
+  - The guideway's glowing underside (`futDeckUnder`) is dimmer at grey, dusk and night: it stood out beige against these skies. In `src/futureScenery.js`, not in the plan's list.
+  - A side mirror by day shows only the paler sky inside the bow; the interior one shows its foot.
+- **For C:** the day's heaped clouds stand round the horizon (`towers`, by direction) and turn slowly; they have no place on the land. The high thin ones drift by `uT * (.004, .0015)`.
 
 ---
 

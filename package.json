@@ -12,6 +12,7 @@
     "lateral": "node tools/lateral.js",
     "worldtest": "node tools/worldtest.js",
     "tunneltest": "node tools/tunneltest.js",
+    "skyshots": "node tools/skyshots.js",
     "tunnelshots": "node tools/tunnelshots.js",
     "headway": "node tools/headway.js",
     "onramp": "node tools/onramp.js",

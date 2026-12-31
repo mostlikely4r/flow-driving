@@ -109,6 +109,7 @@ Everything below is how the simulation works, what to tune, and the tools that c
   light covers the change, laid behind the cars so you never lose the one ahead. **Start before the tunnel** and **Start in the far land** in the menu take you there
   (in dev also `?tunnel=1`, `?tunnel=far`, and `?tunnel=back` for the way home). Where it is: `src/tunnel.js`; its light and what you can see:
   `src/tunnelView.js`; the tubes, dyke, ship and hill: `src/tunnelScenery.js`. `CONFIG.tunnels` is on in free play only.
+  Every hour and weather there has a sky of its own (`src/farSky.js`): a red sun in the haze, beams and now and then a rainbow in the rain, a crescent over moonlit cloud.
   When you come out an airliner takes off over you, its shadow first (`src/farAirliner.js`, `src/farAirlinerView.js`): always from the menu's button and
   the first time, after that on about one trip in six. A church and a canal's gables stayed old (`relicsNear` in `src/landmarks.js`).
   Cars and vans have a second body there, yours and its cockpit too, with the same driver, colour and lamps: `src/farCars.js`, `src/farCockpit.js`.
@@ -212,6 +213,9 @@ and nothing below 4.6 m stands outside the median barrier.
 viaducts, railways, landmarks and splits; which world lies where; the verge unchanged and the land rising to the dyke without a step; no
 plant in the way; the guideway in the far land; your car between the tube's walls; ten minutes of traffic each way without a contact; the old places clear of the road;
 the airliner clear of the hill, its shadow on you, in view for 15 s and heard after it has passed.
+`npm run skyshots -- <dir>` takes stills of the far land's skies (`src/farSky.js`): every hour, dry and wet, on the motorway, an N-road and the guideway. `--bow` checks
+that the rainbow stands opposite the sun, `--same=<dist>` that today's world is as in another build, `--cost=<dist>` what a frame costs beside it.
+
 `npm run tunnelshots -- <dir>` takes stills of the way through and back, with a braking car 25 m ahead, by day, at dusk in rain and at night
 (`--only=`, `--light=`, `--view=`, `--at=<m>`, `--turn=<px>`, `--seed=`); with `--pass` it takes the airliner every 2 s; with `--drive` it drives through both tunnels at 100 instead and reports the longest
 frames, the shaders made on the way, draw calls and triangles.

@@ -196,7 +196,7 @@ export function futureNight(M, mode, promised) {
     M.futDeckUnder.emissiveIntensity = 0;
     return;
   }
-  M.futDeckUnder.emissiveIntensity = night ? 0.14 : dusk ? 0.22 : 0.3;
+  M.futDeckUnder.emissiveIntensity = night ? 0.07 : dusk ? 0.13 : mode === 'grey' ? 0.22 : 0.3;
 }
 
 // ------------------------------------------------------------------ the track

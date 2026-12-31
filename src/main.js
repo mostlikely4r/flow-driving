@@ -164,6 +164,16 @@ const TUNNEL_START = (() => {
 })();
 const road = makeRoute(CONFIG.seed, SCENARIO);
 const env = new Environment(scene, renderer);
+{
+  // F-48: the low sun of the far land stands beside its motorway, so it is ahead as you come out of the hill
+  let x = 0, z = 0;
+  for (let s = TUNNEL.b; s <= TUNNEL.b + 2500; s += 50) {
+    const p = road.sample(s, {});
+    x += p.tx;
+    z += p.tz;
+  }
+  env.setHeading(Math.atan2(x, z));
+}
 const scenery = new Scenery(scene, road, renderer);
 // F-49: the railways beside the road and the trains on them; for the eye only, the sim has neither
 const rails = new Rails(road);
@@ -2033,6 +2043,12 @@ window.__game = {
   light(m) {
     env.setMode(m, lookWorld(), lookRain());
     scenery.setNight(m);
+  },
+  /** F-48 far skies: any hour and weather, without saving them (tools/skyshots.js). */
+  sky(m, rain) {
+    CONFIG.rain = !!rain;
+    applyTime(m);
+    applyWeather(rain);
   },
   /** F-89 C.5: ride on for `seconds` without rendering (the sim and the view's chunks only). */
   fastRide(seconds, dt = 1 / 30) {

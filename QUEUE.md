@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-90 · The far land's skies and hills, build B: the skies · build
-- state: in progress
-- who: strong
-- after: Q-89
-- backlog: F-48
-- plan: docs/specs/F-48-far-skies-and-hills.md
-- added: 2026-12-31
-
-Strong: judged by eye while building. Dusk, rain with beams and a rainbow, night, day, grey, and the tunnel's light by the hour.
-
 ## Q-91 · The far land's skies and hills, build C: cloud shadows and hills · build
 - state: queued
 - who: strong
@@ -262,6 +252,19 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-90 · The far land's skies and hills, build B: the skies · build
+- state: done
+- done: 2026-12-31
+- who: strong
+- after: Q-89
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Strong: judged by eye while building. Dusk, rain with beams and a rainbow, night, day, grey, and the tunnel's light by the hour.
+
+Built: a sky of its own for every hour and weather in the far land (`src/farSky.js`), with beams, a rainbow, a crescent and twinkling stars, and a tunnel light that matches the hour ([plan](docs/specs/F-48-far-skies-and-hills.md), build B). `npm run skyshots` shoots and checks them. To try: P-42.
 
 ## Q-89 · The far land's skies and hills, build A: your hour and weather come along · build
 - state: done

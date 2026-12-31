@@ -4,6 +4,7 @@
 //   --reel=<name>  for a play item with `- demo: <name>`: writes runs/reel/<name>.mp4 and its note to the main
 //               checkout, where vibeview finds it (20 to 40 s is a good length)
 //   --tod=day|grey|dusk|night, --rain, --density=<n>, --at=<metres>  the light, the weather, the traffic, where it starts
+//   --skies with drive: every hour and weather one after the other, 4 s each (F-48 far skies; --at=9300 is in the far land)
 //   --nroad=<m> with the scenario nroad: start that far along the N-road, at 80 (nobody steers: stop before the ring)
 //   --far with --nroad: the N-road of the far land, past the tunnel (F-48)
 //   --guide with drive: start on the arm to the far land's guideway gatehouse (F-89)
@@ -26,7 +27,7 @@ const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', outArg] = args.filter((a) => !a.startsWith('--'));
 const quit = (msg) => { console.error(msg); process.exit(2); };
-const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn', 'far', 'guide'].includes(k));
+const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn', 'far', 'guide', 'skies'].includes(k));
 if (unknown) quit(`unknown flag --${unknown}`);
 if (name !== 'drive' && !SCENARIOS[name]) quit(`no scenario "${name}": drive, ${Object.keys(SCENARIOS).join(', ')}`);
 if (!(+secs > 0)) quit('seconds must be a number');
@@ -37,6 +38,7 @@ if (flags.nroad && (name !== 'nroad' || !(+flags.nroad > 0))) quit('--nroad=<met
 
 if (flags.far && !flags.nroad) quit('--far goes with --nroad=<metres>');
 if (flags.turn && !flags.nroad) quit('--turn goes with --nroad=<metres>');
+if (flags.skies && name !== 'drive') quit('--skies goes with drive');
 if (flags.guide && name !== 'drive') quit('--guide goes with drive');
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
@@ -87,6 +89,13 @@ try {
   if (name === 'drive') await sleep(1500);
   const rec = await page.screencast({ path: webm });
   if (flags.turn) await page.evaluate(driveTurn, turnKeys.toString());
+  if (flags.skies) await page.evaluate(() => {
+    const all = ['day', 'dusk', 'grey', 'night'].flatMap((m) => [[m, false], [m, true]]).filter(([m, rain]) => !(m === 'grey' && rain));
+    const next = () => { if (all.length) window.__game.sky(...all.shift()); };
+    window.__game.env.farSky.bow = 1;
+    next();
+    setInterval(next, 4000);
+  });
   const t0 = Date.now();
   await sleep(+secs * 1000);
   seconds = (Date.now() - t0) / 1000;

@@ -17,7 +17,9 @@ export const RISE_M = 150; // the white rises over the last part of the tube...
 export const FALL_S = 1.5; // ...and falls once you are out
 const SEE_M = 75; // inside, the land you came from is there to see this close to its opening
 const PAST_M = 130; // the vehicles past an opening, in the white
-const WARM = [3.9, 3.75, 3.4], COOL = [2.3, 2.45, 2.6];
+// the light at the far end is that of its hour (F-48 far skies, build B); the way home is always the same
+const WARM = { day: [3.9, 3.75, 3.4], grey: [2.9, 2.95, 3.0], dusk: [2.5, 0.85, 0.92], night: [0.36, 0.48, 0.8] };
+const WARM_WET = 0.8, COOL = [2.3, 2.45, 2.6];
 const TUBE = { exposure: 1, hemi: 0.8, env: 0.16, sky: new THREE.Color(0xfff2dc), ground: new THREE.Color(0x8d8272) };
 const LAYER_WARM = 31;
 const ENDS = [
@@ -52,7 +54,9 @@ export class TunnelView {
     this.touched = false;
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.white3 = new THREE.Color(...WARM);
+    this.white3 = new THREE.Color(...WARM.day);
+    this.warm3 = new THREE.Color(); // the light at the far end, at this hour
+    this.cool3 = new THREE.Color(...COOL);
     this.makeSheets();
     this.makeLands();
     // what the white goes behind
@@ -203,6 +207,7 @@ export class TunnelView {
       return;
     }
     this.touched = true;
+    this.warm3.setRGB(...WARM[mode]).multiplyScalar(env.rain ? WARM_WET : 1);
 
     let k = fall, inside = fall, ahead = null;
     if (this.early) k = inside = 1;
@@ -235,11 +240,11 @@ export class TunnelView {
       e.disc.visible = true;
       e.disc.material.opacity = a;
       if (own) e.disc.material.color.set(env.base.fog).multiplyScalar(1.5);
-      else e.disc.material.color.setRGB(...(e.land === 2 ? WARM : COOL));
+      else e.disc.material.color.copy(e.land === 2 ? this.warm3 : this.cool3);
     }
 
     // the white itself
-    this.white3.setRGB(...(ahead ? ahead.land === 2 : this.far) ? WARM : COOL);
+    this.white3.copy((ahead ? ahead.land === 2 : this.far) ? this.warm3 : this.cool3);
     if (k > 0.002) {
       const u = this.sheet.material.uniforms;
       this.sheet.visible = true;
@@ -256,14 +261,16 @@ export class TunnelView {
       }
     }
     this.lift(k > 0.002);
-    for (const m of this.pale) m.emissive.setRGB(0.022 * k * k, 0.0215 * k * k, 0.02 * k * k);
+    const own = (ahead ? ahead.land === 2 : this.far) ? this.warm3 : null; // (a night's light is less, and blue)
+    const [r, g, b] = own ? [own.r / WARM.day[0], own.g / WARM.day[1], own.b / WARM.day[2]] : [1, 1, 1];
+    for (const m of this.pale) m.emissive.setRGB(0.022 * k * k * r, 0.0215 * k * k * g, 0.02 * k * k * b);
 
     // the light on everything
     const m = env.base;
     env.sun.intensity = m.sunI * (1 - inside);
     env.hemi.color.set(m.hemiSky).lerp(TUBE.sky, inside);
     env.hemi.groundColor.set(m.hemiGround).lerp(TUBE.ground, inside);
-    env.hemi.intensity = lerp(m.hemiI, TUBE.hemi, inside) * (1 + 0.8 * k * k); // (the white lights the cockpit too)
+    env.hemi.intensity = lerp(m.hemiI, TUBE.hemi, inside) * (1 + 0.8 * k * k * g); // (the white lights the cockpit too)
     scene.environmentIntensity = lerp(m.envI, TUBE.env, inside);
     renderer.toneMappingExposure = lerp(m.exposure, TUBE.exposure, inside);
     this.bloom.strength = this.bloom.enabled ? Math.min(env.bloomStrength, lerp(env.bloomStrength, 0.1, inside)) : 0;

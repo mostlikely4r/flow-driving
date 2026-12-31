@@ -1,10 +1,12 @@
 // Sky, sun/moon, fog, ambient light and reflections for day / dusk / night.
 // The sky itself is the clouded dome (F-67, skyDome.js) for day and dusk, dry and
 // wet; grey without rain is the flat fog colour (F-64), night its own dome.
+// The promised world has a sky of its own for every hour and weather (farSky.js).
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { mulberry32 } from './util.js';
 import { SkyDome, skyTable } from './skyDome.js';
+import { FarSky, farSunAt } from './farSky.js';
 import { horizonGlows, greenGlowAt } from './horizon.js';
 
 const MODES = {
@@ -38,8 +40,9 @@ const MODES = {
 /**
  * F-48: the promised world's palette, laid over MODES[mode] when the world is
  * 'promised'. A cleaner brochure blue, greener grass and a lighter, bluer haze:
- * noticeable side by side, never cartoonish. Night is unchanged except for its
- * lamp colours, which live with the scenery that owns those lamps.
+ * noticeable side by side, never cartoonish.
+ * F-48 far skies, build B: every hour has a sky of its own there (farSky.js), whose sun or moon
+ * stands where `farSunAt` says; these are the light and the haze that go with it.
  */
 const PROMISED = {
   day: {
@@ -47,12 +50,28 @@ const PROMISED = {
     hemiSky: 0xaad2f6, hemiGround: 0x6d8346, hemiI: 1.18,
     fog: 0xd2e6f2, fogNear: 160, fogFar: 2600, wetFog: [165, 1890], exposure: 0.66, bloom: 0.1, envI: 1.0,
   },
+  // soft and pink; the shadows are long and weak
   dusk: {
-    hemiSky: 0x6d80aa, hemiGround: 0x34392a, hemiI: 0.5,
-    fog: 0x9aa4ae, fogNear: 150, fogFar: 2300, wetFog: [120, 1530], exposure: 0.78,
+    sun: 0xffa890, sunI: 0.9, hemiSky: 0xa39fbe, hemiGround: 0x46463c, hemiI: 0.95,
+    fog: 0x84697a, fogNear: 150, fogFar: 2300, wetFog: [120, 1530], exposure: 0.78, bloom: 0.25, envI: 0.45,
   },
-  night: {},
+  grey: {
+    sun: 0xf0ece4, sunI: 0.8, hemiSky: 0xb9c0c8, hemiGround: 0x565b4a, hemiI: 1.25,
+    fog: 0xc3c9ce, fogNear: 320, fogFar: 2800, exposure: 0.6, envI: 0.85,
+  },
+  // moonlight: just enough to see the land by
+  night: {
+    sun: 0x9db8f5, sunI: 0.55, hemiSky: 0x3a5690, hemiGround: 0x1a2130, hemiI: 0.42,
+    fog: 0x101d3a, fogNear: 80, fogFar: 2600, bloom: 0.6, envI: 0.4,
+  },
 };
+/** The rain there: the sun comes through a hole in the cloud, or the moon through a tear. */
+const PROMISED_WET = {
+  day: { sun: 0xffe2b0, sunI: 0.95, hemiSky: 0x9aa3ae, hemiGround: 0x4f553f, hemiI: 1.05, fog: 0x8f979e, envI: 0.8, bloom: 0.12 },
+  dusk: { sun: 0xff9d78, sunI: 0.7, hemiSky: 0x7a6470, hemiGround: 0x2c2624, hemiI: 0.5, fog: 0x5c505c, envI: 0.6, bloom: 0.2 },
+  night: { sun: 0x9db8f5, sunI: 0.2, hemiSky: 0x2c4270, hemiGround: 0x141a26, hemiI: 0.28, fog: 0x0c1428, envI: 0.3 },
+};
+PROMISED_WET.grey = PROMISED_WET.day; // (as today: grey in the rain is the rainy day)
 
 /**
  * F-24: the wet variant of each time of day, laid over the world's table. An
@@ -163,6 +182,10 @@ export class Environment {
     this.nightSky = this.makeNightSky();
     scene.add(this.nightSky);
 
+    // F-48: the sky over the far land. `heading` (radians) is that of its motorway: main.js knows the road
+    this.farSky = new FarSky(CONFIG.seed, renderer.getPixelRatio());
+    scene.add(this.farSky.group);
+
     // F-67: the clouded sky
     this.dome = new SkyDome(CONFIG.seed);
     scene.add(this.dome.mesh);
@@ -213,11 +236,17 @@ export class Environment {
     u.uRain.value = rain ? 1 : 0;
   }
 
+  /** F-48: which way the far land's motorway runs, before the first `setMode`: the low sun there stands beside it. */
+  setHeading(h) {
+    this.farSky.heading = h;
+  }
+
   /** The mode's numbers for a world (F-48 lays PROMISED over MODES). */
   modeTable(mode, world, rain = false) {
-    const m = world === 'promised' ? { ...MODES[mode], ...PROMISED[mode] } : MODES[mode];
+    const far = world === 'promised';
+    const m = far ? { ...MODES[mode], ...PROMISED[mode], ...farSunAt(mode, rain, this.farSky.heading) } : MODES[mode];
     if (!rain) return m;
-    const w = { ...m, ...WET[mode] };
+    const w = far ? { ...m, ...PROMISED_WET[mode] } : { ...m, ...WET[mode] };
     // (F-68: day and dusk have a haze of their own when dry; the rain keeps the distances it had)
     w.fogNear = m.wetFog ? m.wetFog[0] : m.fogNear * WET_FOG_NEAR;
     w.fogFar = m.wetFog ? m.wetFog[1] : m.fogFar * WET_FOG_FAR;
@@ -237,7 +266,8 @@ export class Environment {
   /** F-67: the reflection scene: the same sky as overhead (frozen), the ground and a tree line. */
   envScene(sc, mode, world, rain, m) {
     const table = skyTable(mode, world, rain);
-    if (table) sc.add(this.dome.envMesh(table, m.fog, sunVector(m)));
+    if (world === 'promised') sc.add(this.farSky.envMesh(mode, rain, m.fog, sunVector(m)));
+    else if (table) sc.add(this.dome.envMesh(table, m.fog, sunVector(m)));
     else if (mode === 'night') {
       const ns = this.makeNightSky();
       this.setNightSky(ns, m, rain);
@@ -271,17 +301,18 @@ export class Environment {
     this.world = world;
     this.rain = !!rain;
     const m = (this.base = this.modeTable(mode, world, this.rain));
-    const night = mode === 'night';
+    const night = mode === 'night', far = world === 'promised';
     // F-64: no sun disc when it is grey, and the fog colour is the whole sky
     const overcast = this.rain || mode === 'grey';
     // F-67: the clouded sky takes day and dusk, dry and wet; grey and night keep theirs
     const table = skyTable(mode, world, this.rain);
     this.dome.set(table, m.fog, night ? this.sunDir : sunVector(m));
-    this.nightSky.visible = night;
+    this.nightSky.visible = night && !far;
     if (night) this.setNightSky(this.nightSky, m, this.rain);
     // the stars and the moon are behind the cloud in the rain
     for (const c of this.nightSky.children.slice(1)) c.visible = !this.rain;
-    if (!night) {
+    this.farSky.set(far ? mode : null, this.rain, m.fog, far ? sunVector(m) : this.sunDir);
+    if (!night || far) {
       this.sunDir.copy(sunVector(m));
       if (mode === 'dusk') this.sunDir.y = Math.max(this.sunDir.y, 0.12);
     } else {
@@ -296,7 +327,7 @@ export class Environment {
     this.scene.fog.color.set(m.fog);
     this.scene.fog.near = m.fogNear;
     this.scene.fog.far = m.fogFar;
-    this.scene.background = night ? new THREE.Color(0x010204) : !table ? new THREE.Color(m.fog) : null;
+    this.scene.background = far ? null : night ? new THREE.Color(0x010204) : !table ? new THREE.Color(m.fog) : null;
     this.scene.environment = this.envFor(mode, world, this.rain);
     this.scene.environmentIntensity = m.envI;
     this.renderer.toneMappingExposure = m.exposure;
@@ -327,5 +358,6 @@ export class Environment {
     this.nightSky.position.set(focus.x, 0, focus.z);
     this.dome.mesh.position.set(focus.x, 0, focus.z);
     this.dome.tick(time);
+    this.farSky.update(focus, time);
   }
 }

@@ -1022,6 +1022,10 @@ the tunnel (Q-89); dreamier skies, with a red sun in haze, beams and a rainbow i
 Built 2026-12-31, every hour and all weather there, build A (Q-89): your own hour and rain come with you through both tunnels, N and the menu's rain work in the
 far land, and the menu has "Start in the far land" (`?tunnel=far`). `npm run tunnelshots -- --carry` checks it.
 
+Built 2026-12-31, every hour and all weather there, build B (Q-90): the skies. A red sun you can look at in salmon and mauve, dark cloud with a hole torn in it, beams
+and now and then a rainbow in the rain, a glowing crescent over moonlit cloud with twinkling stars and a rare shooting star, heaped clouds in deep blue by day, pearl
+when it is grey. The end of the tunnel glows in the colour of the hour. `npm run skyshots` shoots them. To try: P-42.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

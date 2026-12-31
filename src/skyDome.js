@@ -58,10 +58,6 @@ const SKIES = {
   day: { zen: 0x5d8fc6, sunC: 0xfff0dc, disc: 1, glow: 1, cover: 0.42, cloudA: 0.88, soft: 0.11, lit: 0xf4f2ee, dark: 0x9ea9b8, layer: 0 },
   dusk: { zen: 0x2a3550, sunC: 0xff9a55, disc: 0.5, glow: 1.6, cover: 0.36, cloudA: 0.85, soft: 0.12, lit: 0xd99a86, dark: 0x4a4656, layer: 0 },
 };
-const PROMISED = {
-  day: { zen: 0x4b8fd8, cover: 0.26, lit: 0xfbfbf8, dark: 0xb6c4d4 },
-  dusk: { zen: 0x2c3e64, cover: 0.28 },
-};
 const WET = {
   // a grey sky with soft cloud layers; no sun disc
   day: { zen: 0xb8bec4, disc: 0, glow: 0.15, cover: 0.6, cloudA: 0.55, soft: 0.3, lit: 0xc4c9ce, dark: 0x7c838a, layer: 0 },
@@ -69,12 +65,11 @@ const WET = {
   dusk: { zen: 0x23272f, disc: 0, glow: 0.6, cover: 0.5, cloudA: 0.4, soft: 0.25, lit: 0x3b3f48, dark: 0x1a1d24, layer: 1, slit: 0xff8a40 },
 };
 
-/** The sky's table for a mode and world, or null where the old sky stays (grey, night). */
+/** The sky's table for a mode and world, or null where another draws it: grey, night, and all of the far land (farSky.js). */
 export function skyTable(mode, world, rain) {
-  if (mode === 'night' || (mode === 'grey' && !rain)) return null;
+  if (world === 'promised' || mode === 'night' || (mode === 'grey' && !rain)) return null;
   const base = mode === 'grey' ? 'day' : mode; // grey in the rain is the rainy day
   let t = { ...SKIES[base] };
-  if (world === 'promised') t = { ...t, ...PROMISED[base] };
   if (rain) t = { ...t, ...WET[base] };
   return t;
 }

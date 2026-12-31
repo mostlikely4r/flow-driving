@@ -11,6 +11,14 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 `npm run dev`, menu, "Start on the guideway". Ten minutes as a pause screen, hands off, then the way off to the hill, and through it. Does the gatehouse fit your photo, is the hum pleasant, and does the wandering gaze feel calm? (Menu: "Look around on the guideway".)
 
+## P-42 · The skies of the far land
+- from: Q-90
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+- demo: far-skies
+
+Menu, "Start in the far land", press N through the hours, dry and with Rain on in the menu, then once through the tunnel at night. Is each one a place you would stop for? (The rainbow comes every 2 to 4 minutes in the rain, opposite the sun.)
+
 ## Passed
 
 ## P-40 · The chains on the guideway
