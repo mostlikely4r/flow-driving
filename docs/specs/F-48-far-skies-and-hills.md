@@ -1,6 +1,6 @@
 # F-48: every hour and all weather in the far land, and hills (spec)
 
-Date: 2026-12-31. Status: A (Q-89), B (Q-90) and C (Q-91) built 2026-12-31; the user tries C (P-43), then D (Q-92). Backlog: F-48.
+Date: 2026-12-31. Status: A (Q-89), B (Q-90) and C (Q-91) built 2026-12-31; D (Q-92) is replaced by [F-48-high-land.md](F-48-high-land.md). Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces that plan's "always a sunny day in the future" (1.5).
 
 ## Why
@@ -220,7 +220,7 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 
 ## Build D: the guideway over the land, woods, mist and windows (Q-92, `strong`)
 
-Read what the user said about C first; it may change the numbers here.
+**Replaced on 2026-12-31, do not build:** see [F-48-high-land.md](F-48-high-land.md).
 
 1. **The track rises and dips.** In `src/guideway.js`, `topAt` gets one or two look-outs per track edge, by seed: up 5 to 8 m above `low`, held 200 to 500 m, then down. Their curve is gentler than `vertR`: at 10,000 m, 8 m takes 566 m and tops out at 2.8%, the most A2 allows. Never in the last 500 m of an edge, the first 800 m after a node, or at a join; merged with crossings as `spansOf` does, highest wins. The height over a road below stays at least what it was.
 2. A look-out goes where the view is widest: of the places allowed, the one with the lowest land around it on `hillsH`.

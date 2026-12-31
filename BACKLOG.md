@@ -877,7 +877,7 @@ hogging a lane, instead of a score. (From the old parking lot.)
 - status: building
 - priority: P3
 - effort: XL
-- plan: docs/specs/F-48-tunnel.md
+- plan: docs/specs/F-48-high-land.md
 
 A separate mode on the same engine: the same A12 and the same drivers, but the world and car shapes
 as people in 1990 imagined "now" would look, in the spirit of Robbert and Rudolf Das
@@ -1028,6 +1028,13 @@ when it is grey. The end of the tunnel glows in the colour of the hour. `npm run
 
 Built 2026-12-31, soft hills and cloud shadows there, build C (Q-91): the land rolls up to 60 m around every road, with hedgerows on the slopes, and by day the clouds' shade
 slides over the land, the road and your own car. `npm run hillstest` checks that no hill visibly moves and every road lies level. To try before build D: P-43.
+
+2026-12-31, after build C the user asked for more: hills about three times higher, N-roads over them with S-turns, the guideway round the peaks and never cut into the land, and rare hills
+twice as high. Two sketches (mockups/F-48-high-land.html); "it looks lovely, especially the distant vistas".
+
+Specced 2026-12-31 ([docs/specs/F-48-high-land.md](docs/specs/F-48-high-land.md)): the far land becomes one fixed map of 40 by 40 km. The map (Q-93), cars that feel a slope (Q-94), the N-roads on it (Q-95), the look
+of it, then the user tries it (Q-96), the guideway in loops round the hills, then the user tries it (Q-97), and large buildings that roads head for, with valley mist and lit windows (Q-98). It replaces
+Q-92. On the same map later: stations (F-92) and the guideway along the motorway (F-93).
 
 ## F-49 · Rail line beside the motorway
 - status: built
@@ -1980,3 +1987,29 @@ A first look, A12 km 66 to 71: lanes 3.47 m wide (median of 66 samples; ours 3.5
 
 The shares in `CAR_COLORS` (`src/vehicles.js`) name no source. The RDW's open data (CC0) counts every insured passenger car by first colour:
 `https://opendata.rdw.nl/resource/m9d7-ebf2.json`, grouped by `eerste_kleur`. It lists silver as grey, so how to split those two stays our own guess.
+
+## F-92 · Guideway stations
+- status: idea
+- priority: P2
+- value: 4
+- effort: L
+- risk: Med
+- pillar: Present
+- milestone: M5
+
+From the user on 2026-12-31: going from an N-road to the guideway through one gatehouse is a bit jarring. Instead the guideway runs on continuously and passes a building where it meets an N-road. A ramp takes you
+up and on, another takes you off and down to the N-road, and you can go either way along the guideway. The N-road either ends at the building or passes under the guideway, more like an intersection.
+Replaces the gatehouse. Builds on the map of [the high land](docs/specs/F-48-high-land.md), whose "stops" keep the room for it; needs Q-97. Wants a sketch first.
+
+## F-93 · The guideway along the motorway
+- status: idea
+- priority: P2
+- value: 4
+- effort: XL
+- risk: High
+- pillar: Present
+- milestone: M5
+
+From the user on 2026-12-31. In the high land the motorway curves between the hills, may rise a little, and goes through steep ones in tunnels. The guideway comes down and follows it over the middle. The tunnels are
+a bit taller, so the guideway ducks in along with the motorway. At some hills it splits: keep with the motorway, or go your own way, up the side and curling round a lower hill, to meet a different motorway later.
+And a way from the motorway onto the guideway, still to be designed. Builds on the map of [the high land](docs/specs/F-48-high-land.md) (its joining points and list of motorways); needs Q-97, and goes well with F-92.

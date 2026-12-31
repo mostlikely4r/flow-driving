@@ -1,0 +1,269 @@
+# F-48: the high land, one map for the far land (spec)
+
+Date: 2026-12-31. Status: specced; six builds, A to F (Q-93 to Q-98), all `strong` (the user's choice). Backlog: F-48.
+Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces build D (Q-92) of
+[F-48-far-skies-and-hills.md](F-48-far-skies-and-hills.md) and these decisions in it: "roads stay on level ground", "hills of 30 to 60 m" and look-outs of 5 to 8 m.
+Later items on the same map: F-92 (guideway stations) and F-93 (the guideway along the motorway).
+
+## Why
+
+The user drove build C's hills and had imagined something else: roads going *over* the hills, for the views, and hills about three times higher. Two sketches followed; of the
+second they said "it looks lovely, especially the distant vistas" and "hope to see it in game soon". They want to stick to that system.
+
+**The picture.** You leave the motorway in the valley. The N-road swings left, right and left again up a green slope, comes over the top on its open side, and the whole country lies
+there: fields, woods, a viaduct striding across a valley, a pyramid far away with the sun on it. Later the guideway carries you up round a hill twice as high as the others, the slope on
+your left and nothing on your right, and you see your own track curling down ahead.
+
+**The sketch** is the reference for how it should look and feel: `npm run dev -- --open /mockups/F-48-high-land.html` (first start about 20 s; `?ride=guideway`, `?light=dusk`; drag to look,
+wheel for speed). Its planner is `mockups/F-48-high-land-plan.js`, its drawing `mockups/F-48-high-land.js`. The game does not import them; A moves the planner's parts over.
+
+## What was decided
+
+*Decided* by the user on 2026-12-31:
+
+- **Hills** with tops of about 180 m, wide and soft; and rare ones twice as high.
+- **N-roads** have the most freedom: over the top, with S-turns where it is too steep.
+- **The guideway** goes round the peaks, at about three quarters of their height. It is **never cut into the land**: around first, otherwise over, smoothly up and down, however much support
+  that takes. (The one exception, in a tunnel together with the motorway, belongs to F-93.)
+- **The motorway** runs level between the hills; its own hills and tunnels come later (F-93).
+- One system that later stations, merges and splits can build on.
+- **Extras** that stay: views on purpose, a viewpoint lay-by, slope signs, valley life (mist and lit windows), and the user's own: **large buildings** (boxes such as factories, pyramids, half
+  cones, cylinder towers), some as detailed as our terraces, others distant and basic, lit at night like today's distribution centres, in valleys, on slopes or on tops. Roads seem to head
+  for them: under them, or just around them; others are only seen far off.
+- Who builds: all `strong`.
+
+*Proposals* (mine; the builder may change them if a look or a measurement says so, and notes why here): every number, name and technique below, and above all:
+
+- **One fixed map.** The game's seed is always the same (`CONFIG.seed`), so the motorway always lies the same. The far land becomes one country of 40 by 40 km that a tool works out once
+  and saves in the repo. The game only reads it: no planning while you drive, nothing that sinks or pops, the checks test the very roads you drive, and you can get to know it.
+- **The guideway runs in loops** of about 45 km (13 minutes), so "do nothing and you ride on for ever" (F-89) stays true on a map with an edge.
+
+| Premise | Source |
+|---|---|
+| This land and these roads look good | the user, on the second sketch |
+| Roads can find such routes by themselves | the sketch: N-road 0 to 155 m, 95% of it at most 6.6% steep, 8.1% at worst; guideway at most 4.5%, never in the land |
+| An N-road over a double-height hill is a mountain pass | the sketch: up to 13.6% steep, hairpins of 50 m radius |
+| It feels as good with the hands on the wheel, among traffic | **a guess**: the sketch has no driving; D stops for a try |
+| The guideway's height is pleasant at 200 km/h from the cockpit | **a guess**; E stops for a try |
+| A frame can afford it | a guess: the sketch ran at 115 to 145 frames a second, with 84,000 trees and no cockpit, mirrors or real traffic; D and E measure |
+
+## Baseline: what the code does now
+
+- **Where the far land is:** `TUNNEL.b` 7,600 to `TUNNEL.c` 12,800 along the motorway (`src/tunnel.js`, `inFarLand`), one junction, `junction(2)`, bridge at s 10,590. The motorway is a `Road` (`src/road.js`:
+  a point every 2 m in `px, pz, ph, pk`), the same for a seed.
+- **Far N-roads** (`src/nroad.js`) are made as you go and know nothing of each other: `NEdge` (a line and a length `L`) between `NNode`s, whose `arms` appear when first asked for (`expand`). They branch
+  for ever and may cross without meeting. `rootSpec` places the first one at the junction's ring. `NEdge` takes `fixed: { queue, L, bends, village }`.
+- **Their height** is `roadY(s)`: `NY` (0.1) but for the ramp at the junction; `groundY(s, l)` is the profile beside it, down to `N_FIELD_Y`. **Nodes are flat:** `NY` stands in `nodeSurface`, `Path.at`, `LiveNode`
+  and `buildNode` in `src/nroadScenery.js`.
+- **The terrace hill** (`src/futureRoad.js`, `hillOf`): on a far N-80, a stretch that must be nearly straight for 200 m either side of its middle, wider to 330 m.
+- **The guideway** (`src/guideway.js`): one lane, one way, made ahead of you from a gatehouse's seed. `topAt(edge, s)` is its height, `GW.low` 1.6 m. A `Ride` (`src/ride.js`) **moves the world** (`shift`, the park, and
+  the way home of B.6), because the track has no place of its own.
+- **The hills** (`src/hills.js`): noise up to 62 m on a 40 m grid of 256 cells, pressed flat round every road; roads found too late make land sink slowly (`LATE`, `sink`). `src/hillsView.js` draws it.
+- **Slopes:** `player.grade` pushes and holds the car only off the asphalt (`src/player.js`, about lines 457–481). Traffic and the bot know no slope. The body's pitch follows `grade`, or `track` on the guideway.
+- **Budgets measured:** riding the guideway at most 0.31 M triangles and 521 calls; `guideshots` allows 700 calls and 1.1 M.
+
+## Rules for this plan
+
+1. **Today's world does not change:** not the road, the traffic or the pictures at home. `skyshots -- --same`, `simtest` and `personas` give what they gave.
+2. **The land and the roads are one thing for the sim and the picture.** The map is numbers: roads, heights, places. The sim may read road lines and heights from it, as it reads `NEdge` today.
+   How it looks (woods, buildings, mist) stays out of the sim; `npm run worldtest` guards that.
+3. **Nothing moves or pops.** The land is a function of the place. The far land has no world shift any more once E is in.
+4. **Behind a switch until E:** `CONFIG.highLand`, off, with `?high=1` and a menu row "High land (try-out)". Off, the far land is as it is now. E turns it on for good and removes the switch and the old code.
+5. No `Math.random`. Same map file, same country.
+
+---
+
+## Build A: the map (Q-93)
+
+New: `tools/landmap.js` (`npm run landmap`), `tools/lib/roadPlanner.js`, `src/farLand.js`, `src/farMap.js`, `src/farMap.json`, `tools/maptest.js` (`npm run maptest`). Nothing in the game changes.
+
+1. **The frame.** The far junction's bridge is (0, 0); z runs along the motorway's heading there. The map is ±20 km. `src/farMap.js` turns map places into world places from `road.sample(sBridge)`.
+2. **The land,** `landAt(x, z)` in `src/farLand.js`, from `makeLand` in the sketch: tops round off above 140 m, 180 m is about the highest, valley floors near 0. Two changes:
+   - **The motorway's valley:** level within 340 m of the motorway's line in the far land, then easing up over about 900 m. Its far hills with the tunnel mouths stay as they are.
+   - **Rare hills:** four to six on the map, twice as high, at least 8 km apart, one of them in sight from the first N-road (4 to 8 km from the junction). The tool picks tops the noise already has.
+3. **Joining points.** The planner's `route` gets ends with a **place, heading, height and slope**, not only a place; and points on the way with the same (`via`). Each has a straight and level piece of its own length
+   that the route may not change. Everything that meets is made of these, now and in F-92 and F-93.
+4. **Hubs.** One in each cell of about 5 km, moved to the best place near it: gentle (under 4% over 80 m), not on a top, mostly in a valley or on a shoulder. Each is a roundabout, 60 m level. Neighbours are joined by
+   links, so each hub has two to four arms, at least 60° apart, and every hub can be reached from the junction. Nothing leads off the map: the outermost hubs just have fewer arms.
+5. **Links** are N-80s, one in four an N-minor. Planned as in the sketch (steepness, then turning, then length), smoothed, and never crossing each other without a hub. An ordinary one keeps to 8%; a link that would need more
+   becomes a **pass**: at most 12%, hairpins allowed, at most three on the map, one of them over a double-height hill. The two roots leave the junction's rings with today's first 340 m.
+   Curves sharper than an 80 km/h road allows get an entry in `bends`, `kmh` from 2.2 m/s² of sideways push.
+6. **The terrace hill** gets its own joining piece of 700 m, straight and level, on the first link on each side of the junction, and on two others.
+7. **The guideway:** two loops of about 45 km that share a stretch, so there is a split and a join; one passes within 3 km of the junction. Two lines side by side, one for each direction, 12 m apart (only one is ridden until F-92).
+   Its way and height as in the sketch: at three quarters of the land's height round it, land above that costs double; then the lowest line that is **at least 3 m over the land everywhere**, climbs at most 4.5%,
+   with `GW.vertR` 5,000 m at the tops and dips. Radius at least 1,500 m. It passes over N-roads with `GW.free`.
+   **Stops:** six to ten places where it comes within 600 m of a hub, at most 12 m over the land there, level and straight for 400 m. They are joining points, kept free for F-92.
+8. **Order:** land, large buildings' sites (F.1), motorway, hubs, guideway, links. A link goes over or under the guideway by the heights; the guideway never gives way below its rules.
+9. **Kept for later in the file:** `motorways` is a list (one now), and each guideway stretch may name a motorway it follows. Nothing reads that yet.
+10. **The file** holds places every 20 m with heights in centimetres, hubs, bends, stops, sites, viewpoints (D.5) and a version. At most 600 kB. `farMap.js` turns a link into a line with a point every 2 m when first asked for.
+    `landmap` also draws the map with its heights as a picture into `runs/landmap/`, as the sketch's map; look at it before you accept the map, and try other salts until you like the country.
+11. The tool may take a few minutes; run it in the background. The game never plans.
+
+| # | Requirement | Check (`maptest`, under a minute) |
+|---|---|---|
+| A1 | It joins | every link starts and ends on its hubs within 1 cm, 0.1° and 1 cm of height; every hub reachable from the junction |
+| A2 | Steepness | ordinary links at most 8%, passes 12%, guideway 4.5%; tops and dips at least 1,500 m round on N-roads, 5,000 m on the guideway |
+| A3 | Bends | N-80 at least 100 m, passes 40 m, guideway 1,500 m; every bend under 230 m has its advisory speed |
+| A4 | The guideway stays out of the land | at least 3 m over `landAt` on every metre |
+| A5 | Nothing meets by accident | links at least 60 m apart but at hubs; at least 5 m of height where a link and the guideway cross |
+| A6 | It is high land | tops of 150 to 190 m, 4 to 6 rare ones of 300 to 380 m; at least half the links climb over 80 m |
+| A7 | Loops close | round each loop and home, both ways |
+| A8 | It is the same each time | running the tool twice gives the same file |
+
+**Show the user the map picture** when it is accepted; do not wait for an answer.
+
+---
+
+## Build B: cars that feel a slope (Q-94)
+
+`src/player.js`, `src/traffic.js`, `src/botDriver.js`, `src/botNroad.js`, `tools/slopetest.js` (`npm run slopetest`). No map needed: the tool gives a road a made-up height.
+
+1. **One question for everybody:** a road may have `gradeAt(s)`, metres up per metre along s; none means 0 and changes nothing.
+2. **You:** on the asphalt `g * grade` works on you as it already does off it, going both ways. The body leans with it. Standing still on a slope without the brake you stay (a car with a hold), up to 15%.
+   Your cruise holds its speed uphill as far as the power goes, and brakes on the way down.
+3. **Traffic:** a car's most acceleration is what its power leaves: `P / (m v) - g * grade`, never more than now. Cars hardly notice 8%. Drivers ease off by up to 5 km/h just before a blind top.
+   The far land's lorries have 700 kW: about 90 km/h up 6.5%, and they do not take passes. Down a slope everybody keeps their speed; their gap grows by up to 20%.
+4. **The bot** holds its speed by the pedals as you would; its bends have their advisory speed.
+5. Sound: the engine's load follows the pedal, so nothing to do but listen.
+
+| # | Requirement | Check |
+|---|---|---|
+| B1 | No slope, no change | `simtest`, `personas`, `bottest`: the same numbers as before, to the last digit |
+| B2 | You climb | full throttle up 8% from 80: no less than 80; hands off down 6%: the speed grows; standing on 12%: still |
+| B3 | Traffic climbs | 20 minutes over a hill of 150 m at 7 and 12 cars a minute, 3 seeds: 0 collisions, no standstill, cars within 6 km/h of their speed on the level |
+| B4 | The bot | drives it with 0 touches |
+
+---
+
+## Build C: the N-roads on the map (Q-95)
+
+The sim and the numbers; the look follows in D. `src/nroad.js`, `src/futureRoad.js`, `src/session.js`, `src/hills.js`, `src/perceptionWay.js`, `tools/hillstest.js`. All behind `CONFIG.highLand`.
+
+1. **Edges from the map.** With the switch on, `rootsOf` for the far junction gives the map's two roots, and a hub is an `NNode` of type `roundabout` whose `arms` are the map's links. Each link is one `NEdge`, whoever asks for it from
+   whichever end: keep them by id. `NEdge` gets `mapped`, beside `fixed`: a line, `L`, bends, village, terrace hill, height. Seeds for villages, traffic and planting come from the link's id.
+2. **Height.** `roadY(s)` is the map's; `gradeAt(s)` its slope (B). A node has `y`; put it wherever `NY` stands for a node now (Baseline). The junction's own ramp stays as it is and meets the link's level start.
+3. **The ground beside the road:** the profile to the ditch as now, hung from `roadY`; then a bank of about 1 in 3 easing into the land, as `cut` in the sketch does it. Where the ground falls away more than 8% there is no ditch.
+   A link never needs a bridge, except over a road or the guideway's foot. `groundY` and the picture's land are the same function: `groundAt(x, z)`, `landAt` with the cuttings, in `src/farLand.js`.
+4. **`Hills`** gets a second source: the grid is filled from `groundAt` and nothing is pressed, waits or sinks. Its cells beside a road are 10 m or finer, so the land meets the verge (a second, finer grid near you is fine).
+5. **The way home.** Each hub knows the shortest way to the junction. The arm that leads there has the motorway's number on its sign. Beyond 15 km the sign says so without a place.
+6. **No gatehouses** with the switch on, until E.
+7. **Off the road** you can still drive to 200 m; the field is the land now, with its slope.
+
+| # | Requirement | Check |
+|---|---|---|
+| C1 | You sit on the road | bot, 5 traffic seeds, 20 minutes each, over 4 links and a pass: your height is the road's within 1 cm, no jump over a node (2 cm), 0 collisions |
+| C2 | The land meets the road | `hillstest`: at both strip edges of every link, every 10 m, the land is within 5 cm; no land above the asphalt; none under the guideway's line less than 3 m |
+| C3 | You find home | following the motorway's number from every hub ends at the junction |
+| C4 | Switch off, nothing changed | `hillstest`, `tunneltest`, `guidetest` as before |
+| C5 | No hitch | making the longest link takes at most 4 ms; the grid at most 1 ms a frame |
+
+---
+
+## Build D: the high land to look at (Q-96) · stop for the user
+
+`src/hillsView.js`, `src/nroadScenery.js`, `src/trees.js`, `src/environment.js`, `src/main.js`, `tools/skyshots.js`.
+
+1. **The land** out to the horizon: 10 m cells near you, 40 m to about 3 km, 160 m to 12 km. Rings that follow you, whose edges never show a gap; a cell never changes its height while you see it, but by blending over distance.
+   Meadows, crops, hedgerows and their colours as in the sketch, over the slopes; crops only where it is nearly level.
+2. **The haze goes further in the high land:** by day it ends at about 12 km from a top and about 4 km in a valley, blended by your height; in every sky in its own colour. The vistas are what the user liked best: judge this first.
+3. **Woods** on the slopes and small ones in the folds, single trees along the fields, tree rows beside the N-road; far ones as pictures through `TreeField`. Farms on slopes and a village in most valleys, simple boxes as in the sketch.
+4. **Views on purpose** (*extra*): from each top, and from two more places per link where most land lies open, no tree or bank stands in the 60° towards the widest view for 400 m of road. `landmap` finds them (`viewpoints`): add them to the map here.
+   Over a top the road passes on the side that is open.
+5. **A viewpoint lay-by** (*extra*) near the top of each pass and of three other links: the lay-by of F-89 B.5 (`BAY`, `bayOuter`), on the side of the view, with a P sign, a low wall and a bench. Standing still there with your hands off, `Gaze` wanders over the land.
+6. **Slope signs** (*extra*): before 300 m or more at 6% or steeper, the Dutch signs J6 (steep climb) and J7 (steep descent), with the percentage, 150 m ahead in the far land's own style. Hairpins: the bend sign with the advisory speed, and chevrons.
+7. **The road itself** follows its slope and its bends without corners (a cross-section at least every 4 m under 150 m radius). Guardrails where the land falls more than 3 m within 10 m of the verge. Water, planters and pale concrete as now on level parts;
+   on slopes a verge without water.
+8. Mirrors, shadows (the sun's shadow follows your height), headlights and the traffic's far cars work at height: look at each.
+9. The menu row "High land (try-out)"; "Start in the far land" with it on starts there.
+
+| # | Requirement | Check |
+|---|---|---|
+| D1 | It looks like the sketch | stills from the same kinds of place beside the sketch's: a climb, a top, a valley, a pass, in all seven skies |
+| D2 | Nothing pops | a clip of 60 s over a top at 80 km/h, frames compared as in `skyshots`; no land edge or gap in 200 stills |
+| D3 | Budget | on a top by day, the worst view: at most 1.3 M triangles, 750 calls, and at most 2 ms a frame more than build C |
+| D4 | Readable | a braking car at 60 m, uphill and against the sun |
+
+**Stop here for the user to try; the answer changes what comes next.**
+**Try it** (`blocks: yes`): menu, "High land" on, "Start in the far land", leave at the junction. Drive over the first hill to the viewpoint, then follow the signs to the pass. Do the climb and the bends feel good in the hands? Are the hills high enough, and
+the bends tight enough? Is the pass a treat or a chore? Demo clip: `high-road`.
+
+---
+
+## Build E: the guideway round the hills (Q-97) · stop for the user
+
+`src/guideway.js`, `src/ride.js`, `src/chains.js`, `src/guidewayView.js`, `src/rideSights.js`, `tools/guidetest.js`, `tools/guideshots.js`.
+
+1. **The track from the map.** `Guideway` hands out the map's stretches as edges, with their real places. `topAt` is the map's height, `bankAt` as now. Splits and joins where the loops part and meet; `defaultArm` keeps you on the loop you are on.
+2. **Getting on and off, for now:** at each stop a 600 m arm from the hub to a gatehouse as today, and from there today's `first` and `off` edges as ramps onto and off the line, made by the planner with the stop's joining points (add them to the map here).
+   One direction at each stop, taking turns round the loop. This is a stand-in: F-92 replaces it.
+3. **The world stands still:** remove `Ride.shift`, the park, `homed` and the made-up ways off (`wayOff`). Coming off, you are on the map's N-road. The way back to the motorway is C.5; the stop near the junction has the motorway on its sign.
+4. **Pillars:** up to about 12 m as they are. Higher: fewer and heavier ones, 60 to 90 m apart, wider at the foot, with a deck that grows deeper towards them; the sketch's thin ones looked like a comb from afar. The user's words: "even if it takes lots of support".
+   Where the deck is within 6 m of the land: a low wall instead of pillars, never a cutting.
+5. **Far off** the whole line in sight is drawn to 6 km, simply: seeing your own track curl round the hill ahead is the best view there is.
+6. The sights beside the track (`rideSights`) get their places from the map, on the land. The airliner stays.
+7. **On for good:** `CONFIG.highLand`, the menu row and `?high` go; so do the old far N-road making (`expand` for `far`, the gate arm in it), `hillsH`, `press`, `LATE`, `KNOW`, sinking and waiting. Search for what only they used. `guidetest`, `hillstest` and `tunneltest` move to the map: same game seed, other traffic seeds.
+
+| # | Requirement | Check |
+|---|---|---|
+| E1 | It rides as before | `guidetest` parts B and D on the map, two hours: nothing jumps (3 cm, 0.5°), the chains keep their rules (D4 failed before this plan: no worse) |
+| E2 | Comfort | at 200 km/h at most 0.7 m/s² up or down and 1.0 m/s² sideways after the bank |
+| E3 | Round and round | hands off for 60 minutes: never a gatehouse, over 3 laps |
+| E4 | Never in the land | as A4, with the ramps |
+| E5 | On and off | at every stop: on by the bot, off at the next, onto the right N-road, 0 touches |
+| E6 | Budget | `guideshots`: at most 1.3 M triangles and 750 calls, worst frame 70 ms |
+
+**Stop here for the user to try; the answer changes what comes next.**
+**Try it** (`blocks: yes`): "Start on the guideway", hands off, one lap (13 minutes), once by day and a part at dusk. Does it climb as you hoped, are the high viaducts beautiful or frightening, and is one lap long enough before it repeats? Demo clip: `high-guideway`.
+
+---
+
+## Build F: large buildings and valley life (Q-98)
+
+New: `src/farGiants.js` (view), shapes shared with `src/futureHill.js` and `src/landmarkScenery.js`. The sites are in the map since A.
+
+1. **Sites** (made in A, before the roads): 14 to 18 on the map, each with a place, a turn, a kind, a size and how a road meets it.
+   - **Kinds:** a *box* (factory, 120 to 240 m long, 25 to 45 m high), a *pyramid* (rough overgrown terraces with a glass spine, 90 to 150 m), a *half cone* leaning on a slope (terraces on its round side), a *cylinder tower* (30 to 45 m wide, 90 to 160 m high).
+     Our own shapes, in the spirit of the pictures the user shared earlier, never copies.
+   - **Where:** a third in valleys, a third on slopes, a third on tops or shoulders. At least one in sight from every viewpoint.
+   - **Roads:** at five of them a road goes **under**: an N-road or guideway through an opening kept free by a joining piece (N-road 14 m wide and 6 m high, guideway 9 by 6). At six a road bends **round** at 60 to 150 m; for the kilometre before, it heads for the building. The rest only stand far off.
+2. **Near ones in detail** (those a road meets): terraces with plants, awnings and people's things as in the terrace hill; factories with loading doors, a name and lit bays, after `distributionCentre` in `src/scenery.js`. Within 900 m; beyond that their simple shape.
+3. **Far ones simply:** at most 400 triangles, right in outline and colour to 12 km through the haze.
+4. **At night:** lamps along walls and doors as at the distribution centres, windows in warm rows that differ per floor, a red light on what stands over 100 m. From afar the lights stay as points in the glow system. At dusk they come on one after another over a few minutes.
+5. **Going through one** closes in light and sound as in the terrace hill (`insideHill`).
+6. **Valley mist** (*extra*) on grey mornings, thin at night: a layer below about 25 m over the valley floor, thick in the valleys, by height and distance in the haze of land, trees, pillars and buildings. Never within 80 m of you, never over a car. From a top the hills stand out of it like islands.
+7. **Lit windows** (*extra*) in farms and villages from dusk on: one to three warm lights a house, at most 150 points in sight; a third go out late.
+
+| # | Requirement | Check |
+|---|---|---|
+| F1 | Roads and buildings keep clear | `maptest`: openings free, nothing else within 20 m of a road |
+| F2 | They stand on the land | no corner in the air or more than 6 m in the slope but where the kind asks for it |
+| F3 | They look right | stills of each kind at 200 m, 1 km and 5 km, by day, at dusk, at night and in the grey |
+| F4 | No jump from simple to detailed | a clip approaching each kind |
+| F5 | Budget | D3 and E6 still hold, with the nearest building in view |
+| F6 | Readable | a braking car at 60 and 120 m in the mist |
+
+**Try it** (play item, does not block): one lap at night, then an N-road under a building at dusk, then the viewpoint on a grey morning. Do the buildings give the roads somewhere to go? Demo clip: `high-giants`.
+
+---
+
+## How we'll know, for every build
+
+The build's own table, then the project's full check (`AGENTS.md`). Runs over a minute go through `heavy.ts` in the background. A map that changes after A is made again by `landmap`, never edited by hand, and `maptest` runs again.
+
+## Needs first
+
+- C needs A and B; D needs C; E waits for the user's answer on D, F for the answer on E.
+- P-43 (the hills of build C) asks what the user has already answered; nothing here waits for it. P-41 (the guideway as a pause screen) stays useful: read its answer before E.
+
+## Not doing
+
+- A guideway in a cutting or through a hill of its own.
+- Hills or slopes in today's world.
+- Planning roads while you drive, or a different far land in each game.
+
+## Not in this build
+
+- **F-92, guideway stations:** a guideway that runs on both ways and an N-road that meets it at a building, with ramps on and off. The stops of A.7 keep the room.
+- **F-93, the guideway along the motorway:** the motorway between the hills with taller tunnels, the guideway over its middle and into the tunnel with it, and splits that curl round a hill towards another motorway. `motorways` in the map and the joining points are made for it.
+- Driving up from the motorway; valleys with rivers and lakes; snow.
+- Rain sounds and wind for the heights.

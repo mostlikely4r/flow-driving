@@ -2,15 +2,63 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-92 · The far land's skies and hills, build D: the guideway over the land · build
-- state: in progress
+## Q-93 · The high land, build A: one map of the far land · build
+- state: queued
 - who: strong
-- after: Q-91, Q-84
 - backlog: F-48
-- plan: docs/specs/F-48-far-skies-and-hills.md
+- plan: docs/specs/F-48-high-land.md
 - added: 2026-12-31
 
-Strong: judged by eye. Look-outs, woods, valley mist and lit windows. Read what the user said about C first.
+Strong: the user's choice; planning a whole country of roads is partly finding out. Numbers and a tool, nothing in the game yet. Show the user the map picture.
+
+## Q-94 · The high land, build B: cars that feel a slope · build
+- state: queued
+- who: strong
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+
+Strong: the user's choice (the tests cover it). You, the traffic and the bot; needs no map.
+
+## Q-95 · The high land, build C: the N-roads on the map · build
+- state: queued
+- who: strong
+- after: Q-93, Q-94
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+
+Strong: the user's choice. The sim and the numbers, behind the switch `highLand`.
+
+## Q-96 · The high land, build D: the high land to look at · build
+- state: queued
+- who: strong
+- after: Q-95
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+
+Strong: judged by eye. Vistas, views on purpose, a viewpoint, slope signs. Stops for the user to try.
+
+## Q-97 · The high land, build E: the guideway round the hills · build
+- state: queued
+- who: strong
+- after: Q-96
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+
+Strong: judged by eye, and it takes the old far land out. Read what the user said about D first. Stops for the user to try.
+
+## Q-98 · The high land, build F: large buildings and valley life · build
+- state: queued
+- who: strong
+- after: Q-97
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+
+Strong: judged by eye. Pyramids, half cones, towers and factories that roads head for, mist and lit windows.
 
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
@@ -242,6 +290,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-92 · The far land's skies and hills, build D: the guideway over the land · build
+- state: done
+- who: strong
+- after: Q-91, Q-84
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+- done: 2026-12-31
+
+Not built: replaced after the user tried build C. The new plan is [the high land](docs/specs/F-48-high-land.md), Q-93 to Q-98.
 
 ## Q-91 · The far land's skies and hills, build C: cloud shadows and hills · build
 - state: done

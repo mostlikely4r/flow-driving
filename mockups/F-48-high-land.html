@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>High land: a sketch (F-48)</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #cfe0ea; font: 14px/1.4 system-ui, sans-serif; }
+  canvas { display: block; }
+  #bar { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center; color: #fff; background: rgb(15 25 30 / 72%); padding: 8px 12px; border-radius: 8px; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid rgb(255 255 255 / 45%); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button.on { background: #fff; color: #14262e; }
+</style>
+<div id="bar"><button data-ride="n-road">N-road</button><button data-ride="guideway">Guideway</button><button data-ride="motorway">Motorway</button><button id="light">Dusk</button><span id="say"></span></div>
+<script type="module" src="./F-48-high-land.js"></script>
