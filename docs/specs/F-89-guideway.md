@@ -1,6 +1,6 @@
 # F-89: riding the guideway (spec)
 
-Date: 2026-12-30. Status: ready to build, A (Q-80), B (Q-81), C (Q-82), then a stop for the user, D (Q-83), E (Q-84). Backlog: F-89.
+Date: 2026-12-30. Status: building: A (Q-80) and B (Q-81) built; C (Q-82), then a stop for the user, D (Q-83), E (Q-84). Backlog: F-89.
 Part of the far land of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. Builds on [F-48-nroad-and-hill.md](F-48-nroad-and-hill.md).
 Screen states and shapes: [mockups/F-89-guideway.html](../../mockups/F-89-guideway.html).
 
@@ -244,6 +244,48 @@ The N-roads of the far land lead nowhere, so one way off in three ends at the ju
 | B8 | On and off again | the bot with `rides: 'off'`, 20 minutes, 3 seeds: at least 2 rides, 0 collisions |
 
 **Do not touch** `src/traffic.js`, `src/crash.js`, `src/route.js`. **Stop and ask** if rule 2 breaks, or if B7 needs a change in `changeMotorway`.
+
+*Built 2026-12-31 (Q-81).* `src/ride.js` (new: `assist`, `Ride`, `gateD`, `assistK`, `BAY`, `bayOuter`), `src/nroad.js` (the
+gate arm, `gateAt`, `fixed` plans, the way offs, the bay, the system's wheel after a gatehouse, `startRide`), `src/player.js`
+(`riding`, `pedalsFor`, `track`), `src/session.js` (the ride step, the ride keys, `placeAtGate`), `src/perceptionWay.js`,
+`src/nroadScenery.js`, `src/botNroad.js`, `src/botDriver.js` (`rides`), `src/main.js` (`?guide=1`, `p.track`, pad 4/5) and
+`tools/guidetest.js` (part B, ~34 s with A for 5 seeds). What differs from this plan:
+
+- **The system's pedals** are a small speed controller (`2.5 m/s²` per m/s of error, −4 to +2.2 m/s²) that follows `p.leader`
+  with `idmAcc`, and a distance law to be at 80 km/h at the gatehouse (and 0 at the bay stop). Pure IDM with `a` 1.2 could not
+  reach 80 from 40 km/h in the 105 m left after k 0.5, and braked too late from 120.
+- **B3's 5° is toward the lane.** At 120 km/h, 1 m right of the lane centre and pointed 5° away, the car is off the asphalt in
+  8 m, and the plan's own ramp (k 0 at 150 m: 50/50 only at 105 m) cannot steer in that distance.
+- **The gate arm's number** is the roundabout's N-road number (`P.num`), so the far hectometre boards and the journal have
+  one; its sign still says "Guideway". `NEdge` takes `fixed: { queue, L, bends, village }`; the gate arm has no hill, the hill
+  way off has `hill = { c: 1030 }` (what `hillOf` would find) and the home and plain ones have none.
+- **A way off is made when the ride enters the edge that ends at its off node** (`Ride.prepare`), not with the off edge:
+  `src/guideway.js` knows no N-road. The way home remembers its target and the shift is taken from where the end of it is
+  at `decide` (the world may have moved to the park since it was made, `this.homed` stops a park shift after it).
+  `Ride.shift` moves those made way offs too (they are tied to the track); `net.shiftEdge` moves an N-road edge and its nodes.
+- **The park shift**: at 5 km ridden in this ride, then whenever more than 10 km from the park; not within 1,600 m past a
+  gatehouse, not on an off edge, not after the home shift.
+- **Nothing jumps at the gatehouse**: the ride starts at s = −(distance still to cover on the arm), and `getOff` carries the
+  sub-step's overshoot past the gate (up to 0.46 m) so B2 holds there too.
+- **The bay** (asphalt 3.6 to 7.0 m right of the middle, s 90 to 310 with 40 m tapers, full from 130 to 270) is known to
+  `surface` and `groundY`; `net.autoStep` runs the indicator (from s 90), the move over (smooth01, 130 to 180) and the stop
+  at 235 (it stands within 0.5 m of it); any steering over 0.06 or pedal over 0.02 in the 4 s before the gatehouse or after
+  it clears `net.auto` in that step.
+- **`net.quiet`**: a `Traffic` of one lane, density 0, made once, never stepped. Readers of `net.at` / `sim.net.at` and their
+  answer for a ride: `net.away` (true), `net.near` (`EMPTY`), `net.limit` (200), `net.bodiesNear` (nothing),
+  `net.rootNear` (null, `this.at` is null), `stepAway`'s `sim.traffic` (`net.quiet`), `nroadScenery.wanted` (no edge;
+  it already guards `net.at`), `parallelRoad` (null, `p.net.at !== path.edge`), `perceptionWay.seeWay` (`{ on: 'ride' }`),
+  `crash.js` (no crash away: an N-road crash stays where it was), `main.js` (away: the far land's look stays, the motorway
+  sleeps).
+- The journal gets `guideway-on`, `guideway-pick` and `guideway-off` on `net.events`.
+- `guidetest` B6 checks the bay's asphalt, the indicator, the stop, 5 minutes with no touches, and a tap; B4's memory is the
+  most held over 4 minutes at 10 min and at 2 h (it varies with the node ahead); B8 counts rides over seeds 1 to 3 in the
+  parent (2 each, 6 in all).
+
+Full check, first time: `npm run build` 3 s, `npm run guidetest` 34 s (5 seeds with A and B), `npm run junction` 37 s,
+`npm run nroads` 18 s, `npm run tunneltest` 22 s; `simtest`, `personas`, `moments`, `bottest`, `worldtest` same to the digit
+(`moments`' per-fixture seconds vary with the load; `worldtest` walks 2 more sim modules: `ride.js` and one it pulls in;
+`tunneltest`'s check count falls by 300 to 600: its A3/A4 no longer walk the gate arm as a minor or cross arm).
 
 ---
 

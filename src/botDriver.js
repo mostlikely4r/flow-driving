@@ -100,7 +100,7 @@ function idmAcc(v, v0, lead, prof) {
 }
 
 export class BotDriver {
-  constructor(profileName = 'forens', { seed = 0, overrides = {}, route = 'continue', armWeight = null } = {}) {
+  constructor(profileName = 'forens', { seed = 0, overrides = {}, route = 'continue', armWeight = null, rides = 'stay' } = {}) {
     const base = PROFILES[profileName] || PROFILES.forens;
     this.name = PROFILES[profileName] ? profileName : 'forens';
     this.profile = { ...base, ...overrides };
@@ -113,7 +113,9 @@ export class BotDriver {
     // `armWeight(arm, node)` weighs its arms at each node (null: all alike)
     this.takesExits = String(route).split(',').includes('nroad');
     this.armWeight = armWeight;
-    this.nroad = new NroadPilot(this);
+    // F-89: on the guideway `stay` (no choice: the default arm) or `off` (the first way off)
+    this.rides = rides;
+    this.nroad = new NroadPilot(this, { rides });
     this.routeRng = mulberry32((seed | 0) + 9173);
     this.routeKey = null;
     this.routeNow = null;

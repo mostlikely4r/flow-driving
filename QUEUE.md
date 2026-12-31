@@ -22,16 +22,6 @@ Strong: judged by eye and ear.
 
 Strong: a large building with people, judged by eye, within a tight triangle budget.
 
-## Q-81 · Riding the guideway, build B: the ride · build
-- state: in progress
-- who: cheap
-- after: Q-80, Q-78
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Cheap: rules and numbers are written out, and `guidetest` drives it for two hours. It changes the same places in `src/nroad.js` as Q-76 to Q-78.
-
 ## Q-82 · Riding the guideway, build C: seeing it · build
 - state: queued
 - who: cheap
@@ -280,6 +270,17 @@ Cheap: the service, the layers and a first result are written out in F-90.
 New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The colours themselves stay.
 
 Cheap: one table, and the numbers come from a public count.
+
+## Q-81 · Riding the guideway, build B: the ride · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-80, Q-78
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the arm to a gatehouse at the far roundabouts, the take-over before it, `Ride` on the track (200 km/h, left/right/off, the park shift), the way offs (hill, home, plain) and the lay-by, the bot's `rides` option; `guidetest` part B measures B1 to B8 over five seeds.
 
 ## Done
 

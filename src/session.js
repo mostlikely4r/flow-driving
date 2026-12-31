@@ -24,7 +24,8 @@ import { NroadNet, LIVE } from './nroad.js';
 import { ownCar } from './perceptionWay.js';
 import { bendOf } from './wander.js';
 import { Crash, Watch, cushionBody } from './crash.js';
-import { farLimit } from './tunnel.js';
+import { farLimit, TUNNEL, inFarLand } from './tunnel.js';
+import { assist, assistK } from './ride.js';
 import { roadAt } from './futureRoad.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
@@ -172,6 +173,7 @@ export function playerLimit(sim) {
 /** One frame of physics: player ≤ 1/120, traffic ≤ 1/30, then signs, closures, journal. */
 export function stepSim(sim, dt, ctl) {
   const p = sim.player;
+  sim.shifted = null; // (F-89 B.4: the world moved, for one frame)
   if (sim.net && sim.net.away) return stepAway(sim, dt, ctl);
   // F-65: driving the other carriageway, its traffic is the one around you
   let near = p.dir < 0 && sim.oncoming ? sim.oncoming : sim.traffic;
@@ -383,6 +385,13 @@ export function advanceDrive(sim, { bot, perception, until, dt = 1 / 60, percept
 export function applyDrivePress(sim, { code, shift }) {
   const p = sim.player;
   const big = shift ? CONFIG.ccStepBig : CONFIG.ccStepSmall;
+  // F-89 B.3.6: on the track Q and E choose the arm; the cruise keys do nothing
+  const ride = sim.net && sim.net.ride;
+  if (ride) {
+    if (code === 'KeyQ') return ride.pick(-1);
+    if (code === 'KeyE') return ride.pick(1);
+    return ['KeyC', 'KeyR', 'Equal', 'NumpadAdd', 'BracketRight', 'PageUp', 'Minus', 'NumpadSubtract', 'BracketLeft', 'PageDown'].includes(code);
+  }
   switch (code) {
     case 'KeyC':
       p.toggleCruise();
@@ -488,9 +497,16 @@ function stepAway(sim, dt, ctl) {
   const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
   let back = false;
   for (let i = 0; i < sub && !back; i++) {
-    p.update(dt / sub, ctl, net.near(p));
-    if (sim.crash) sim.crash.step(dt / sub); // (what you left lying on the motorway)
-    back = net.track(p);
+    const h = dt / sub;
+    net.noteInput(ctl); // F-89 B.5.4: a hand on the wheel or a pedal
+    if (net.ride) net.ride.step(h); // F-89 B.3.3: the track carries you
+    else {
+      net.autoStep(p); // F-89 B.5.5: the lay-by, when nobody took the wheel
+      const k = net.auto ? 1 : assistK(net, p);
+      p.update(h, k > 0 ? assist(net, p, ctl, k) : ctl, net.near(p));
+      if (sim.crash) sim.crash.step(h); // (what you left lying on the motorway)
+      back = net.track(p);
+    }
   }
   if (back) sim.traffic = main;
   else {
@@ -520,7 +536,11 @@ function stepAway(sim, dt, ctl) {
     updateJunctionExits(sim);
     updateJunctionRings(sim, dt);
   }
-  if (net.away) sim.traffic = net.live.get(net.at).tr[p.dir];
+  if (net.away) sim.traffic = net.ride ? net.quiet : net.live.get(net.at).tr[p.dir];
+  if (net.shifted) {
+    sim.shifted = net.shifted;
+    net.shifted = null;
+  }
   routeEvents(sim);
   sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
   sim.time += dt;
@@ -534,7 +554,7 @@ function stepAway(sim, dt, ctl) {
 export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 1 } = {}) {
   const { net, player: p } = sim;
   const j = junctionsNear(motorwayS(sim), motorwayS(sim) + 20000).find((q) => q.sBridge > motorwayS(sim) - 50);
-  if (!net.away) net.home = { road: p.road, onRoute: p.onRoute, sBridge: j.sBridge, traffic: sim.traffic };
+  if (!net.away) net.home = { road: p.road, onRoute: p.onRoute, sBridge: j.sBridge, traffic: sim.traffic, sg };
   net.home.sBridge = j.sBridge;
   let e = net.rootsOf(j)[sg];
   for (const role of path) e = (e.b.arms.find((a) => a.role === role) || e.b.arms.find((a) => a.role !== 'from')).edge;
@@ -545,6 +565,24 @@ export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 
   net.moveTo(p, e, at);
   net.step(1 / 60, p, sim.rings);
   sim.traffic = net.live.get(e).tr[p.dir];
+  return e;
+}
+
+/**
+ * F-89 B.7: put the car on the arm to the gatehouse of the far junction's roundabout, 350 m
+ * before it, at 80 km/h. `?guide=1` starts here.
+ */
+export function placeAtGate(sim, { sg = 1 } = {}) {
+  const p = sim.player, net = sim.net;
+  if (!net) return null;
+  const j = junctionsNear(TUNNEL.b, TUNNEL.c).find((q) => inFarLand(q.sBridge));
+  if (!j) return null;
+  if (!net.away) {
+    p.s = j.exitStart - 700; // (in the far land, with the junction the next one ahead)
+    p.onRoute = null;
+  }
+  const e = placeOnNroad(sim, { sg, path: ['gate'], s: -350, kmh: 80 });
+  p.cc.on = false; // (a fresh start on the arm: no cruise to hold)
   return e;
 }
 

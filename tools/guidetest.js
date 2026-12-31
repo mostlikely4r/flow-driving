@@ -6,18 +6,69 @@
 //  A5 speed and slowing: vGate in the last 200 m of an off edge, and changes at most 1.51 m/s²;
 //  A6 nothing piles up: at most 12 GwEdges reachable after 1,000 edges;
 //  A7 shift moves every pose by exactly the shift.
+// F-89 build B, the ride, the sim without a screen (seeds side by side):
+//  B1 the way on exists: 5 seeds, both sides of the far junction: one gate arm at its first roundabout;
+//  B2 nothing jumps: 200 m before the gatehouse to 300 m past the next: place, heading, height;
+//  B3 taking over works from bad starts: 40, 80, 120 km/h, 1 m either side, 5° off, no hands;
+//  B4 staying on is for ever: 2 hours at 60 frames: never off, 200 from 900 m on, near the park, flat memory;
+//  B5 choices: left, right, off, taken back, too late (450 m);
+//  B6 you get it back: input at the count: yours; without: parked in the bay 5 minutes, one tap takes it;
+//  B7 home: 5 seeds, both sides: the way home meets the roundabout, then the bot drives onto the motorway;
+//  B8 on and off again: the bot with rides 'off', 20 minutes, 3 seeds: at least 2 rides, 0 collisions.
 // Usage: node tools/guidetest.js [--seeds=1,2,3,4,5]
 import { spawn } from 'node:child_process';
 import { Guideway, GW, walk, noseS, topAt, speedAt, bankAt, joinPose, defaultArm } from '../src/guideway.js';
 import { mulberry32, wrapAngle } from '../src/util.js';
+import { CONFIG } from '../src/config.js';
+import { Route } from '../src/route.js';
+import { NroadNet, rootSpec } from '../src/nroad.js';
+import { junction } from '../src/junctions.js';
+import { hillOf } from '../src/futureRoad.js';
+import { parallelOf } from '../src/parallelRoad.js';
+import { createSim, placeAtGate, stepSim, advanceDrive } from '../src/session.js';
+import { Perception } from '../src/perception.js';
+import { BotDriver } from '../src/botDriver.js';
+import { inFarLand } from '../src/tunnel.js';
+import { bayOuter, BAY } from '../src/ride.js';
 
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `=${d}`).split('=')[1];
 const SEEDS = arg('seeds', '1,2,3,4,5').split(',').map(Number);
 // each seed in a process of its own, side by side
 if (SEEDS.length > 1) {
-  const codes = await Promise.all(SEEDS.map((s) => new Promise((r) => spawn(process.execPath, [process.argv[1], `--seeds=${s}`], { stdio: 'inherit' }).on('close', r))));
-  console.log(codes.every((c) => c === 0) ? `ok: ${SEEDS.length} seeds` : 'FAIL');
-  process.exit(codes.every((c) => c === 0) ? 0 : 1);
+  const runs = await Promise.all(SEEDS.map((s) => new Promise((res) => {
+    const out = [];
+    const c = spawn(process.execPath, [process.argv[1], `--seeds=${s}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    c.stdout.on('data', (d) => out.push(String(d)));
+    c.on('close', (code) => res({ seed: s, code, text: out.join('') }));
+  })));
+  let failed = 0;
+  const json = [];
+  for (const r of runs) {
+    for (const line of r.text.split('\n')) {
+      if (line.startsWith('JSON ')) json.push(JSON.parse(line.slice(5)));
+      else if (line) console.log(line);
+    }
+    if (r.code) failed++;
+  }
+  // B8: at least 2 rides over the 3 seeds, 0 collisions in each
+  const b8 = json.filter((x) => x.b8 && x.seed <= 3);
+  const rides = b8.reduce((a, x) => a + x.b8.rides, 0);
+  const crashes = b8.reduce((a, x) => a + x.b8.crashes, 0);
+  if (b8.length < 3) {
+    console.log(`FAIL B8: only ${b8.length} of 3 seeds reported`);
+    failed++;
+  } else {
+    if (rides < 2) {
+      console.log(`FAIL B8: only ${rides} rides over 3 seeds in 20 minutes: ${b8.map((x) => x.b8.rides).join(', ')}`);
+      failed++;
+    }
+    if (crashes > 0) {
+      console.log(`FAIL B8: ${crashes} collisions with the bot over 3 seeds`);
+      failed++;
+    }
+  }
+  console.log(failed ? 'FAIL' : `ok: ${SEEDS.length} seeds: B8 ${rides} rides, ${crashes} collisions over 3 seeds`);
+  process.exit(failed ? 1 : 0);
 }
 const seed = SEEDS[0];
 const at = (what) => `seed ${seed}: ${what}`;
@@ -273,5 +324,441 @@ console.log(`seed ${seed}: ${edges} edges (${offs} off, ${joins} joins, ${rides 
   check(worst2 < 1e-6, at(`A7: a shift back moved ${worst2.toExponential(2)}`));
 }
 
+
+// ================================================================== B: the ride (F-89 build B)
+// (the sim without a screen: the same makeSim as tools/hilltest.js, from the far land's junction)
+CONFIG.tunnels = CONFIG.splits = true;
+CONFIG.lanes = 3;
+CONFIG.seed = seed;
+const NO = { steer: 0, throttle: 0, brake: 0, analog: false };
+const DEG = Math.PI / 180;
+const json = { seed };
+
+function makeSim() {
+  return createSim({
+    seed, timeOfDay: 'day', rng: mulberry32(seed + 3),
+    scenario: {
+      lanes: 3, timeOfDay: 'day', seed, density: CONFIG.trafficDensity, fill: true, fillClear: true,
+      junctionDrive: true, nroads: true, player: { s: junction(2).exitStart - 700, lane: 1, kmh: 100 }, vehicles: [],
+    },
+  });
+}
+
+/** Step `sim` for up to `seconds`, with controls `ctl` (an object or fn(sim, t)), until cond(sim, t). */
+function run(sim, seconds, cond = null, ctl = NO, onStep = null) {
+  const dt = 1 / 60;
+  let t = 0;
+  while (t < seconds - 1e-9) {
+    stepSim(sim, dt, typeof ctl === 'function' ? ctl(sim, t) : ctl);
+    t += dt;
+    if (onStep) onStep(sim, dt, t);
+    if (cond && cond(sim, t)) return t;
+  }
+  return t;
+}
+
+// ---------------------------------------------------------------- B1: the way on exists
+{
+  const road = new Route(seed);
+  const net = new NroadNet({ road, seed });
+  const j = junction(2);
+  const far = net.rootsOf(j);
+  for (const sg of [1, -1]) {
+    const e = far[sg];
+    const gates = e.b.arms.filter((a) => a.role === 'gate');
+    check(gates.length === 1, at(`B1: ${gates.length} gate arms at the far roundabout, side ${sg}`));
+    if (gates.length !== 1) continue;
+    const g = gates[0].edge;
+    check(g.cls === 'N-80' && g.L === 600 && g.far, at(`B1: the gate arm is ${g.cls}, ${g.L} m, far ${g.far}`));
+    check(g.gateAt(1) && !g.gateAt(0), at(`B1: gateAt: ${g.gateAt(0)} at its start, ${g.gateAt(1)} at its end`));
+    check(g.b.type === 'gate' && g.b._arms.length === 1 && g.b._arms[0].role === 'from', at(`B1: the gatehouse node is ${g.b.type}`));
+    check(hillOf(g) === null, at('B1: the gate arm has a hill'));
+    check(parallelOf(g) === null, at('B1: the gate arm has a parallel road'));
+    let straight = true;
+    for (let s2 = 0; s2 <= g.L; s2 += 2) if (Math.abs(g.line.sample(s2, {}).k) > 1e-12) straight = false;
+    check(straight && g.bends.length === 0, at('B1: the gate arm is not straight'));
+    check(e.b.armSign(gates[0]).place === 'Guideway', at(`B1: the sign says ${e.b.armSign(gates[0]).place}`));
+    check(g.ditchK(300) === 0 && g.ditchK(350) === 0, at(`B1: ditchK beside the gate arm: 300 m ${g.ditchK(300)}, 350 m ${g.ditchK(350)}`));
+  }
+  // no road that is not far ever has one
+  let gateArms = 0, armsSeen = 0;
+  for (const b of [0, 1, 3]) {
+    const r = net.rootsOf(junction(b));
+    for (const sg of [1, -1]) {
+      let e = r[sg];
+      check(!e.far, at(`B1: the root road at junction ${b} is far`));
+      for (let gen = 0; gen < 2 && e; gen++) {
+        for (const a of e.b.arms) {
+          if (a.role === 'from') continue;
+          armsSeen++;
+          if (a.role === 'gate') gateArms++;
+        }
+        e = (e.b.arms.find((a) => a.role === 'on') || {}).edge || null;
+      }
+    }
+  }
+  check(gateArms === 0 && armsSeen > 8, at(`B1: ${gateArms} gate arms on ${armsSeen} arms of roads that are not far`));
+}
+
+// ---------------------------------------------------------------- B2: nothing jumps
+{
+  const sim = makeSim();
+  const p = sim.player, net = sim.net;
+  const arm = placeAtGate(sim, { sg: 1 });
+  const worst = { pos: 0, yaw: 0, y: 0 }, where = { pos: '', yaw: '', y: '' };
+  let last = null, recording = false, picked = false, off = false, frames = 0, rideFrames = 0, nroadFrames = 0;
+  const ctl = (s) => {
+    const r = s.net.ride;
+    if ((r && r.edge.kind === 'off' && r.toGate() < 3.5) || (s.net.at && s.net.at.gateFrom)) return { steer: 0, throttle: 0.15, brake: 0, analog: false };
+    return NO;
+  };
+  run(sim, 400, (s) => off && s.net.at && s.net.at.gateFrom && s.player.s >= 300, ctl, (s, dt) => {
+    const r = net.ride;
+    if (r && !r.done && r.edge.end && r.edge.k === 0 && r.s > 120 && !picked) {
+      picked = true;
+      r.pick(1);
+    }
+    if (r && recording) rideFrames++;
+    if (!r && !off && net.at && arm.L - p.s <= 200) recording = true;
+    if (r) recording = true;
+    if (!r && net.at && net.at.gateFrom) {
+      off = true;
+      if (net.at !== arm && p.s > 0 && p.s < 300) nroadFrames++;
+    }
+    if (recording && last) {
+      const sh = s.shifted;
+      const moved = Math.hypot(p.x - last.x - (sh ? sh.dx : 0), p.z - last.z - (sh ? sh.dz : 0));
+      const pe = Math.abs(moved - p.v * dt), ye = Math.abs(wrapAngle(p.yaw - last.yaw)), he = Math.abs(p.y - last.y);
+      frames++;
+      if (pe > worst.pos) {
+        worst.pos = pe;
+        where.pos = r ? `ride s ${r.s.toFixed(1)}` : net.at ? `nroad s ${p.s.toFixed(1)} lat ${p.lat.toFixed(2)}` : 'arm';
+      }
+      if (ye > worst.yaw) {
+        worst.yaw = ye;
+        where.yaw = r ? `ride s ${r.s.toFixed(1)}` : `nroad s ${p.s.toFixed(1)}`;
+      }
+      if (he > worst.y) {
+        worst.y = he;
+        where.y = r ? `ride s ${r.s.toFixed(1)}` : `nroad s ${p.s.toFixed(1)}`;
+      }
+    }
+    last = { x: p.x, z: p.z, yaw: p.yaw, y: p.y };
+  });
+  check(frames > 300 && rideFrames > 200 && nroadFrames > 260, at(`B2: ${frames} frames, ${rideFrames} on the track, ${nroadFrames} on the N-road`));
+  check(picked && off && p.s >= 300, at(`B2: did not get through: picked ${picked}, off ${off}, s ${p.s.toFixed(0)}`));
+  check(worst.pos <= 0.03, at(`B2: the place jumped ${(worst.pos * 100).toFixed(1)} cm (${where.pos})`));
+  check(worst.yaw <= 0.5 * DEG, at(`B2: the heading jumped ${(worst.yaw / DEG).toFixed(2)}° (${where.yaw})`));
+  check(worst.y <= 0.03, at(`B2: the height jumped ${(worst.y * 100).toFixed(1)} cm (${where.y})`));
+}
+
+// ---------------------------------------------------------------- B3: taking over works from bad starts
+for (const kmh of [40, 80, 120]) {
+  for (const side of [1, -1]) {
+    const sim = makeSim();
+    const p = sim.player, net = sim.net;
+    const arm = placeAtGate(sim, { sg: 1 });
+    const s0 = arm.L - 150;
+    const w = arm.line.toWorld(s0, 1.95 + side, {});
+    // 5° off, toward the lane (a car pointed 5° away at 120 km/h and 1 m right of the lane is off the road in 8 m)
+    Object.assign(p, { x: w.x, z: w.z, yaw: w.h + side * 5 * DEG, v: kmh / 3.6, vLat: 0, spin: 0 });
+    net.moveTo(p, arm, s0);
+    p.straighten();
+    p.cc.on = false;
+    p.y = arm.roadY(s0);
+    let gate = null;
+    run(sim, 30, (s) => !!s.net.ride, NO, () => {
+      // (the last thing the N-road's frame says before the track takes the car)
+      if (!net.ride && net.at === arm && arm.L - p.s <= 2) gate = { lat: p.lat, err: wrapAngle(p.yaw - arm.line.sample(p.s, {}).h), kmh: p.v * 3.6 };
+    });
+    check(!!gate, at(`B3: from ${kmh} km/h, side ${side}: did not reach the gatehouse`));
+    if (gate) {
+      check(Math.abs(gate.lat - 1.95) <= 0.3, at(`B3: from ${kmh} km/h, ${side} m off: lat ${gate.lat.toFixed(2)} at the gatehouse`));
+      check(Math.abs(gate.err) / DEG <= 2, at(`B3: from ${kmh} km/h, ${side} m off: ${(gate.err / DEG).toFixed(2)}° off the lane at the gatehouse`));
+      check(gate.kmh >= 75 && gate.kmh <= 85, at(`B3: from ${kmh} km/h, ${side} m off: ${gate.kmh.toFixed(1)} km/h at the gatehouse`));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- B4: staying on is for ever
+{
+  const sim = makeSim();
+  const p = sim.player, net = sim.net;
+  placeAtGate(sim, { sg: 1 });
+  const park = net.park();
+  check(!!park, at('B4: no park'));
+  let maxD = 0, slow = 0, off = 0, shifted = 0, first = null, rode = 0, mem10 = null, mem2 = null;
+  const mem = () => {
+    const r = net.ride;
+    return reachableFrom(r.gw.first).length + reachableFrom(r.gw.cur).length + net.live.size + net.nodes.size + net.quiet.vehicles.length + r.ways.length;
+  };
+  const N2 = 60 * 60 * 120;
+  for (let i = 0; i < N2; i++) {
+    stepSim(sim, 1 / 60, NO);
+    if (!net.ride) {
+      if (first) {
+        off++;
+        break;
+      }
+      continue;
+    }
+    first = 1;
+    rode++;
+    if (sim.shifted) shifted++;
+    const d = Math.hypot(p.x - park.x, p.z - park.z);
+    if (d > maxD) maxD = d;
+    if (net.ride.edge.k === 0 && net.ride.s > 900 && p.v < GW.v - 0.05) slow++;
+    // (what is held at the same point of the ride: the most over four minutes, at 10 min and at 2 h)
+    const m = mem();
+    if (i >= 60 * 480 && i < 60 * 720) mem10 = Math.max(mem10 ?? 0, m);
+    if (i >= N2 - 60 * 240) mem2 = Math.max(mem2 ?? 0, m);
+  }
+  check(off === 0 && rode >= N2 - 60 * 40, at(`B4: off after ${rode} of ${N2} frames (${off})`));
+  check(slow === 0, at(`B4: ${slow} frames under 200 km/h after 900 m`));
+  check(maxD <= 26000, at(`B4: ${(maxD / 1000).toFixed(1)} km from the park`));
+  check(shifted >= 10, at(`B4: only ${shifted} shifts in 2 hours`));
+  check(mem10 != null && mem2 != null && mem2 <= mem10 * 1.1 + 0.5, at(`B4: memory ${mem10} after 10 min, ${mem2} after 2 hours`));
+}
+
+// ---------------------------------------------------------------- B5: choices
+{
+  const sim = makeSim();
+  const p = sim.player, net = sim.net;
+  placeAtGate(sim, { sg: 1 });
+  const ride = () => net.ride;
+  const step = (sec, cond = null, onStep = null) => {
+    const dt = 1 / 60;
+    for (let t = 0; t < sec; t += dt) {
+      stepSim(sim, dt, NO);
+      if (onStep) onStep();
+      if (cond && cond()) return true;
+    }
+    return false;
+  };
+  const nextEdge = (e, sec = 300) => step(sec, () => !net.ride || net.ride.edge !== e);
+  // (a) at an off: 1 is off, the same again takes it back, -1 is stay on
+  check(step(120, () => !!net.ride), at('B5: no ride after the gatehouse'));
+  let r = ride(), e = r.edge;
+  const n1 = e.end;
+  check(n1 && n1.type === 'off' && e.k === 0, at(`B5: the first node is ${n1 && n1.type}, k ${e.k}`));
+  r.pick(1);
+  check(r.choice === 'off', at(`B5: pick 1 at an off gives ${r.choice}`));
+  r.pick(1);
+  check(r.choice === null, at(`B5: pick 1 again gives ${r.choice} (taken back)`));
+  r.pick(1);
+  r.pick(-1);
+  check(r.choice === null, at(`B5: pick -1 at an off leaves ${r.choice} (must stay on)`));
+  // with no choice: no indicator, and the 'on' arm
+  let indEarly = 0, indLate = 0;
+  step(300, () => !net.ride || ride().edge !== e, () => {
+    if (!net.ride || ride().edge !== e) return;
+    if (ride().s > e.L - 620 && ride().s < e.L - 520) indEarly = Math.max(indEarly, Math.abs(p.ind));
+    if (ride().s > e.L - 480) indLate = Math.max(indLate, Math.abs(p.ind));
+  });
+  check(indEarly === 0 && indLate === 0, at(`B5: the indicator with no choice: ${indEarly} then ${indLate}`));
+  check(ride() && ride().edge === n1.arms.on, at(`B5: with no choice at the off it took ${ride() && ride().edge.arm}`));
+  // (b) left at the split (the edge now on ends at split k 2)
+  r = ride();
+  e = r.edge;
+  const A = e.end;
+  check(A && A.type === 'split', at(`B5: the second node is ${A && A.type}`));
+  r.pick(-1);
+  check(r.choice === 'left', at(`B5: pick -1 at a split gives ${r.choice}`));
+  // (the indicator blinks only when you leave the default arm: `main` at this split)
+  const indA = A.main === 'left' ? 0 : -1;
+  let ind0 = 0;
+  step(300, () => !net.ride || ride().edge !== e || ride().s >= e.L - 470, () => {
+    if (net.ride && ride().edge === e && ride().s > e.L - 620 && ride().s < e.L - 520) ind0 = Math.max(ind0, Math.abs(p.ind));
+  });
+  check(ind0 === 0, at(`B5: the indicator is ${ind0} before decide`));
+  check(p.ind === indA, at(`B5: the left choice at a ${A.main} split shows indicator ${p.ind} from decide`));
+  nextEdge(e);
+  check(ride() && ride().edge === A.arms.left, at(`B5: left taken gives arm ${ride() && ride().edge.arm}`));
+  let indNose = [];
+  step(60, () => !net.ride || ride().s > noseS(A) - 6, () => indNose.push(p.ind));
+  check(indA === 0 || indNose.includes(indA), at(`B5: the left indicator is ${indNose[0]} past the node`));
+  step(60, () => !net.ride || ride().s > noseS(A) + 2);
+  check(p.ind === 0, at(`B5: the indicator is still ${p.ind} past the nose`));
+  // too late: 450 m before the off node (the edge on ends at off k 3)
+  r = ride();
+  e = r.edge;
+  const O = e.end;
+  check(O && O.type === 'off', at(`B5: the third node is ${O && O.type}`));
+  step(300, () => !net.ride || ride().edge !== e || ride().s >= e.L - 450);
+  check(ride().edge === e && ride().s > e.L - 500, at(`B5: not 450 m before the node: s ${ride().s.toFixed(0)} of ${e.L}`));
+  check(ride().pick(1) === false && ride().choice === null, at(`B5: a pick at 450 m changed the choice to ${ride().choice}`));
+  nextEdge(e);
+  check(ride() && ride().edge === O.arms.on, at(`B5: with a pick too late it took ${ride() && ride().edge.arm}`));
+  // (c) right at the next split, taken back; then right again at the one after
+  const toSplit = () => step(400, () => !net.ride || (ride().edge.end && ride().edge.end.type === 'split' && ride().s < ride().edge.L - 700));
+  check(toSplit(), at('B5: no split ahead within the ride'));
+  r = ride();
+  e = r.edge;
+  const B2 = e.end;
+  const dirB = B2.main === 'left' ? 1 : -1; // the arm that is not the default
+  r.pick(dirB);
+  check(r.choice === (dirB < 0 ? 'left' : 'right'), at(`B5: pick ${dirB} at a split gives ${r.choice}`));
+  r.pick(dirB);
+  check(r.choice === null, at(`B5: pick ${dirB} again gives ${r.choice} (taken back)`));
+  r.pick(dirB);
+  r.pick(-dirB); // (the default arm itself: still no indicator)
+  check(r.choice === B2.main, at(`B5: picking the default side gives ${r.choice}, not ${B2.main}`));
+  step(300, () => !net.ride || ride().edge !== e || ride().s >= e.L - 470);
+  check(p.ind === 0, at(`B5: on the default arm the indicator is ${p.ind} at decide`));
+  nextEdge(e);
+  check(ride() && ride().edge === B2.arms[B2.main], at(`B5: the default arm at the split took ${ride() && ride().edge.arm}, not ${B2.main}`));
+  check(toSplit(), at('B5: no second split ahead within the ride'));
+  r = ride();
+  e = r.edge;
+  const C2 = e.end;
+  r.pick(1);
+  check(r.choice === 'right', at(`B5: pick 1 at the second split gives ${r.choice}`));
+  const indC = C2.main === 'right' ? 0 : 1;
+  step(300, () => !net.ride || ride().edge !== e || ride().s >= e.L - 470);
+  check(p.ind === indC, at(`B5: the right choice at a ${C2.main} split shows indicator ${p.ind} from decide`));
+  nextEdge(e);
+  check(ride() && ride().edge === C2.arms.right, at(`B5: right taken gives arm ${ride() && ride().edge.arm}`));
+}
+
+
+// ---------------------------------------------------------------- B6: you get it back
+{
+  // (a) with input at the count: yours at the gatehouse
+  const sim = makeSim();
+  const p = sim.player, net = sim.net;
+  const arm = placeAtGate(sim, { sg: 1 });
+  run(sim, 100, (s) => !!s.net.ride, NO);
+  net.ride.pick(1);
+  const ctlIn = (s) => (s.net.ride && s.net.ride.edge.kind === 'off' && s.net.ride.toGate() < 3.2 ? { steer: 0.1, throttle: 0.05, brake: 0, analog: false } : NO);
+  run(sim, 400, (s) => !s.net.ride && s.net.at !== arm, ctlIn);
+  check(net.auto === null, at(`B6: with input at the count the system still holds the wheel: auto ${net.auto ? 'on' : 'null'}`));
+  check(net.ride === null && net.at && net.at.gateFrom, at('B6: not on the N-road from the gatehouse'));
+  check(net.at.ditchK(100) === 0 && net.at.ditchK(300) === 0 && net.at.ditchK(360) > 0.9, at(`B6: ditchK from the gatehouse: ${net.at.ditchK(100)}, ${net.at.ditchK(300)}, ${net.at.ditchK(360)}`));
+  const lat0 = p.lat;
+  run(sim, 2, null, { steer: 0.6, throttle: 0.2, brake: 0, analog: false });
+  check(Math.abs(p.lat - lat0) > 0.8, at(`B6: with the wheel, 2 s of steering moved lat ${(p.lat - lat0).toFixed(2)} m`));
+  check(net.auto === null, at('B6: the system took the wheel back'));
+  // (b) without input: parked in the bay, 0 touches in 5 minutes, one tap makes it yours
+  const sim2 = makeSim();
+  const q = sim2.player, net2 = sim2.net;
+  const arm2 = placeAtGate(sim2, { sg: 1 });
+  let touches = 0;
+  const emit = q.emit.bind(q);
+  q.emit = (type, d) => {
+    if (type === 'crash' || type === 'scrape') touches++;
+    return emit(type, d);
+  };
+  run(sim2, 100, (s) => !!s.net.ride, NO);
+  net2.ride.pick(1);
+  let sawInd = 0;
+  run(sim2, 400, (s) => !s.net.ride && s.net.at && s.net.at.gateFrom && q.v < 0.05 && q.s > 234, NO, () => {
+    if (net2.auto && net2.auto.bay && q.s > 100 && q.s < 170 && q.ind === 1) sawInd = 1;
+  });
+  check(net2.auto && net2.auto.bay, at('B6: without input the bay was not taken'));
+  check(Math.abs(q.s - BAY.stop) <= 1.5, at(`B6: parked at s ${q.s.toFixed(2)} (not ${BAY.stop})`));
+  check(Math.abs(q.lat - BAY.out) <= 0.1, at(`B6: parked at lat ${q.lat.toFixed(2)} (not ${BAY.out})`));
+  check(q.surface === 'asphalt', at(`B6: the bay is ${q.surface}`));
+  check(q.lanesOcc.length === 0, at(`B6: in the bay, in lanes ${q.lanesOcc}`));
+  check(sawInd === 1, at('B6: no indicator into the bay'));
+  check(q.ind === 0, at(`B6: still indicating in the bay: ${q.ind}`));
+  const bay = net2.at;
+  check(bayOuter(bay, 200) === BAY.hi && bayOuter(bay, 130) === BAY.hi && bayOuter(bay, 50) === 0, at(`B6: bayOuter ${bayOuter(bay, 50)}, ${bayOuter(bay, 130)}, ${bayOuter(bay, 200)}`));
+  let moved = 0, maxV = 0;
+  const s0 = q.s;
+  for (let i = 0; i < 60 * 300; i++) {
+    stepSim(sim2, 1 / 60, NO);
+    maxV = Math.max(maxV, q.v);
+    moved = Math.max(moved, Math.abs(q.s - s0));
+  }
+  check(moved <= 0.5 && maxV <= 0.05, at(`B6: in the bay 5 minutes it moved ${moved.toFixed(2)} m, up to ${maxV.toFixed(3)} m/s`));
+  check(touches === 0, at(`B6: ${touches} touches in the bay`));
+  check(net2.auto !== null, at('B6: the bay let go by itself'));
+  stepSim(sim2, 1 / 60, { steer: 0, throttle: 0.3, brake: 0, analog: false });
+  check(net2.auto === null, at('B6: a throttle tap did not take the wheel'));
+  run(sim2, 4, null, { steer: 0, throttle: 0.4, brake: 0, analog: false });
+  check(q.v > 5 && q.s > s0 + 3, at(`B6: after the tap v ${q.v.toFixed(1)} m/s, s ${q.s.toFixed(1)}`));
+  q.emit = emit;
+}
+
+// ---------------------------------------------------------------- B7: home
+{
+  const j = junction(2);
+  for (const sg of [1, -1]) {
+    const sim = makeSim();
+    const p = sim.player, net = sim.net;
+    const arm = placeAtGate(sim, { sg });
+    let picked = false, homed = false, got = null;
+    const r = rootSpec(net.road, (net.seed + (net.way.salt || 0)) >>> 0, j, 1);
+    const target = { x: r.x, z: r.z, h: wrapAngle(r.h + Math.PI) };
+    run(sim, 500, (s) => !s.net.ride && s.net.at !== arm, NO, () => {
+      const rr = net.ride;
+      if (rr && !rr.done && rr.edge.end && rr.edge.end.k === 3 && rr.s < rr.edge.L - 700 && !picked) {
+        picked = true;
+        rr.pick(1);
+      }
+      if (rr && rr.homed) homed = true;
+      if (!rr && !got && net.at !== arm) {
+        const e = net.at;
+        const end = e.line.sample(e.L, {});
+        got = {
+          gateFrom: !!e.gateFrom, root: e.root && e.root.end === 1 && e.root.sg === 1 && e.root.way === net.way,
+          j: e.root && e.root.j && e.root.j.b === j.b,
+          dist: Math.hypot(end.x - target.x, end.z - target.z), dh: wrapAngle(end.h - target.h),
+          roots: net.way.roots.get(j.b) && net.way.roots.get(j.b)[1] === e,
+          kind: e.num === j.route && e.village === j.place[0],
+        };
+      }
+    });
+    check(picked && homed, at(`B7: side ${sg}: picked ${picked}, homed ${homed}`));
+    check(!!got && got.gateFrom && got.root && got.j, at(`B7: side ${sg}: the N-road is not the way home: ${JSON.stringify(got)}`));
+    if (got) {
+      check(got.dist <= 0.05, at(`B7: side ${sg}: the end of the N-road is ${got.dist.toFixed(3)} m off the roundabout`));
+      check(Math.abs(got.dh) / DEG <= 0.1, at(`B7: side ${sg}: its heading is ${(got.dh / DEG).toFixed(3)}° off`));
+      check(got.roots, at(`B7: side ${sg}: net.way.roots has not got it at the junction`));
+      check(got.kind, at(`B7: side ${sg}: its sign is not ${j.route} ${j.place[0]}`));
+    }
+    // the bot drives onto the motorway
+    const bot = new BotDriver('forens', { seed, route: 'nroad' });
+    let crashes = 0;
+    const emit = p.emit.bind(p);
+    p.emit = (type, d) => {
+      if (type === 'crash') crashes++;
+      return emit(type, d);
+    };
+    let homeAt = -1, farAtHome = false;
+    advanceDrive(sim, {
+      bot, perception: new Perception(), until: 240,
+      onStep: (s, dt, tt) => {
+        if (homeAt < 0 && p.net === null && p.road === net.home.road) {
+          homeAt = tt;
+          farAtHome = inFarLand(p.s);
+        }
+      },
+    });
+    p.emit = emit;
+    check(crashes === 0, at(`B7: side ${sg}: ${crashes} collisions with the bot`));
+    check(homeAt >= 0 && farAtHome, at(`B7: side ${sg}: home at ${homeAt.toFixed(1)} s, inFarLand there ${farAtHome}`));
+  }
+}
+
+// ---------------------------------------------------------------- B8: on and off again
+if (seed <= 3) {
+  const sim = makeSim();
+  const p = sim.player, net = sim.net;
+  const arm = placeAtGate(sim, { sg: 1 });
+  const bot = new BotDriver('forens', { seed, route: 'nroad', rides: 'off' });
+  let crashes = 0;
+  const emit = p.emit.bind(p);
+  p.emit = (type, d) => {
+    if (type === 'crash') crashes++;
+    return emit(type, d);
+  };
+  advanceDrive(sim, { bot, perception: new Perception(), until: 1200 });
+  p.emit = emit;
+  check(crashes === 0, at(`B8: ${crashes} collisions with the bot on and off the track`));
+  json.b8 = { rides: net.rides, crashes };
+}
+
+console.log(`JSON ${JSON.stringify(json)}`);
 console.log(`${bad ? 'FAIL' : 'ok'}: seed ${seed}: ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);
