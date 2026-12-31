@@ -12,16 +12,6 @@
 
 Strong: judged by eye and ear.
 
-## Q-81 · Riding the guideway, build B: the ride · build
-- state: in progress
-- who: cheap
-- after: Q-80, Q-78
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Cheap: rules and numbers are written out, and `guidetest` drives it for two hours. It changes the same places in `src/nroad.js` as Q-76 to Q-78.
-
 ## Q-82 · Riding the guideway, build C: seeing it · build
 - state: queued
 - who: cheap
@@ -283,6 +273,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-81 · Riding the guideway, build B: the ride · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-80, Q-78
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the arm to a gatehouse at the far roundabouts, the take-over before it, `Ride` on the track (200 km/h, left/right/off, the park shift), the way offs (hill, home, plain) and the lay-by, the bot's `rides` option; `guidetest` part B measures B1 to B8 over five seeds.
 
 ## Q-79 · The future off the motorway, build D: the hill you drive through · build
 - state: done

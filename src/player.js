@@ -60,6 +60,15 @@ export function keySteer(x, slow) {
   return fast + slow * (x * (0.25 + 0.75 * a * a) - fast);
 }
 
+/** F-89: the pedals that ask for acceleration `a` (m/s²) at speed v (the system's, as the car's own numbers give it). */
+export function pedalsFor(a, v) {
+  const vel = Math.max(Math.abs(v), 1);
+  const fAvail = Math.min(FMAX, POWER / vel);
+  const fRes = 0.5 * 1.2 * CDA * v * v + CRR * MASS * 9.81;
+  if (a >= 0) return { throttle: clamp((MASS * a + fRes) / fAvail, 0, 1), brake: 0 };
+  return { throttle: 0, brake: clamp(-a / BRAKE, 0, 1) };
+}
+
 /** Curvature (1/m, right-positive) for a share of full lock: the tyres' limit at speed, the wheels' lock below it. */
 export function steerCurvature(steer, v, analog, grip = 1) {
   const c = CONFIG.slowSteer;
@@ -194,6 +203,8 @@ export class Player {
     this.roadH = this.yaw;
     this.headingErr = 0;
     this.noInputT = 0;
+    // F-89: the guideway's slope and bank, on top of the body's own springs (zero off the track)
+    this.track = { pitch: 0, roll: 0 };
     this.leader = null;
     this.leaderGap = Infinity;
     // F-30: called after each step's projection with the s before it (session.js
@@ -876,7 +887,45 @@ export class Player {
     this.scrapeT = 0;
     this.leader = null;
     this.leaderGap = Infinity;
+    this.track = { pitch: 0, roll: 0 };
     this.settle(dt, at.thr, turned, across, turned);
+  }
+
+  /**
+   * F-89: the guideway carries the car. `at`: where it is on the track and along it — {road, x, z, yaw, y, s, v,
+   * acc, thr, slope, bank}. As `carried`, but the track's own line, no barriers and no land under it.
+   */
+  riding(dt, at) {
+    const road = (this.road = at.road);
+    this.clock += dt;
+    this.x = at.x;
+    this.z = at.z;
+    this.yaw = at.yaw;
+    this.s = this.u = at.s;
+    this.lat = this.latLocal = 0;
+    this.roadH = road.sample(at.s).h;
+    this.v = at.v;
+    this.turn = this.kappa = this.creep = this.bend = this.spin = this.latAcc = 0;
+    this.vLat = 0;
+    this.acc = at.acc;
+    this.throttle = at.thr || 0;
+    this.brake = 0;
+    this.wheelAngle = 0;
+    this.steerVis = 0;
+    const turned = (this.headingErr = wrapAngle(this.yaw - this.roadH));
+    this.vAlong = at.v * Math.cos(turned);
+    this.halfAcross = this.width / 2;
+    this.alongLen = this.len;
+    this.drive = null;
+    this.y = at.y;
+    this.surface = 'asphalt';
+    this.grade = this.cross = 0;
+    this.scrapeT = 0;
+    this.leader = null;
+    this.leaderGap = Infinity;
+    // (+roll lifts the left side: in a bend to the left the left side goes down)
+    this.track = { pitch: -Math.atan(at.slope || 0), roll: -(at.bank || 0) };
+    this.settle(dt, at.thr || 0, turned, 0, turned);
   }
 
   /** Two bodies that met along (nx, nz), from the other to us; the other drives along (fx, fz). */

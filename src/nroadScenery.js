@@ -388,7 +388,7 @@ export class NroadScenery {
       // (F-48: the hill as soon as its road is there: you see it from far)
       if (hillOf(e) && this.future(e)) out.set(`H${e.id}`, { hill: e, d: net.at === e ? Math.abs(hillOf(e).c - p.s) : 700 });
       // (a motorway junction draws its own arm, out to where its bank ends)
-      const cut = (end) => (e.rootAt(end) ? ARM_END + 1 - e.root.lat : NODE_R);
+      const cut = (end) => (e.gateAt(end) ? 0 : e.rootAt(end) ? ARM_END + 1 - e.root.lat : NODE_R);
       const from = cut(0), to = e.L - cut(1);
       const lo = Math.max(from, a), hi = Math.min(to, b);
       for (let i = Math.floor(lo / NCHUNK); i * NCHUNK < hi; i++) {
@@ -404,8 +404,8 @@ export class NroadScenery {
     if (E) {
       const [back, fwd] = p.dir > 0 ? [VIEW.behind, VIEW.ahead] : [VIEW.ahead, VIEW.behind];
       edge(E, p.s - back, p.s + fwd);
-      if (p.s + fwd > E.L && !E.rootAt(1)) arms(E.b);
-      if (p.s - back < 0 && !E.rootAt(0)) arms(E.a);
+      if (p.s + fwd > E.L && !E.rootAt(1) && !E.gateAt(1)) arms(E.b);
+      if (p.s - back < 0 && !E.rootAt(0) && !E.gateAt(0)) arms(E.a);
     }
     for (const jt of jts.values()) for (const e of Object.values(net.rootsOf(jt.j))) edge(e, e.root.end ? e.L - VIEW.arm - 200 : 0, e.root.end ? e.L : VIEW.arm + 200);
     return out;

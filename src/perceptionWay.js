@@ -86,6 +86,12 @@ export function seeWay(p, { net, rings, traffic }) {
     }
   };
 
+  if (net.ride) {
+    // F-89 B.3.7: the track carries you: the bot rides along and holds no keys
+    way.on = 'ride';
+    return way;
+  }
+
   if (net.away) {
     const E = net.at, dir = p.dir, end = dir > 0 ? 1 : 0;
     const d = end ? E.L - p.s : p.s;
@@ -101,8 +107,9 @@ export function seeWay(p, { net, rings, traffic }) {
       if (!past && to < 200) way.bend = { d: Math.max(0, to), kmh: b.kmh };
     }
     if (d < BOARD + 30) {
-      if (!E.rootAt(end)) way.node = roadNode(end ? E.b : E.a, E, end, d);
-      else {
+      if (!E.rootAt(end)) {
+        if (!E.gateAt(end)) way.node = roadNode(end ? E.b : E.a, E, end, d);
+      } else {
         const jt = rings.get(E.root.j.b);
         if (jt) way.node = junctionRing(jt, E.root.sg, 'local', d, net);
       }

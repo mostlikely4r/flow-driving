@@ -1922,7 +1922,10 @@ Specced 2026-12-30 ([docs/specs/F-89-guideway.md](docs/specs/F-89-guideway.md)) 
 chains (Q-83), look and sound (Q-84). One way off in three leads back to the motorway. Later: stations, destinations, a way on from the motorway.
 
 Built 2026-12-30, build A (Q-80): the track as numbers and lines, `src/guideway.js` (no world, no Three.js), with
-`npm run guidetest` measuring its seven rules over five seeds. Builds B to E remain.
+`npm run guidetest` measuring its seven rules over five seeds.
+Built 2026-12-31, build B (Q-81): the arm to a gatehouse, the take-over, the ride (`src/ride.js`), the way offs back to an
+N-road (one in three to the motorway), the lay-by and the bot riding along; `guidetest` part B drives it for two hours.
+Builds C to E remain.
 
 ## F-90 · The real A12 as a yardstick
 - status: idea

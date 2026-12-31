@@ -47,7 +47,7 @@ import { junction } from './junctions.js';
 import { TunnelView } from './tunnelView.js';
 import { HillLight } from './hillLight.js';
 import { AirlinerView } from './farAirlinerView.js';
-import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, classLimit } from './session.js';
+import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, placeAtGate, classLimit } from './session.js';
 
 // ---------------------------------------------------------------- renderer
 const container = document.getElementById('app');
@@ -112,6 +112,8 @@ if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '
 // ?rail=freight: at night, before the first one where a freight train is planned)
 const RAIL_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('rail');
 if (RAIL_START) CONFIG.timeOfDay = ['day', 'grey', 'night'].find((t) => t === PARAMS.get('rail')) || (PARAMS.get('rail') === 'freight' ? 'night' : 'dusk');
+// F-89: ?guide=1 (dev) starts you on the arm to the first gatehouse of the far junction, at 80
+const GUIDE_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('guide');
 // The closure rolls are Math.random in free play, but a replay must reproduce:
 // the runner seeds them from the same number.
 const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
@@ -573,6 +575,10 @@ if (TUNNEL_START != null) {
   player.s = TUNNEL_START;
   player.placeInLane(1, 100);
 }
+if (GUIDE_START) {
+  player.s = junction(2).exitStart - 700;
+  player.placeInLane(1, 100);
+}
 function startScenario() {
   if (sim) clearCrash();
   if (SCENARIO.player.s != null) player.s = SCENARIO.player.s; // start at the junction's own place
@@ -608,6 +614,10 @@ const stats = new Stats();
 const journal = new Journal();
 // From here on the frame goes through session.js: the same sim the bot drives.
 sim = bindSim({ road, player, traffic, msi, rng: SIM_RNG, journal, scenario: SCENARIO, oncoming, seed: CONFIG.seed });
+if (GUIDE_START) {
+  placeAtGate(sim);
+  traffic = sim.traffic;
+}
 rails.way = () => (sim.net ? sim.net.way.salt : 0); // (F-31: an N-road can bring you to another motorway)
 let debriefOpen = false;
 // F-31: the N-roads, drawn beside the motorway's own chunks
@@ -1217,8 +1227,9 @@ function handlePresses(pad) {
       }
     }
   }
+  const riding = !!(sim.net && sim.net.ride); // F-89 B.3.6: on the track Q/E and 4/5 choose, the cruise keys do nothing
   const w = input.takeWheel();
-  if (w && started && !paused && !isOver()) player.adjustCruise(w);
+  if (w && started && !paused && !isOver() && !riding) player.adjustCruise(w);
   if (pad && started && !paused) {
     for (const b of pad.edges) {
       if (isOver() && b !== 3 && b !== 9) {
@@ -1226,7 +1237,10 @@ function handlePresses(pad) {
         else if (sim.crash.restAt != null && sim.crash.t - sim.crash.restAt > 3) newDriveAsked = true;
         continue;
       }
-      if (b === 4) player.indicator(-1);
+      if (riding && (b === 4 || b === 5)) sim.net.ride.pick(b === 4 ? -1 : 1);
+      else if (riding && (b === 0 || b === 2 || b === 12 || b === 13)) {
+        // (nothing: on the track the cruise keys do nothing)
+      } else if (b === 4) player.indicator(-1);
       else if (b === 5) player.indicator(1);
       else if (b === 0) player.toggleCruise();
       else if (b === 2) player.resumeCruise();
@@ -1498,7 +1512,8 @@ function frame(now) {
   const night = mode !== 'day' || inTube; // (lamps on)
   const lights = player.lightsOn || inTube;
   // the body on its springs (player.body: pedals, the ground, a knock)
-  TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch, player.body.roll, player.y + player.body.heave);
+  // F-89 B.3.4: on the track its slope and bank come on top of the body's own springs
+  TrafficView.pose(playerVis, player.x, player.z, player.yaw, player.body.pitch + player.track.pitch, player.body.roll + player.track.roll, player.y + player.body.heave);
   playerVis.wheels.roll.y = player.wheelAngle;
   if (sim.crash && sim.crash.me) playerVis.wheels.lean.set(0, 0); // (its springs are the crash's own)
   else playerVis.wheels.lean.set(player.body.dive, player.body.sway);

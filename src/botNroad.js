@@ -48,8 +48,10 @@ function toTheRight(pts, m) {
 }
 
 export class NroadPilot {
-  constructor(bot) {
+  constructor(bot, { rides = 'stay' } = {}) {
     this.bot = bot;
+    this.rides = rides; // F-89: 'stay' on the guideway, or 'off' (the first way off)
+    this.wasRide = false;
     this.plan = null; // the way through the node ahead: { key, pts, ... }
     this.last = null; // the node behind you
     this.on = false;
@@ -269,6 +271,8 @@ export class NroadPilot {
   update(dt, p) {
     const bot = this.bot, w = p.way, me = w.me;
     this.look(p, dt);
+    if (w.on === 'ride') return this.riding(dt, p, me);
+    this.wasRide = false;
     const node = w.node;
     if (this.plan && this.plan.done) this.plan = null;
     if (!this.plan && node && node.from && node.kind && node.key !== this.last && node.d < PLAN_M) this.plan = this.makePlan(p, node);
@@ -357,6 +361,22 @@ export class NroadPilot {
       }
     } else bot.signal(w.on === 'motorway' && w.exit && w.exit.d > -60 ? 1 : 0); // (over into the exit lane)
     bot.setState(waiting ? 'GIVEWAY' : plan ? 'NODE' : lead && lead.gap < 60 ? 'FOLLOW' : 'NROAD', w.on);
+    return { keys: bot.keys, presses: bot.presses };
+  }
+
+  /**
+   * F-89 B.3.7: the track carries you: no keys at all. `rides: 'off'` takes the first way off:
+   * one press of E as the ride starts (the first edge's node is a way off).
+   */
+  riding(dt, p, me) {
+    const bot = this.bot;
+    this.plan = null;
+    this.merging = null;
+    bot.indPending = null; // (the indicator on the track is the ride's own)
+    bot.ind = p.self.ind;
+    if (this.rides === 'off' && !this.wasRide) bot.press('KeyE');
+    this.wasRide = true;
+    bot.setState('RIDE', 'guideway');
     return { keys: bot.keys, presses: bot.presses };
   }
 
