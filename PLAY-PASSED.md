@@ -4,6 +4,16 @@
 
 ## Passed
 
+## P-30 · The airliner over the hill, and what stayed old
+- from: Q-65
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-30
+- demo: airliner
+- passed: 2026-12-30
+
+`npm run dev`, sound on, menu, "Start before the tunnel", and look up when you come out. Do you notice the shadow before the aircraft? Is it big enough, and does its sound
+fit? Drive on: a church on the left after a kilometre, old gables on the right just before the second tunnel. Do they belong there?
+
 ## P-31 · The lorries of the future
 - from: Q-72
 - plan: docs/specs/F-48-freight.md

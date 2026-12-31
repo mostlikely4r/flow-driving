@@ -19,16 +19,17 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 Menu, "Start in the far land", press N through the hours, dry and with Rain on in the menu, then once through the tunnel at night. Is each one a place you would stop for? (The rainbow comes every 2 to 4 minutes in the rain, opposite the sun.)
 
+## Passed
+
 ## P-43 · The hills and cloud shadows of the far land
 - from: Q-91
 - plan: docs/specs/F-48-far-skies-and-hills.md
 - added: 2026-12-31
 - blocks: yes
 - demo: far-hills
+- passed: 2026-12-31
 
 Menu, "Start in the far land" by day, drive to the N-road, then "Start on the guideway". Do the hills feel like land you drive through, or like a backdrop? Are they high enough, near enough? Do the cloud shadows feel calm? And on the N-roads: do you ever see a hill sink? (Some do, slowly, where a road turns out to cross them.)
-
-## Passed
 
 ## P-40 · The chains on the guideway
 - from: Q-83
@@ -114,13 +115,3 @@ vehicles). Follow it through: is it the same one on the other side? Passing one 
 
 `npm run dev -- --open "/?scenario=nroad"`, with the arrow keys. Turn round in the road, take a roundabout, then change lanes on the motorway. Look from outside (V) too.
 Does the nose swing in with the tail following, or does it still drift? Is the wheel too slow now, or too quick? Is the lean too much from the driver's seat?
-
-## P-30 · The airliner over the hill, and what stayed old
-- from: Q-65
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-30
-- demo: airliner
-- passed: 2026-12-30
-
-`npm run dev`, sound on, menu, "Start before the tunnel", and look up when you come out. Do you notice the shadow before the aircraft? Is it big enough, and does its sound
-fit? Drive on: a church on the left after a kilometre, old gables on the right just before the second tunnel. Do they belong there?
