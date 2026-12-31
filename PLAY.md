@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-38 · The hill you drive through
 - from: Q-79
 - plan: docs/specs/F-48-nroad-and-hill.md
 - added: 2026-12-31
 - demo: hill-drive
+- passed: 2026-12-31
 
 `npm run dev -- --open "/?tunnel=1"` and drive the whole way: through the tunnel, take the far land's exit, follow the N-road through the hill, turn round at the roundabout and come back. (`/?tunnel=exit` starts just before the exit.) Does the hill draw you in from far away, and is it a place where people live when you get there? Inside: do the light and the sound close in enough, or too much?
-
-## Passed
 
 ## P-39 · Riding the guideway
 - from: Q-82
@@ -99,14 +100,3 @@ fit? Drive on: a church on the left after a kilometre, old gables on the right j
 
 `npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from
 afar? Caravans and campers are still today's.
-
-## P-29 · The cars of the future, yours too
-- from: Q-63
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-30
-- blocks: yes
-- demo: future-cars
-- passed: 2026-12-30
-
-`npm run dev`, menu, "Start before the tunnel". Follow one car you can recognise through it. Is it still the same driver? Is your own car a place
-you like to sit in: the grips, the strip, the glass roof? Look back (B) and from outside (V) too. Lorries and caravans are still today's.
