@@ -4,6 +4,16 @@
 
 ## Passed
 
+## P-31 · The lorries of the future
+- from: Q-72
+- plan: docs/specs/F-48-freight.md
+- added: 2026-12-30
+- demo: future-lorries
+- passed: 2026-12-30
+
+`npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from
+afar? Caravans and campers are still today's.
+
 ## P-29 · The cars of the future, yours too
 - from: Q-63
 - plan: docs/specs/F-48-tunnel.md

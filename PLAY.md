@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-40 · The chains on the guideway
 - from: Q-83
 - plan: docs/specs/F-89-guideway.md
 - added: 2026-12-31
 - demo: guideway-chains
+- passed: 2026-12-31
 
 `npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go and stay on through three joins. Closing up should feel gentle, and a metre should feel close.
-
-## Passed
 
 ## P-38 · The hill you drive through
 - from: Q-79
@@ -98,13 +99,3 @@ Does the nose swing in with the tail following, or does it still drift? Is the w
 
 `npm run dev`, sound on, menu, "Start before the tunnel", and look up when you come out. Do you notice the shadow before the aircraft? Is it big enough, and does its sound
 fit? Drive on: a church on the left after a kilometre, old gables on the right just before the second tunnel. Do they belong there?
-
-## P-31 · The lorries of the future
-- from: Q-72
-- plan: docs/specs/F-48-freight.md
-- added: 2026-12-30
-- demo: future-lorries
-- passed: 2026-12-30
-
-`npm run dev`, menu, "Start before the tunnel". Pick a lorry with a colour you will know again and follow it through. Then pass a few. Do you see which is which from
-afar? Caravans and campers are still today's.
