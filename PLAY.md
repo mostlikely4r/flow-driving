@@ -3,15 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-39 · Riding the guideway
-- from: Q-82
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-31
-- blocks: yes
-- demo: guideway-ride
-
-`npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go. Stay on for at least five minutes, then press E and get off; once let the count run out without touching anything. Is it calm or dull? Is the take-over clear? Is 200 right?
-
 ## P-38 · The hill you drive through
 - from: Q-79
 - plan: docs/specs/F-48-nroad-and-hill.md
@@ -21,6 +12,16 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 `npm run dev -- --open "/?tunnel=1"` and drive the whole way: through the tunnel, take the far land's exit, follow the N-road through the hill, turn round at the roundabout and come back. (`/?tunnel=exit` starts just before the exit.) Does the hill draw you in from far away, and is it a place where people live when you get there? Inside: do the light and the sound close in enough, or too much?
 
 ## Passed
+
+## P-39 · Riding the guideway
+- from: Q-82
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-31
+- blocks: yes
+- demo: guideway-ride
+- passed: 2026-12-31
+
+`npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go. Stay on for at least five minutes, then press E and get off; once let the count run out without touching anything. Is it calm or dull? Is the take-over clear? Is 200 right?
 
 ## P-37 · Two lanes and the zip at the hill
 - from: Q-78
@@ -109,14 +110,3 @@ afar? Caravans and campers are still today's.
 
 `npm run dev`, menu, "Start before the tunnel". Follow one car you can recognise through it. Is it still the same driver? Is your own car a place
 you like to sit in: the grips, the strip, the glass roof? Look back (B) and from outside (V) too. Lorries and caravans are still today's.
-
-## P-28 · Your own crash
-- from: Q-59
-- plan: docs/specs/F-70-crash-game.md
-- added: 2026-12-29
-- blocks: yes
-- demo: crash-own
-- passed: 2026-12-30
-
-`npm run dev -- --open "/?scenario=crash-own"`, sound on. Don't brake. Is it as good as the test? Sit still afterwards: does the silence work, and does *New drive*
-come at the right moment? Backspace, and now only clip the car: can you drive on with a dent?
