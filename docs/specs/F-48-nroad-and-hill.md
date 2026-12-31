@@ -370,7 +370,7 @@ Drawing: section 4. A new file `src/futureHill.js` (view), called from `nroadSce
   lines within 30 m of the middle are the hill's own. Your sky light halves, exposure goes up 1.3 times, and the lamps brighten
   the dash as they pass over. No clock in it: all of it follows from `insideHill`.
 - **Lit windows never get their dusk.** One in five homes is lit, and `futureHillNight` turns them up at dusk, but the far land is always
-  a sunny day and a hill stands only there, F9 or not. So today you only see the calm version.
+  a sunny day and a hill stands only there, F9 or not. So today you only see the calm version. The user wants every hour and all weather there: Q-88.
 - **Found on the way, from build C:** the rows of trees and the reeds beside the N-road kept their old distance from the middle, so
   at the split they stood on the new road, in both looks. They now stand outside it.
 

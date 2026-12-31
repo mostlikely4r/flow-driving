@@ -1013,6 +1013,8 @@ Built 2026-12-31, the future off the motorway, build D (Q-79): the hill itself. 
 openings, 60 m of road underneath, a glass walkway over the road going out and a café on the water with two boats. The light and the sound close in as you drive in; there is
 no white-out. From 500 m on it is a simple version of the same homes. In today's look (F9) there is no hill. To try: P-38.
 
+Asked by the user 2026-12-31 (Q-88, to be specced together): the far land gets every hour and all weather, dreamier and more ideal than today's, instead of always a sunny day.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

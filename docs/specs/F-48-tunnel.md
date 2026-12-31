@@ -35,7 +35,7 @@ out with you; own designs, never copies of the books' drawings.
 
 *Proposals* (mine; the builder may change them if a look or a measurement says so, and notes why here):
 
-- **It is always a sunny day in the future**, also when you left at night. Going back returns the hour and the weather you left.
+- **It is always a sunny day in the future**, also when you left at night. Going back returns the hour and the weather you left. (*Changed by the user 2026-12-31:* it gets the full range of hours and weather, dreamier than today's; to be specced in Q-88. Until then this is how it works.)
 - The road stays level and the land rises: the road has no height in this game (`Road.sample` gives x, z and heading only).
 - All distances, sizes and the speeds 150 and 120. The speeds are guesses for the user to judge.
 

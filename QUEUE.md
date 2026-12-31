@@ -81,6 +81,17 @@ Strong: new shader work, judged by eye.
 
 Strong: judged by eye, and what it costs per frame is still unknown.
 
+## Q-88 · The tunnel to the future: every hour and all weather there · spec
+- state: queued
+- who: pair
+- backlog: F-48
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-31
+
+The user's words: the far land needs the full range of weather and time, "just more dreamy idealistic than current day". This replaces "always a sunny day in the future" in the plan. Then the hill's lit windows (Q-79) get their dusk too. Still to settle together: what dreamy means for each of day, grey, dusk, night and rain (pictures or drawings first), and whether the far land keeps your own hour and weather or has its own.
+
+Tier pair: the look is the user's to choose.
+
 ## Q-71 · The tunnel to the future, slice 2C: exotics and work vehicles · spec
 - state: queued
 - who: pair
