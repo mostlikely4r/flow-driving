@@ -1026,6 +1026,9 @@ Built 2026-12-31, every hour and all weather there, build B (Q-90): the skies. A
 and now and then a rainbow in the rain, a glowing crescent over moonlit cloud with twinkling stars and a rare shooting star, heaped clouds in deep blue by day, pearl
 when it is grey. The end of the tunnel glows in the colour of the hour. `npm run skyshots` shoots them. To try: P-42.
 
+Built 2026-12-31, soft hills and cloud shadows there, build C (Q-91): the land rolls up to 60 m around every road, with hedgerows on the slopes, and by day the clouds' shade
+slides over the land, the road and your own car. `npm run hillstest` checks that no hill visibly moves and every road lies level. To try before build D: P-43.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

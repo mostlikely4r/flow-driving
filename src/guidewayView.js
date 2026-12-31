@@ -5,7 +5,7 @@
 // is read by the sim.
 import * as THREE from 'three';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
-import { GW, GwLine, Guideway, topAt, bankAt, joinPose, noseS, speedAt, placeOf, splitPlaces } from './guideway.js';
+import { GW, SECOND_L, secondLine, Guideway, topAt, bankAt, joinPose, noseS, speedAt, placeOf, splitPlaces } from './guideway.js';
 import { RED, CHARGE } from './futureScenery.js';
 import { slabUV } from './futureNroad.js';
 import { N_FIELD_Y, N_FIELD_OUT, NY } from './nroad.js';
@@ -14,7 +14,6 @@ import { SIGHT, sightOf, hillPlace } from './rideSights.js';
 import { guidewayMaterials, pillarGeo, buildPortal, buildVerge, gatehousePieces, buildSight } from './guidewaySights.js';
 import { directionTex } from './nroadScenery.js';
 import { hash01, mulberry32, clamp, wrapAngle, smooth01 } from './util.js';
-import { ROAD_STEP } from './road.js';
 import { carPose, carIndicator, CHAIN_BODIES } from './chains.js';
 
 const CHUNK = 200;
@@ -32,7 +31,7 @@ const ROUND = DECK_LOOP.map((_, i) => DECK_LOOP.slice(1, i + 1).reduce((d, p, k)
 const LANE = [[-1.75, 0.02], [1.75, 0.02]];
 const RAIL = [[-0.15, 0.03], [0.15, 0.03]];
 const LAMPS = 15, PORTAL = 12; // m between the lamps in the kerb; the portal stands this far before its node
-const JOIN_TURN = 0.35, JOIN_R = 2200, GATE_L = 1000;
+const GATE_L = SECOND_L;
 
 const UVS = [0.42, 0.2];
 /** How weathered a piece is: patches some 15 m long, a little darker or warmer than the next. */
@@ -435,23 +434,12 @@ export class GuidewayView {
     const nN = { x: q.nx, z: q.nz };
     const hN = q.h;
     const hOut = gateEnd ? hN : wrapAngle(hN + Math.PI);
-    const nS = { x: -Math.cos(hOut), z: Math.sin(hOut) };
     // the two tracks at the gate, in the N-road's frame: ours in the right lane, the second in the left
     const gateBase = { x: q.x, z: q.z, h: hN };
     const our = { x: q.x + nN.x * C.off, z: q.z + nN.z * C.off };
     const sec = { x: q.x - nN.x * C.off, z: q.z - nN.z * C.off };
     const dirOur = { x: Math.sin(hOut), z: Math.cos(hOut) };
-    // bend away from ours: in the second track's frame, which side is our track on?
-    const dx = our.x - sec.x, dz = our.z - sec.z;
-    const l = dx * nS.x + dz * nS.z;
-    const sign = l > 0 ? 1 : -1;
-    // its line: 0.35 rad to its side, eased over 200 m, 1,000 m long
-    const trans = 200, k = sign / JOIN_R;
-    const arc = Math.max(20, Math.round((JOIN_TURN * JOIN_R - trans) / ROAD_STEP) * ROAD_STEP);
-    const rest = GATE_L - (2 * trans + arc);
-    const queue = [{ len: trans, k0: 0, k1: k }, { len: arc, k0: k, k1: k }, { len: trans, k0: k, k1: 0 }, { len: rest, k0: 0, k1: 0 }];
-    const line = new GwLine(sec.x, sec.z, hOut, queue);
-    line.ensure(GATE_L + 20);
+    const line = secondLine(gateEdge); // (it bends away from ours)
     const seed = (gateEdge.seed ^ 0x7a11) >>> 0;
     const edge = { id: 0, seed, kind: 'track', k: 0, line, L: GATE_L, crossings: [], spans: [], join: null, from: null, end: null, arm: 'off' };
     // the nose: first outward metres where the two tracks' middles are noseGap apart

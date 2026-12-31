@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+import './cloudShade.js'; // (first: it goes into every lit material made after it)
 import { CONFIG, DEFAULTS, speedLimitKmh, saveSetting } from './config.js';
 import { DEV } from './dev.js';
 import { clamp, approach, mulberry32, KMH } from './util.js';
@@ -46,6 +47,8 @@ import { CastViewer } from './castViewer.js';
 import { Journal, clock as clockText, sendJournal, journalHash } from './journal.js';
 import { SprayView } from './spray.js';
 import { createWipers } from './wipers.js';
+import { Hills } from './hills.js';
+import { HillsView } from './hillsView.js';
 import { TUNNEL, tunnelAt, otherWorld, farLimit } from './tunnel.js';
 import { junction } from './junctions.js';
 import { TunnelView } from './tunnelView.js';
@@ -210,6 +213,10 @@ function tintGround(w) {
   ground.material.color.set(w === 'promised' ? 0xc0d8a4 : 0xc6ccb0);
 }
 tintGround(CONFIG.world);
+// F-48 far skies, build C: the promised far land has hills in its place
+const hills = CONFIG.tunnels ? new Hills(CONFIG.seed) : null;
+const hillsView = hills && new HillsView({ scene, hills, map: scenery.fieldsTex, renderer });
+let treesOn = -1, treesT = 0; // the hills' version the trees stand on
 
 // ---------------------------------------------------------------- player
 const player = new Player(road);
@@ -657,7 +664,26 @@ function clearNroads() {
   const net = sim && sim.net;
   if (net && net !== clearOf) scenery.keepClear = NroadScenery.keepClear((clearOf = net));
 }
-function updateScenery(budget) {
+/** The far land's hills, worked out in the tunnel on your way there. */
+function updateHills(dt) {
+  if (!hills || !sim || !tunnelView) return;
+  const on = inFar() && lookWorld() === 'promised', s = motorwayS(sim);
+  const coming = !on && otherWorld(CONFIG.world) === 'promised' && !(sim.net && sim.net.away) && tunnelAt(s);
+  if (on || coming) hills.update(sim, worldShift, dt, { unseen: !on });
+  hillsView.update(on, dt, worldShift, player);
+  ground.visible = !on;
+  const { trees } = scenery;
+  if (on !== !!trees.lift) {
+    trees.lift = on ? (x, z) => hills.at(x, z) : null;
+    trees.dirty = true;
+  } else if (on && (treesT -= dt) <= 0 && treesOn !== hills.version) {
+    treesT = 1;
+    treesOn = hills.version;
+    trees.relift();
+  }
+}
+function updateScenery(budget, dt = 1 / 60) {
+  updateHills(dt);
   const net = sim && sim.net;
   clearNroads();
   if (net && net.asleep) scenery.sleep();
@@ -1498,6 +1524,7 @@ function shiftViews(sh) {
   // the world-laid patterns (the grass patchwork and the far fields) move with the world too
   worldShift.x += dx;
   worldShift.z += dz;
+  Object.assign(env.shift, worldShift);
   scenery.grassShift.set(worldShift.x, worldShift.z);
   ground.material.map.offset.set(-worldShift.x / 400, worldShift.z / 400);
   // the wet road's streaks and the spray are rebuilt every frame: nothing they keep lies behind
@@ -1738,7 +1765,7 @@ function frame(now) {
   if (hillLight) hillLight.update(inHill, inHill && nroads.hillAt(sim.net.at), player.yaw);
   ground.position.x = Math.round(player.x / 400) * 400;
   ground.position.z = Math.round(player.z / 400) * 400;
-  updateScenery(1);
+  updateScenery(1, paused ? 0 : dt);
   scenery.trees.update(camWorld, camera.getWorldDirection(_v3)); // F-68: the near trees
 
   // audio
@@ -2008,6 +2035,7 @@ window.__game = {
     return ready;
   },
   radio,
+  hills, hillsView, ground, // F-48
   rails, trains, railView, // F-49
   get tunnelView() {
     return tunnelView; // F-48
@@ -2057,7 +2085,7 @@ window.__game = {
     for (let i = 0; i < n; i++) {
       stepSim(sim, dt, NO);
       if (sim.shifted) shiftViews(sim.shifted);
-      updateScenery(1);
+      updateScenery(1, dt);
     }
     return {
       t: sim.net.ride ? sim.net.ride.ridden : null,

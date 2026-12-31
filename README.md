@@ -214,7 +214,8 @@ viaducts, railways, landmarks and splits; which world lies where; the verge unch
 plant in the way; the guideway in the far land; your car between the tube's walls; ten minutes of traffic each way without a contact; the old places clear of the road;
 the airliner clear of the hill, its shadow on you, in view for 15 s and heard after it has passed.
 `npm run skyshots -- <dir>` takes stills of the far land's skies (`src/farSky.js`): every hour, dry and wet, on the motorway, an N-road and the guideway. `--bow` checks
-that the rainbow stands opposite the sun, `--same=<dist>` that today's world is as in another build, `--cost=<dist>` what a frame costs beside it.
+that the rainbow stands opposite the sun, `--same=<dist>` that today's world is as in another build, `--cost=<dist>` what a frame costs beside it, `--budget` its draw calls and triangles in dense traffic; `--view=left,right,high` looks at the hills.
+`npm run hillstest` checks the far land's hills (`src/hills.js`): 15 minutes of guideway and N-road at a time over five seeds, no land that visibly moves, and every road and sight on level ground.
 
 `npm run tunnelshots -- <dir>` takes stills of the way through and back, with a braking car 25 m ahead, by day, at dusk in rain and at night
 (`--only=`, `--light=`, `--view=`, `--at=<m>`, `--turn=<px>`, `--seed=`); with `--pass` it takes the airliner every 2 s; with `--drive` it drives through both tunnels at 100 instead and reports the longest

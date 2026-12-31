@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-91 · The far land's skies and hills, build C: cloud shadows and hills · build
-- state: in progress
-- who: strong
-- after: Q-90
-- backlog: F-48
-- plan: docs/specs/F-48-far-skies-and-hills.md
-- added: 2026-12-31
-
-Strong: judged by eye, and whether roads are known early enough is still to find out. Its play item gets `blocks: yes`: the user's answer changes build D.
-
 ## Q-92 · The far land's skies and hills, build D: the guideway over the land · build
 - state: queued
 - who: strong
@@ -252,6 +242,19 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-91 · The far land's skies and hills, build C: cloud shadows and hills · build
+- state: done
+- done: 2026-12-31
+- who: strong
+- after: Q-90
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Strong: judged by eye, and whether roads are known early enough is still to find out. Its play item gets `blocks: yes`: the user's answer changes build D.
+
+Built: soft hills round every road in the far land (`src/hills.js`, `src/hillsView.js`) and the clouds' shade by day over land, road and car (`src/cloudShade.js`) ([plan](docs/specs/F-48-far-skies-and-hills.md), build C). `npm run hillstest` checks them. To try: P-43.
 
 ## Q-90 · The far land's skies and hills, build B: the skies · build
 - state: done

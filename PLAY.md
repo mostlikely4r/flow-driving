@@ -19,6 +19,15 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 Menu, "Start in the far land", press N through the hours, dry and with Rain on in the menu, then once through the tunnel at night. Is each one a place you would stop for? (The rainbow comes every 2 to 4 minutes in the rain, opposite the sun.)
 
+## P-43 · The hills and cloud shadows of the far land
+- from: Q-91
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+- blocks: yes
+- demo: far-hills
+
+Menu, "Start in the far land" by day, drive to the N-road, then "Start on the guideway". Do the hills feel like land you drive through, or like a backdrop? Are they high enough, near enough? Do the cloud shadows feel calm? And on the N-roads: do you ever see a hill sink? (Some do, slowly, where a road turns out to cross them.)
+
 ## Passed
 
 ## P-40 · The chains on the guideway

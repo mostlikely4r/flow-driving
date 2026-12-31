@@ -293,6 +293,22 @@ export function noseS(node) {
   return found;
 }
 
+/** The second track at a gatehouse (drawn, never ridden): from the N-road's left lane, bending away from yours. */
+export const SECOND_L = 1000;
+export function secondLine(gateEdge) {
+  const end = gateEdge.gateAt(1) ? 1 : 0;
+  const q = gateEdge.line.sample(end ? gateEdge.L : 0, {}), off = gateEdge.C.off;
+  const h = end ? q.h : wrapAngle(q.h + Math.PI);
+  // which side of it, looking out from the gate, is our own track?
+  const sign = q.nx * -Math.cos(h) + q.nz * Math.sin(h) > 0 ? 1 : -1;
+  const trans = 200, turn = 0.35, R = 2200, k = sign / R;
+  const arc = Math.max(20, Math.round((turn * R - trans) / ROAD_STEP) * ROAD_STEP);
+  const queue = [{ len: trans, k0: 0, k1: k }, { len: arc, k0: k, k1: k }, { len: trans, k0: k, k1: 0 }, { len: SECOND_L - (2 * trans + arc), k0: 0, k1: 0 }];
+  const line = new GwLine(q.x - q.nx * off, q.z - q.nz * off, h, queue);
+  line.ensure(SECOND_L + 20);
+  return line;
+}
+
 // ------------------------------------------------------------------ the track
 export class Guideway {
   constructor({ x, z, h, seed }) {

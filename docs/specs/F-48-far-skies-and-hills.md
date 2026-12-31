@@ -1,6 +1,6 @@
 # F-48: every hour and all weather in the far land, and hills (spec)
 
-Date: 2026-12-31. Status: A (Q-89) and B (Q-90) built 2026-12-31; ready to build C (Q-91, then the user tries it), D (Q-92), in that order. Backlog: F-48.
+Date: 2026-12-31. Status: A (Q-89), B (Q-90) and C (Q-91) built 2026-12-31; the user tries C (P-43), then D (Q-92). Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces that plan's "always a sunny day in the future" (1.5).
 
 ## Why
@@ -157,7 +157,7 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 
 ## Build C: cloud shadows and hills in the distance (Q-91, `strong`)
 
-### C.1 The height: `src/hills.js` (new, no Three.js)
+### C.1 The height: `src/hills.js` (new, no Three.js) · *built*
 
 - `hillsH(x, z)`: two or three layers of smooth noise with long waves (about 1,400, 600 and 250 m), tops 30 to 60 m, wide valleys, slopes at most about 20%. In coordinates minus the world shift.
 - `flatK(x, z)`: 0 where the land must stay level, 1 where it is free, rising smoothly over at least 350 m. Level: within 230 m of every road and guideway line (340 m of the motorway's), and round everything that stands in the fields: sights (`SIZE.r` + 60 m), terrace hills, landmarks, the airliner's field, farms, far trees that are placed at `FAR_Y`.
@@ -166,7 +166,7 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 - **Know roads early.** Ask for the arms of every node within 3,200 m, one or two a frame, breadth first, also through short edges. Check first that asking early changes no road (their seeds are fixed) and does not break A6 of F-89 (what is kept stays bounded).
 - **First thing to build:** `npm run hillstest` (`tools/hillstest.js`, headless): ride the guideway and drive N-roads and the motorway's far land for 30 minutes on 5 seeds, and list every cell within 2,600 m of you that changed height once it was there. If C1 can't be met, a late change may only happen beyond 1,500 m, eased over 4 s or more. If that fails too, stop and tell the user.
 
-### C.2 The mesh: `src/hillsView.js` (new)
+### C.2 The mesh: `src/hillsView.js` (new) · *built*
 
 - One mesh round you instead of `ground`, in the far land only (`inFar()` and `lookWorld() === 'promised'`): rings that get coarser outward, 20 m cells near to 160 m at the haze, about 25,000 triangles, one draw call. That is all the LoD it needs; no quadtree.
 - The vertex shader reads the grid as a float texture and blends it smoothly. The mesh moves in steps of its own cells, so nothing swims; between two rings the finer edge follows the coarser. Light per pixel, from the grid's slope.
@@ -176,7 +176,7 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 - **Trees:** on the motorway at most 60 far ones extra. Woods are D's.
 - What stood at `FAR_Y` still stands on level ground, by `flatK`.
 
-### C.3 Cloud shadows
+### C.3 Cloud shadows · *built*
 
 - One small tiling noise texture, made once from a seed. `cloudLight(x, z, t)`: 0.35 to 1, patches of 300 to 900 m with soft edges, moving at 12 m/s the way the sky's clouds drift, about 40% shade.
 - It dims **the sun's direct light only**, in the shaders of the lit materials: road, land, hills, cars, trees, cockpit. A helper that adds to a material's `onBeforeCompile` and keeps what was there (`src/crashDents.js:136` shows how), all sharing one uniform. Mind `customProgramCacheKey`.
@@ -185,7 +185,7 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 
 | # | Requirement | Check |
 |---|---|---|
-| C1 | No hill moves in sight | `hillstest`: no cell within 2,600 m changes more than 1 cm |
+| C1 | No hill visibly moves (*decided* by the user 2026-12-31, was: none within 2,600 m by more than 1 cm) | `hillstest`: land in sight sinks at most 0.1 degrees a second as you see it, over 12 s or more; on the guideway and the motorway none within 1,400 m |
 | C2 | Nothing sinks or floats | `hillstest`: every road, track and thing that stands in the fields is on level ground; slopes at most 22% |
 | C3 | A shift cannot be seen | C4 of F-89 (`guideshots`), now with hills |
 | C4 | Budget | at density 25: motorway at most 1,000 draw calls and 1.5 M triangles, also at its junction; riding at most 700 and 1.1 M; no frame over 100 ms; the median frame at most 1.5 ms slower |
@@ -195,6 +195,26 @@ Best as one far sky shader with a table per hour and weather, in the style of `S
 **Try it** (play item, `blocks: yes`: the answer changes what comes next): "Start in the far land" by day, drive to the N-road, then "Start on the guideway". Do the hills feel like land you drive through, or like a backdrop? Are they high enough, near enough? Do the cloud shadows feel calm? Demo clip: `far-hills`.
 
 **Stop here for the user to try.**
+
+### C as built (2026-12-31, *built*: 1 to 3)
+
+- **Where:** `src/hills.js` (the grid, numbers only), `src/hillsView.js` (the mesh), `src/clouds.js` (the shade as numbers) and `src/cloudShade.js` (in every lit material, through
+  a setter on `MeshStandardMaterial.prototype.onBeforeCompile`, so a material's own change stays and nothing has to be registered). `updateHills` in `src/main.js` runs them; the grid is
+  worked out a few rows a frame while you are in the tunnel. `TreeField.lift` stands the far trees on the land.
+- **Tools:** `npm run hillstest` (C1, C2, the skyline; 25 drives, 1 min), `skyshots --view=left,right,high` (the land, with how high it stands) and `skyshots --budget` (C4).
+- **Checked:** C1 and C2: 25 drives of 5 seeds ok, land in sight moves at most 0.05 degrees a second, all roads and sights level within 1 cm, steepest 20%. C3: 0.02% of pixels.
+  C4 at density 25: far junction 784 draw calls, 1.29 M triangles; N-road 638 and 0.96 M; riding 313 and 0.34 M; both tunnels at most 683 and 1.47 M; worst frame 70 ms;
+  0.1 ms faster to 0.3 ms slower. C5 by eye, from the seat, to the side and from 100 m up. C6: `skyshots --same` as in B6; `worldtest` and `tunneltest` ok; `guidetest` fails its D4 with the
+  same 20 lines as the commit before.
+- **C1 as first written, and its fallback (only beyond 1,500 m), could not be met on N-roads;** the user accepted the slow sinking on 2026-12-31 and judges it in P-43. The roads branch without end and fold back to where you are, so some N-roads are known late. Their land waits until it is out of
+  sight, behind you, or the road is near; then it sinks over 12 to 100 s. On N-roads that can be nearer than 1,500 m (from 315 m, by up to 58 m), always under 0.1 degrees a second.
+  On the guideway and the motorway nothing within 1,400 m moves.
+- **Changed from the plan:**
+  - N-roads are known to 8 km of road, the guideway's to 12 km of track (within 7 km as the crow flies), not all nodes within 3,200 m.
+  - Heights join by a sum of powers instead of `hillsH * flatK`: the same whatever order the roads come in, and never steeper than 20%.
+  - The noise stands 32 m up with round tops at 62: at first the hills hardly showed. The skyline is now 1.4 degrees on average, over 2 degrees in a quarter of the directions.
+    Higher than that needs taller tops, steeper slopes or a narrower level strip.
+  - No extra far trees on the motorway: those that were there stand on the slopes.
 
 ---
 

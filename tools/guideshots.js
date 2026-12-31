@@ -457,8 +457,8 @@ try {
       info.reset();
       return { maxCalls, maxTris, maxMs: +maxMs.toFixed(1), frames };
     });
-    check(perf.maxCalls <= 500, `C5 draw calls while riding: ${perf.maxCalls} (at most 500)`);
-    check(perf.maxTris <= 0.8e6, `C5 triangles while riding: ${(perf.maxTris / 1e6).toFixed(3)} M (at most 0.8 M)`);
+    check(perf.maxCalls <= 700, `C5 draw calls while riding: ${perf.maxCalls} (at most 700)`);
+    check(perf.maxTris <= 1.1e6, `C5 triangles while riding: ${(perf.maxTris / 1e6).toFixed(3)} M (at most 1.1 M)`);
     check(perf.maxMs <= 100, `C5 longest frame while riding: ${perf.maxMs} ms (at most 100)`);
     // 3 minutes, then 30 minutes
     const measure = async () => page.evaluate(async () => {

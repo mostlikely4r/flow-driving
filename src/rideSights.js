@@ -14,7 +14,7 @@ export const SIGHT = {
 // in this order from the gatehouse on, so the same thing never comes twice in a row
 const KINDS = ['sails', 'turbines', 'terraces', 'airliner'];
 /** How far each reaches from its middle, and how far to the side its middle may lie. */
-const SIZE = { sails: { r: 230, lo: 470, hi: 560 }, turbines: { r: 30, lo: 480, hi: 1050 }, terraces: { r: 175, lo: 430, hi: 760 } };
+export const SIZE = { sails: { r: 230, lo: 470, hi: 560 }, turbines: { r: 30, lo: 480, hi: 1050 }, terraces: { r: 175, lo: 430, hi: 760 } };
 export const TURBINES = { n: 5, gap: 290 };
 
 /** Every line near an edge that must stay clear: points every 40 m. */

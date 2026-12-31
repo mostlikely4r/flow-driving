@@ -1,0 +1,158 @@
+// F-48 far skies, build C: the far land's hills to look at: one mesh round you in place of the flat
+// ground, 20 m cells near by to 160 m at the haze. Its heights come from the grid of hills.js, as a
+// texture; it moves in steps of its own cells, so a hill never swims. Today's world never has it.
+import * as THREE from 'three';
+import { HG } from './hills.js';
+import { FAR_Y } from './land.js';
+
+const N = HG.n, C = HG.cell;
+const RINGS = [[20, 640], [40, 1280], [80, 2560], [160, 3520]]; // [cell, half its size]
+const STEP = 160; // it moves by the largest cell, so every ring's corners stay where they were
+const WAIT = 0.2; // s between two pictures of land that sinks
+
+/** The rings as one mesh. `seam` is, on a ring's outer edge, the way to the two corners of the next ring it lies between. */
+function ringMesh() {
+  const pos = [], seam = [], idx = [];
+  RINGS.forEach(([c, R], k) => {
+    const n = (2 * R) / c, hole = k ? RINGS[k - 1][1] : 0, last = k === RINGS.length - 1, at = new Map();
+    const v = (i, j) => {
+      const key = i + j * (n + 1);
+      let q = at.get(key);
+      if (q === undefined) {
+        q = pos.length / 3;
+        at.set(key, q);
+        pos.push(i * c - R, 0, j * c - R);
+        const x = !last && (j === 0 || j === n) && i % 2, z = !last && (i === 0 || i === n) && j % 2;
+        seam.push(x ? c : 0, z ? c : 0);
+      }
+      return q;
+    };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i * c - R, z = j * c - R;
+      if (x >= -hole && x < hole && z >= -hole && z < hole) continue;
+      const a = v(i, j), b = v(i + 1, j), d = v(i, j + 1), e = v(i + 1, j + 1);
+      if ((i + j) % 2) idx.push(a, d, b, b, d, e);
+      else idx.push(a, d, e, a, e, b);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('seam', new THREE.Float32BufferAttribute(seam, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+const VERT = `
+uniform highp sampler2D uH;
+uniform vec2 uCell;
+attribute vec2 seam;
+varying vec2 vCell;
+varying float vHill;
+vec4 spline(float t) {
+  float s = 1. - t;
+  return vec4(s * s * s, 3. * t * t * t - 6. * t * t + 4., 3. * s * s * s - 6. * s * s + 4., t * t * t) / 6.;
+}
+float hill(vec2 at) {
+  vec2 c = at / ${C.toFixed(1)}, f = fract(c);
+  ivec2 i = ivec2(floor(c)) + ivec2(uCell);
+  vec4 a = spline(f.x), b = spline(f.y);
+  float h = 0.;
+  for (int q = 0; q < 4; q++) for (int p = 0; p < 4; p++) h += a[p] * b[q] * texelFetch(uH, (i + ivec2(p - 1, q - 1)) & ${N - 1}, 0).r;
+  return h;
+}
+`;
+const HEAD = `
+uniform sampler2D uSlope;
+uniform vec2 uCell;
+uniform vec3 uMeadow;
+varying vec2 vCell;
+varying float vHill;
+vec2 slopeHere;
+float cellHash(vec2 p) { return fract(sin(dot(mod(p, 512.), vec2(12.9898, 78.233))) * 43758.5453); }
+`;
+
+export class HillsView {
+  constructor({ scene, hills, map, renderer }) {
+    this.hills = hills;
+    this.seen = -1;
+    this.wait = 0;
+    const tex = (data, format, type, filter) => {
+      const t = new THREE.DataTexture(data, N, N, format, type);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = t.minFilter = filter;
+      return t;
+    };
+    this.full = renderer.extensions.has('OES_texture_float_linear');
+    this.slope = this.full ? new Float32Array(N * N * 2) : new Uint16Array(N * N * 2);
+    this.tH = tex(hills.H, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+    this.tS = tex(this.slope, THREE.RGFormat, this.full ? THREE.FloatType : THREE.HalfFloatType, THREE.LinearFilter);
+    // the fields of the flat ground it takes the place of, laid the same way (main.js)
+    this.map = map.clone();
+    this.map.repeat.set(1, 1);
+    this.map.offset.set(0, 0);
+    this.map.needsUpdate = true;
+    const u = (this.u = { uH: { value: this.tH }, uSlope: { value: this.tS }, uCell: { value: new THREE.Vector2() }, uMeadow: { value: new THREE.Color(0x6d8f45) } });
+    const m = (this.mat = new THREE.MeshStandardMaterial({ map: this.map, roughness: 1, color: 0xc0d8a4 }));
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = VERT + sh.vertexShader
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n vCell = position.xz;\n vMapUv = vec2(position.x + mod(uCell.x, 10.) * 40., -position.z - mod(uCell.y, 10.) * 40.) / 400.;')
+        .replace('#include <begin_vertex>', `vec3 transformed = position;
+          vHill = seam == vec2(0.) ? hill(position.xz) : .5 * (hill(position.xz - seam) + hill(position.xz + seam));
+          transformed.y += vHill;`)
+        // a mirror sees 650 m: land past that is held just inside its far plane (nearer land still before it),
+        // so a hill never comes into it out of nothing
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          gl_Position.z = min(gl_Position.z, gl_Position.w * (1. - 2e-5 * (1. - min(1., gl_Position.w / 6000.))));`);
+      sh.fragmentShader = HEAD + sh.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          slopeHere = texture2D(uSlope, (vCell / ${C.toFixed(1)} + mod(uCell, ${N.toFixed(1)}) + .5) / ${N.toFixed(1)}).rg;
+          float steep = length(slopeHere);
+          float up = max(smoothstep(.03, .10, steep), smoothstep(6., 16., vHill));
+          vec2 at = vCell + mod(uCell, 5120.) * 40.;
+          // parcels of about 210 by 130 m, their rows shifted, with a hedge along them
+          vec2 w = at + 9. * vec2(sin(at.y / 83.), sin(at.x / 71.));
+          float row = floor(w.y / 132.);
+          vec2 p = vec2(w.x + 211. * cellHash(vec2(row, 7.)), w.y) / vec2(211., 132.), g = (fract(p) - .5) * vec2(211., 132.);
+          float px = max(.5, length(fwidth(at)) * .7);
+          vec2 edge = vec2(105.5, 66.) - abs(g);
+          float hedge = 1. - smoothstep(2.2, 2.2 + px, min(edge.x, edge.y));
+          hedge *= min(1., 5. / px) * step(.3, cellHash(floor(p) + (edge.x < edge.y ? sign(g.x) * .5 : 0.)));
+          vec3 grass = uMeadow * (.86 + .28 * cellHash(floor(p) + 3.)) * (1. + .10 * smoothstep(10., 45., vHill));
+          vec3 meadow = mix(grass, uMeadow * vec3(.34, .42, .36), hedge * .85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, meadow, up);`)
+        .replace('#include <normal_fragment_begin>', `vec3 normal = normalize((viewMatrix * vec4(-slopeHere.x, 1., -slopeHere.y, 0.)).xyz);
+          vec3 nonPerturbedNormal = normal;
+          float faceDirection = 1.;`);
+    };
+    this.mesh = new THREE.Mesh(ringMesh(), m);
+    this.mesh.position.y = FAR_Y;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  update(on, dt, shift, p) {
+    this.mesh.visible = on;
+    if (!on) return;
+    const H = this.hills, bx = Math.round((p.x - shift.x) / STEP) * STEP, bz = Math.round((p.z - shift.z) / STEP) * STEP;
+    this.mesh.position.set(bx + shift.x, FAR_Y, bz + shift.z);
+    this.u.uCell.value.set(bx / C, bz / C);
+    this.wait -= dt;
+    if (H.version === this.seen || (this.wait > 0 && this.seen >= 0)) return;
+    this.seen = H.version;
+    this.wait = WAIT;
+    const { slope: S, full } = this, h = H.H, k = 1 / (2 * C), half = THREE.DataUtils.toHalfFloat;
+    for (let j = 0, q = 0; j < N; j++) {
+      const a = ((j + 1) & (N - 1)) * N, b = ((j - 1) & (N - 1)) * N;
+      for (let i = 0; i < N; i++, q += 2) {
+        const sx = (h[((i + 1) & (N - 1)) + j * N] - h[((i - 1) & (N - 1)) + j * N]) * k, sz = (h[i + a] - h[i + b]) * k;
+        S[q] = full ? sx : half(sx);
+        S[q + 1] = full ? sz : half(sz);
+      }
+    }
+    this.tH.needsUpdate = this.tS.needsUpdate = true;
+  }
+}

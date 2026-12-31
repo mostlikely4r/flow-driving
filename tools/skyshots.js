@@ -2,10 +2,12 @@
 // Usage: node tools/skyshots.js [out=shots/skies] [--only=night,rain-dusk] [--at=road,nroad,guide] [--view=cockpit,chase,sun,bow]
 //   the stills: every hour, dry and wet, from the motorway (a car 25 m and one 60 m ahead brake), an N-road and the guideway.
 //   `sun` and `bow` look at the sun (or moon) and away from it; the rainbow is held there in all wet ones but the night's
+//   --view=left,right,high  the hills (build C), with how high they stand
 //   --star  hold a shooting star too;  --t=<s>  the clouds at another time
 //   --bow   no stills: is the rainbow 42 degrees round the point opposite the sun, in your view and in each mirror? (B3)
 //   --same=<dist>  no stills: today's world, pixel for pixel against another build (B6); --keep saves both pictures;
 //           --floor: the other build against itself, for what differs from run to run
+//   --budget  no stills: drives 15 s at density 25 past the far junction, on an N-road and on the guideway: draw calls, triangles, frames (C4)
 //   --cost=<dist>  no stills: what a frame of each far sky costs, against another build (B5)
 // Builds the working tree in a temp folder first. Needs Edge or Chrome.
 import puppeteer from 'puppeteer-core';
@@ -98,6 +100,7 @@ try {
   });
   if (flags.bow) await checkBow(url);
   else if (flags.same) await checkSame(flags.floor ? await serve(flags.same) : url, await serve(flags.same));
+  else if (flags.budget) await checkBudget(url);
   else if (flags.cost) await checkCost(url, await serve(flags.cost));
   else await stills(url);
 } finally {
@@ -113,9 +116,26 @@ function done(page, what) {
   return page.browserContext().close();
 }
 
+/** Look at the land: to a side from the car, or ahead from 100 m up. Gives how high the hills stand above your horizon there. */
+function land(page, view) {
+  return page.evaluate((view) => {
+  const g = window.__game, p = g.player, turn = { left: 1.2, right: -1.2, high: 0 }[view], up = view === 'high' ? 100 : 2.6;
+  const yaw = p.yaw + turn, y = (p.y || 0) + up;
+  g.free(p.x, y, p.z, yaw, view === 'high' ? -0.12 : 0.03);
+  if (!g.hills || !g.hillsView.mesh.visible) return 'no hills';
+  let top = 0, far = 0, best = -9;
+  for (let a = -0.5; a <= 0.5; a += 0.05) for (let d = 200; d < 3000; d += 40) {
+    const h = g.hills.at(p.x + Math.sin(yaw + a) * d, p.z + Math.cos(yaw + a) * d), e = (Math.atan2(h - 1.7 - y, d) * 180) / Math.PI;
+    top = Math.max(top, h);
+    if (e > best) { best = e; far = d; }
+  }
+  return `top ${top.toFixed(0)} m; highest against the sky ${best.toFixed(1)} degrees, ${far} m away`;
+}, view);
+}
+
 async function stills(url) {
   mkdirSync(out, { recursive: true });
-  for (const place of PLACES) {
+  await Promise.all(PLACES.map(async (place) => {
     const page = await open(url, place);
     for (const name of SKIES) {
       await sky(page, name);
@@ -123,6 +143,7 @@ async function stills(url) {
       for (const view of VIEWS) {
         if (view === 'sun') await look(page, 0, 7);
         else if (view === 'bow') await look(page, 180, 12);
+        else if (['left', 'right', 'high'].includes(view)) console.log(place, view, await land(page, view));
         else {
           await look(page, null);
           await page.evaluate((v) => window.__game.setView(v), view);
@@ -134,7 +155,7 @@ async function stills(url) {
     }
     console.log(place, SKIES.length * VIEWS.length, 'stills in', out);
     await done(page, place);
-  }
+  }));
 }
 
 /**
@@ -269,6 +290,50 @@ async function checkSame(url, other) {
 }
 
 /** B5: the scene drawn 40 times into a target of 1280 x 720 and read back, in both builds: the median of each. */
+/** C4: a drive at density 25 with the hills there; most draw calls and triangles in a frame, the longest frame, and the hills' own time. */
+async function checkBudget(url) {
+  for (const [place, calls, tris] of [['road', 1000, 1.5e6], ['nroad', 1000, 1.5e6], ['guide', 700, 1.1e6]]) {
+    const page = await (await browser.createBrowserContext()).newPage();
+    await page.evaluateOnNewDocument(() => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ seed: 7, overlay: 'off', laneMap: 0, trafficDensity: 25, oncomingDensity: 20, timeOfDay: 'day' })));
+    await page.goto(url + QUERY[place], { waitUntil: 'load', timeout: 60000 });
+    await page.waitForFunction(() => window.__game?.ready, { timeout: 90000 });
+    await page.mouse.click(640, 360);
+    await sleep(500);
+    const r = await page.evaluate(async (place) => {
+      const g = window.__game, p = g.player, info = g.renderer.info, H = g.hills, up = H.update, mine = [], all = [];
+      if (place === 'road') {
+        g.teleport(10200); // (its bridge is at 10,590)
+        g.player.placeInLane(1, 100);
+      }
+      if (place === 'nroad') g.nroad({ s: 300 });
+      if (place === 'guide') for (let i = 0; i < 40000 && !(g.sim.net.ride && g.sim.net.ride.s > 900); i++) g.fastRide(1 / 30, 1 / 30);
+      H.update = function (...a) { const t = performance.now(); up.apply(this, a); mine.push(performance.now() - t); };
+      const tick = () => new Promise((f) => requestAnimationFrame(f));
+      for (let i = 0; i < 120; i++) await tick(); // (what the jump itself costs is not a drive)
+      mine.length = 0;
+      info.autoReset = false;
+      info.reset();
+      const top = { calls: 0, tris: 0 }, s0 = p.s, t0 = performance.now();
+      let last = t0;
+      while (last - t0 < 15000) {
+        await tick();
+        const now = performance.now();
+        all.push(now - last);
+        last = now;
+        top.calls = Math.max(top.calls, info.render.calls);
+        top.tris = Math.max(top.tris, info.render.triangles);
+        info.reset();
+      }
+      const at = (l, k) => +[...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * k))].toFixed(1);
+      return { ...top, from: Math.round(s0), to: Math.round(p.s), frame: at(all, 0.5), worst: at(all, 1), hills: { median: at(mine, 0.5), most99: at(mine, 0.99), worst: at(mine, 1) } };
+    }, place);
+    const ok = r.calls <= calls && r.tris <= tris && r.worst <= 100;
+    if (!ok) failed++;
+    console.log(place.padEnd(6), ok ? 'ok' : 'FAILED', JSON.stringify(r));
+    await done(Object.assign(page, { errors: [] }), place);
+  }
+}
+
 async function checkCost(url, other) {
   const res = [];
   for (const u of [other, url]) {

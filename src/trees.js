@@ -501,6 +501,7 @@ export class TreeField {
     this.sets = new Map(); // chunk key -> plants in world coordinates
     this.hidden = new Set(); // F-48: chunk keys out of sight past a tunnel's portal
     this.dirty = false;
+    this.lift = null; // F-48: (x, z) -> how far the far land's hills stand above the flat there
     this.list = [];
     this.map = leafTexture();
     this.shapes = growShapes();
@@ -563,6 +564,11 @@ export class TreeField {
     if (this.sets.has(key)) this.dirty = true;
   }
 
+  /** The land moved: does a tree stand off it by now? */
+  relift() {
+    if (!this.dirty && this.list.some((p) => Math.abs((this.lift ? this.lift(p.x, p.z) : 0) - p.up) > 0.15)) this.dirty = true;
+  }
+
   rebuild(cam) {
     this.dirty = false;
     // the meshes stand near you, so positions stay small numbers 50 km down the road
@@ -585,7 +591,8 @@ export class TreeField {
         const g = (0.84 + 0.3 * c) * (p.shade ?? 1);
         p.tint = [g * (0.93 + 0.2 * a), g, g * (0.86 + 0.2 * b)];
       }
-      at.setXYZ(i, p.x - ox, p.y, p.z - oz);
+      p.up = this.lift ? this.lift(p.x, p.z) : 0;
+      at.setXYZ(i, p.x - ox, p.y + p.up, p.z - oz);
       how.setXYZW(i, p.scale, p.rot, p.shape, p.tall);
       tint.setXYZ(i, ...p.tint);
       this.list.push(p);
@@ -613,7 +620,7 @@ export class TreeField {
       m[o] = c; m[o + 1] = 0; m[o + 2] = -s; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = p.scale * p.tall; m[o + 6] = 0; m[o + 7] = 0;
       m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0;
-      m[o + 12] = p.x - ox; m[o + 13] = p.y; m[o + 14] = p.z - oz; m[o + 15] = 1;
+      m[o + 12] = p.x - ox; m[o + 13] = p.y + p.up; m[o + 14] = p.z - oz; m[o + 15] = 1;
       im.instanceColor.array.set(p.tint, i * 3);
       n[p.shape]++;
     }

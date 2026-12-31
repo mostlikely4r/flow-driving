@@ -81,6 +81,7 @@ vec4 towers(vec3 v, float n, float base, float top, float sd, float share, float
 }`;
 
 const FRAG = `varying vec3 vD;
+uniform float uVeil; // the sun's share while a cloud's shade is over you (cloudShade.js)
 uniform vec3 uHor, uMid, uZen, uSun, uSunC, uDiscC, uLit, uDark, uGold;
 uniform float uMidY, uZenY, uLive, uBow, uWet;
 uniform int uKind;
@@ -126,7 +127,7 @@ void main() {
   vec2 drift = vec2(uT * .004, uT * .0015);
 
   if (uKind == ${DAY}) {
-    c += uSunC * (pow(s, 900.) * 22. + pow(s, 14.) * .3 + pow(s, 4.) * .1);
+    c += uSunC * (pow(s, 900.) * 22. + pow(s, 14.) * .3) * uVeil + uSunC * pow(s, 4.) * .1;
     // high, thin and far apart
     float n = fbm(p * vec2(.5, .8) + drift * .6);
     c = mix(c, uLit, smoothstep(.56, .86, n) * .4 * smoothstep(.12, .4, y));
@@ -248,7 +249,7 @@ const COLORS = ['uHor', 'uMid', 'uZen', 'uSunC', 'uDiscC', 'uLit', 'uDark', 'uGo
 function makeUniforms(seedAt) {
   const u = {
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uStar: { value: new THREE.Vector4() }, uStarTo: { value: new THREE.Vector4() },
-    uMidY: { value: 0.2 }, uZenY: { value: 0.8 }, uLive: { value: 1 }, uBow: { value: 0 }, uWet: { value: 0 }, uKind: { value: 0 },
+    uMidY: { value: 0.2 }, uZenY: { value: 0.8 }, uLive: { value: 1 }, uVeil: { value: 1 }, uBow: { value: 0 }, uWet: { value: 0 }, uKind: { value: 0 },
     uT: { value: 0 }, uSeed: { value: seedAt },
   };
   for (const k of COLORS) u[k] = { value: new THREE.Color(0, 0, 0) };
@@ -337,9 +338,11 @@ export class FarSky {
   /** Show it for an hour and weather, or hide it (`mode` null). */
   set(mode, rain, fog, sunDir) {
     this.group.visible = !!mode;
+    this.day = false;
     if (!mode) return;
     this.wet = !!rain && mode !== 'night';
     this.dark = !rain && mode === 'night';
+    this.day = !rain && mode === 'day';
     this.stars.visible = this.dark;
     setUniforms(this.u, skyOf(mode, rain), fog, sunDir);
   }

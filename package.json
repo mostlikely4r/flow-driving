@@ -48,7 +48,8 @@
     "railsound": "node tools/railsound.js",
     "guidetest": "node tools/guidetest.js",
     "guideshots": "node tools/guideshots.js",
-    "hilltest": "node tools/hilltest.js"
+    "hilltest": "node tools/hilltest.js",
+    "hillstest": "node tools/hillstest.js"
   },
   "dependencies": {
     "three": "^0.170.0"
