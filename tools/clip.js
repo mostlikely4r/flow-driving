@@ -70,7 +70,7 @@ try {
   const settings = {
     ...(overlay === 'map' ? { overlay: 'off', laneMap: 2, laneMapSpan: 1000 } : { overlay }),
     adaptiveCruise: true, // so your car follows instead of rear-ending
-    ...((name === 'drive' || flags.far) && { seed: 7 }),
+    ...((name === 'drive' || flags.far) && !flags.high && { seed: 7 }),
     ...(flags.tod && { timeOfDay: flags.tod }),
     ...(flags.rain && { rain: true }),
     ...(flags.density && { trafficDensity: +flags.density }),
