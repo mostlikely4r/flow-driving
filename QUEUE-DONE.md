@@ -4,6 +4,16 @@
 
 ## Done
 
+## Q-76 · The future off the motorway, build A: a junction in the far land · build
+- state: done
+- done: 2026-12-30
+- who: cheap
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: at 10.6 km you can leave the future's motorway onto an N-road of the far land, in the future's cars, and come back; `?tunnel=exit` starts 700 m before its exit lane. `npm run tunneltest` holds the junction, the far trees and the bot's drive off it ([plan](docs/specs/F-48-nroad-and-hill.md)). To try: P-33.
+
 ## Q-80 · Riding the guideway, build A: the track · build
 - state: done
 - done: 2026-12-30

@@ -1015,6 +1015,10 @@ no white-out. From 500 m on it is a simple version of the same homes. In today's
 
 Asked by the user 2026-12-31 (Q-88, to be specced together): the far land gets every hour and all weather, dreamier and more ideal than today's, instead of always a sunny day.
 
+Specced 2026-12-31 ([docs/specs/F-48-far-skies-and-hills.md](docs/specs/F-48-far-skies-and-hills.md)), from four photos by the user: your own hour and weather come along through
+the tunnel (Q-89); dreamier skies, with a red sun in haze, beams and a rainbow in the rain, a glowing crescent and twinkling stars (Q-90); cloud shadows and soft hills of 30 to
+60 m in the distance, then the user tries it (Q-91); the guideway rising to look-outs, with woods, valley mist and lit windows (Q-92). Roads stay level.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

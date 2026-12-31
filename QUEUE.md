@@ -2,6 +2,45 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-89 · The far land's skies and hills, build A: your hour and weather come along · build
+- state: queued
+- who: cheap
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Cheap: exact steps in the plan, and `tunnelshots --carry` proves it. With "Start in the far land" in the menu.
+
+## Q-90 · The far land's skies and hills, build B: the skies · build
+- state: queued
+- who: strong
+- after: Q-89
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Strong: judged by eye while building. Dusk, rain with beams and a rainbow, night, day, grey, and the tunnel's light by the hour.
+
+## Q-91 · The far land's skies and hills, build C: cloud shadows and hills · build
+- state: queued
+- who: strong
+- after: Q-90
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Strong: judged by eye, and whether roads are known early enough is still to find out. Its play item gets `blocks: yes`: the user's answer changes build D.
+
+## Q-92 · The far land's skies and hills, build D: the guideway over the land · build
+- state: queued
+- who: strong
+- after: Q-91, Q-84
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Strong: judged by eye. Look-outs, woods, valley mist and lit windows. Read what the user said about C first.
+
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
 - who: strong
@@ -40,17 +79,6 @@ Strong: new shader work, judged by eye.
 - added: 2026-12-30
 
 Strong: judged by eye, and what it costs per frame is still unknown.
-
-## Q-88 · The tunnel to the future: every hour and all weather there · spec
-- state: in progress
-- who: pair
-- backlog: F-48
-- plan: docs/specs/F-48-tunnel.md
-- added: 2026-12-31
-
-The user's words: the far land needs the full range of weather and time, "just more dreamy idealistic than current day". This replaces "always a sunny day in the future" in the plan. Then the hill's lit windows (Q-79) get their dusk too. Still to settle together: what dreamy means for each of day, grey, dusk, night and rain (pictures or drawings first), and whether the far land keeps your own hour and weather or has its own.
-
-Tier pair: the look is the user's to choose.
 
 ## Q-71 · The tunnel to the future, slice 2C: exotics and work vehicles · spec
 - state: queued
@@ -244,6 +272,20 @@ Cheap: one table, and the numbers come from a public count.
 
 ## Done
 
+## Q-88 · The tunnel to the future: every hour and all weather there · spec
+- state: done
+- done: 2026-12-31
+- who: pair
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+The user's words: the far land needs the full range of weather and time, "just more dreamy idealistic than current day". This replaces "always a sunny day in the future" in the plan. Then the hill's lit windows (Q-79) get their dusk too. Still to settle together: what dreamy means for each of day, grey, dusk, night and rain (pictures or drawings first), and whether the far land keeps your own hour and weather or has its own.
+
+Tier pair: the look is the user's to choose.
+
+Specced: your own hour and weather over there, dreamier skies, cloud shadows and hills, in four builds (Q-89 to Q-92).
+
 ## Q-84 · Riding the guideway, build E: look, sound and what you see · build
 - state: done
 - done: 2026-12-31
@@ -353,13 +395,3 @@ Built: the far land's own speed: 150 together (half of each driver's own km/h ov
 
 One ordinary van in eight is a white camper with two bicycles on the back: today a box on a van cab with a bed over it, in the far land a glass one-box whose lower half takes the stripe colour
 ([plan](docs/specs/F-48-freight.md)). To try: P-34.
-
-## Q-76 · The future off the motorway, build A: a junction in the far land · build
-- state: done
-- done: 2026-12-30
-- who: cheap
-- backlog: F-48
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-
-Built: at 10.6 km you can leave the future's motorway onto an N-road of the far land, in the future's cars, and come back; `?tunnel=exit` starts 700 m before its exit lane. `npm run tunneltest` holds the junction, the far trees and the bot's drive off it ([plan](docs/specs/F-48-nroad-and-hill.md)). To try: P-33.
