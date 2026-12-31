@@ -266,7 +266,7 @@ Cheap: one table, and the numbers come from a public count.
 Built: the cars on the guideway and their chains of at most six (`src/chains.js`): the following rule at 1/30 s, joins,
 who comes and who leaves, the sixth-car limit, drawn in the traffic's far bodies, and `· N cars` on the ride bar;
 `npm run guidetest` part D measures D1–D6 over 60 minutes a seed (D1, D2, D3, D5, D6 pass on five seeds; D4's count per
-10 minutes is below 3 in some windows, a decision on the plan is pending) ([plan](docs/specs/F-89-guideway.md), build D).
+10 minutes is below 3 in some windows: left open by the user on 2026-12-31) ([plan](docs/specs/F-89-guideway.md), build D).
 To try: P-40.
 
 ## Q-82 · Riding the guideway, build C: seeing it · build

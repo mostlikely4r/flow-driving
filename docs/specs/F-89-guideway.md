@@ -1,6 +1,6 @@
 # F-89: riding the guideway (spec)
 
-Date: 2026-12-30. Status: building: A (Q-80), B (Q-81), C (Q-82) and D (Q-83) built (D stopped for the user, P-40); then E (Q-84). Backlog: F-89.
+Date: 2026-12-30. Status: building: A (Q-80), B (Q-81), C (Q-82) and D (Q-83) built (D stopped for the user, P-40; D4 left open by the user on 2026-12-31); then E (Q-84). Backlog: F-89.
 Part of the far land of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. Builds on [F-48-nroad-and-hill.md](F-48-nroad-and-hill.md).
 Screen states and shapes: [mockups/F-89-guideway.html](../../mockups/F-89-guideway.html).
 
@@ -460,7 +460,7 @@ checks below):
   and never falls under 94% of 200 (188 km/h); the lowest seen is 191.3 km/h (parting near the first node,
   seeds 2 and 4). D3 is 73.8 to 83.4% in a chain. D1 is 0.88 to 0.98 m and 8.68 to 8.70 m at the nose; D2
   is 3.30 to 4.54% for you over 1.0 m/s² at speed; D6 is 8 draw calls.
-- **D4 as written does not pass in every window** (a decision on this plan is pending). Joins and leaves
+- **D4 as written does not pass in every window** (the user, asked on 2026-12-31, left it open: reported, to fix later). Joins and leaves
   per 10 minutes, seeds 1 to 5: 3/7/3/0/3/4 and 3/7/2/1/3/2; 7/6/2/3/0/4 and 7/6/2/3/0/0; 6/2/0/4/2/2 and
   4/3/1/4/2/1; 6/2/6/7/0/2 and 6/1/5/9/0/1; 2/6/3/4/4/10 and 1/4/6/4/4/10. The chains hold for minutes
   without a car joining or leaving; `guidetest` reports the failures as they are.

@@ -1930,7 +1930,7 @@ with states a–h and beeps, a shift moving the view in one frame, the lay-by's 
 button, and `npm run guideshots` checking C1–C6. Stopped for the user to try (P-39).
 Built 2026-12-31, build D (Q-83): the cars on the guideway in chains of at most six (`src/chains.js`), the following
 rule, joins and who comes and leaves, drawn in the traffic's far bodies, `· N cars` on the ride bar and `guidetest`
-part D over 60 minutes a seed; D4's count per 10 minutes is short in some windows (a plan decision is pending).
+part D over 60 minutes a seed; D4's count per 10 minutes is short in some windows (left open by the user on 2026-12-31).
 Stopped for the user to try (P-40). Build E remains.
 
 ## F-90 · The real A12 as a yardstick
