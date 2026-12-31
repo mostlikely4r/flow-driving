@@ -792,16 +792,16 @@ function swapWorld(w) {
 }
 
 wearWorld();
-// prebuild nearby scenery
+// prebuild nearby scenery (F-89: on an N-road the motorway's place is the junction you left by)
 clearNroads();
-scenery.update(player.s, 999);
+scenery.update(sim && sim.net && sim.net.away ? motorwayS(sim) : player.s, 999);
 if (CONFIG.tunnels) {
   tunnelView = new TunnelView({
     scene, renderer, road, scenery, env, bloom, cockpit, own: [playerVis.root],
     vehicles: () => [...(view.inst ? view.inst.mainMeshes() : []), ...crashView.solids()],
   });
   scenery.convoys.shows = view.shows = crashView.shows = tunnelView.shows;
-  if (tunnelView.place(player.s)) applyLook();
+  if (tunnelView.place(sim && sim.net && sim.net.away ? motorwayS(sim) : player.s)) applyLook();
   if (nroads) hillLight = new HillLight({ scene, renderer, env, cabins: [cabin, farCabin.group] });
   airliner = new AirlinerView({ scene, road, always: TUNNEL_START != null, keep: !REPLAY });
 }
@@ -1506,7 +1506,7 @@ function frame(now) {
   // ----- visuals
   // F-48: out of a tunnel the look of everything changes in this one frame, by the car's place
   const away = !!(sim.net && sim.net.away);
-  if (tunnelView && !away && tunnelView.place(player.s)) applyLook();
+  if (tunnelView && tunnelView.place(away ? motorwayS(sim) : player.s)) applyLook();
   const inTube = !!tunnelView && !away && !!tunnelAt(player.s);
   const inHill = hillLight && sim.net ? nroads.inHill(sim.net.at, player.s) : 0; // F-48: 0 to 1, in the hill on an N-road
   const night = mode !== 'day' || inTube; // (lamps on)

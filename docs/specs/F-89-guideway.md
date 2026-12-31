@@ -278,6 +278,10 @@ gate arm, `gateAt`, `fixed` plans, the way offs, the bay, the system's wheel aft
   `crash.js` (no crash away: an N-road crash stays where it was), `main.js` (away: the far land's look stays, the motorway
   sleeps).
 - The journal gets `guideway-on`, `guideway-pick` and `guideway-off` on `net.events`.
+- `?guide=1` starts ready at once: the scenery was prebuilt at `player.s`, which on an N-road is no longer the motorway's
+  place, so the first frames dropped those chunks (their materials) while the cars' shaders were still compiling
+  (`checkMaterialsReady` then hung until its 30 s fallback); the prebuild, `tunnelView.place` and the look now use
+  `motorwayS(sim)` while you are away.
 - `guidetest` B6 checks the bay's asphalt, the indicator, the stop, 5 minutes with no touches, and a tap; B4's memory is the
   most held over 4 minutes at 10 min and at 2 h (it varies with the node ahead); B8 counts rides over seeds 1 to 3 in the
   parent (2 each, 6 in all).
