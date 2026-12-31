@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-84 · Riding the guideway, build E: look, sound and what you see · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-83, Q-79
 - backlog: F-89
