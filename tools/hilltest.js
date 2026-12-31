@@ -8,13 +8,17 @@
 //  C5 the zip is calm: at 7 a minute no braking over -4.5 m/s², at most 20 s of standing per
 //     direction in 30 minutes; at 14: no braking over -6, at most 60 s
 //  C6 you can drive it: the bot, 5 minutes on 3 seeds: 0 collisions, no jump over 5 cm
+//  D2 the hill leaves the road free: no triangle of the hill, its walkway or its barriers, near
+//     or far, comes into the way through (lateral 6.25 to 14.65, from 0.2 to 4.6 m high)
+//  D6 the light and the sound inside: insideHill against s, 0 to 1 over 10 m and back
 // Usage: node tools/hilltest.js [--seeds=1,2,3]
 import { spawn } from 'node:child_process';
 import { CONFIG } from '../src/config.js';
 import { Route } from '../src/route.js';
 import { NroadNet } from '../src/nroad.js';
 import { junction } from '../src/junctions.js';
-import { hillOf, roadAt } from '../src/futureRoad.js';
+import { HILL_BODY, hillOf, insideHill, roadAt } from '../src/futureRoad.js';
+import { hillPieces } from '../src/futureHill.js';
 import { createSim, advanceDrive, placeOnNroad } from '../src/session.js';
 import { Perception } from '../src/perception.js';
 import { BotDriver } from '../src/botDriver.js';
@@ -38,7 +42,7 @@ if (SEEDS.length > 1) {
   const all = [];
   for (const r of runs) {
     for (const line of r.text.split('\n')) {
-      if (line.startsWith('FAIL')) console.log(line);
+      if (line.startsWith('FAIL') || line.startsWith('D6')) console.log(line);
       if (line.startsWith('JSON ')) all.push(...JSON.parse(line.slice(5)));
     }
     if (r.code) bad++;
@@ -97,6 +101,50 @@ for (let x = -419; x <= 420; x++) {
 check(dOff <= 0.1 + 1e-9, `the road's middle steps ${dOff.toFixed(3)} m a metre`);
 check(dW <= 0.1 + 1e-9, `the road's half-width steps ${dW.toFixed(3)} m a metre`);
 check(dLane <= 0.12 + 1e-9, `a lane centre steps ${dLane.toFixed(3)} m a metre`);
+
+// ---------------------------------------------------------------- D2: the way through is free
+// (the box against every triangle, clipped: a big one can cross it with no corner inside; the road
+// itself lies under 0.2 m)
+const BOX = [[6.25, 14.65], [0.2, 4.6]];
+const inBox = (tri) => {
+  for (const mirror of [1, -1]) {
+    let poly = tri.map(([x, y]) => [x * mirror, y]);
+    for (let a = 0; a < 2 && poly.length; a++) for (const [lim, sg] of [[BOX[a][0] + 1e-4, 1], [BOX[a][1] - 1e-4, -1]]) {
+      const next = [];
+      poly.forEach((p, i) => {
+        const q = poly[(i + 1) % poly.length], dp = (p[a] - lim) * sg, dq = (q[a] - lim) * sg;
+        if (dp >= 0) next.push(p);
+        if (dp >= 0 !== dq >= 0) next.push([0, 1].map((k) => p[k] + ((q[k] - p[k]) * dp) / (dp - dq)));
+      });
+      poly = next;
+    }
+    if (poly.length) return true;
+  }
+  return false;
+};
+check(inBox([[0, 2], [20, 2], [20, 3]]) && !inBox([[0, 5], [20, 5], [20, 6]]), 'D2: the box test itself');
+for (const s of [edge.seed >>> 0, seed * 7919, seed * 104729]) for (const near of [true, false]) {
+  let hits = 0, first = '', tris = 0;
+  for (const [name, { p }] of Object.entries(hillPieces(s, near))) for (let i = 0; i < p.length; i += 9) {
+    tris++;
+    const tri = [0, 3, 6].map((k) => [p[i + k], p[i + k + 1], p[i + k + 2]]);
+    if (inBox(tri) && !hits++) first = `${name} ${tri.map((v) => v.map((n) => n.toFixed(2)).join(' ')).join(' | ')}`;
+  }
+  check(hits === 0, `D2: ${hits} triangles in the way through (${near ? 'near' : 'far'}, hill ${s}), first ${first}`);
+  check(tris > (near ? 50000 : 1000) && tris < (near ? 120000 : 5000), `D4: ${tris} triangles (${near ? 'near' : 'far'})`);
+}
+
+// ---------------------------------------------------------------- D6: inside, against s
+{
+  const rows = [];
+  let step = 0;
+  for (let x = -45; x <= 45; x += 5) rows.push(`${x}:${insideHill(edge, c + x).toFixed(2)}`);
+  for (let x = -60; x < 60; x += 0.5) step = Math.max(step, Math.abs(insideHill(edge, c + x + 0.5) - insideHill(edge, c + x)));
+  console.log(`D6 seed ${seed}: ${rows.join(' ')}`);
+  const D = HILL_BODY.deep;
+  check([-D, D].every((x) => insideHill(edge, c + x) < 1e-9) && [-D + 10, 0, D - 10].every((x) => insideHill(edge, c + x) > 1 - 1e-9), 'D6: 0 at the openings, 1 from 10 m in');
+  check(step <= 0.08, `D6: it jumps ${step.toFixed(2)} in half a metre`);
+}
 
 // ---------------------------------------------------------------- the traffic, both ways, 30 minutes
 const dt = 1 / 30;

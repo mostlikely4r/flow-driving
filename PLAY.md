@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-38 · The hill you drive through
+- from: Q-79
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-31
+- demo: hill-drive
+
+`npm run dev -- --open "/?tunnel=1"` and drive the whole way: through the tunnel, take the far land's exit, follow the N-road through the hill, turn round at the roundabout and come back. (`/?tunnel=exit` starts just before the exit.) Does the hill draw you in from far away, and is it a place where people live when you get there? Inside: do the light and the sound close in enough, or too much?
+
 ## Passed
 
 ## P-37 · Two lanes and the zip at the hill

@@ -112,6 +112,8 @@ Everything below is how the simulation works, what to tune, and the tools that c
   When you come out an airliner takes off over you, its shadow first (`src/farAirliner.js`, `src/farAirlinerView.js`): always from the menu's button and
   the first time, after that on about one trip in six. A church and a canal's gables stayed old (`relicsNear` in `src/landmarks.js`).
   Cars and vans have a second body there, yours and its cockpit too, with the same driver, colour and lamps: `src/farCars.js`, `src/farCockpit.js`.
+  The far land's exit (in dev `?tunnel=exit`) leads to an N-road that runs through a hill of terraced homes: `src/futureHill.js`, the light inside
+  `src/hillLight.js`, the road's shape there `src/futureRoad.js`; `npm run hilltest` checks its traffic and that nothing stands in the way through.
 - **Vehicles** (`src/carBody.js`, `src/workBody.js`, F-67): our own models, no bought or downloaded
   ones. Each car is one smooth lofted body; vans, lorry cabs, trailers and the caravan are rounded
   or flat-sided boxes in the same style. Windows, doors, grilles, hinges, plates and every lamp are

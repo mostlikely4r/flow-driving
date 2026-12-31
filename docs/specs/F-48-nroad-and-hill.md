@@ -330,19 +330,19 @@ allowlists name the new module: `worldtest`'s sim import graph and `bottest`'s l
 
 ---
 
-## Build D: the hill, the walkway and the café (Q-79, `strong`)
+## Build D: the hill, the walkway and the café (Q-79, `strong`) (*built* 2026-12-31)
 
 Drawing: section 4. A new file `src/futureHill.js` (view), called from `nroadScenery.js` at `hillOf(edge).c`. Start from `buildHill`, `Pieces` and `frontWall` in `src/tunnelScenery.js`.
 
-1. **The hill:** about 120 m wide, 60 m deep, 45 m to the top floor. Terraces step back on all sides, overgrown, with laundry, awnings and bicycles. A glass spine comes down to the ground between the two openings. Both long sides are fronts: you see one coming and one going.
-2. **The openings:** one per direction, lateral 6.25 to 14.65, 5.2 m high. A barrier stands open at the right of each way in; it never moves and stops nobody.
-3. **Inside:** 60 m of concrete ceiling with lamps, side doors, a few parked bicycles behind the rail. The rails of C.3 are the walls here.
-4. **The walkway:** glass, from the spine over the road going out, on trestles, 5.5 m clear. People in it, standing still or strolling.
-5. **The café:** on the right before the hill, 19.5 to 36 m from the middle, on the water, with tables, parasols and people.
-6. *Extra:* **sound and light inside.** `tube` in `audio.update` goes from 0 to 1 over the first 10 m and back over the last 10; lamps slide over the dashboard. No white-out: that belongs to the tunnel.
-7. *Extra:* **boats** by the café: a sailing boat with its sail down and a moored rowing boat, moving a little.
-8. *Extra:* **lit windows:** one in five homes has warm light and a curtain behind the glass; calm by day, clear at dusk with F9 turned round.
-9. **Far away:** beyond 500 m a simple version of the terraces' outline and colours. The change is not to be seen.
+1. **The hill:** about 120 m wide, 60 m deep, 45 m to the top floor. Terraces step back on all sides, overgrown, with laundry, awnings and bicycles. A glass spine comes down to the ground between the two openings. Both long sides are fronts: you see one coming and one going. *built*
+2. **The openings:** one per direction, lateral 6.25 to 14.65, 5.2 m high. A barrier stands open at the right of each way in; it never moves and stops nobody. *built*
+3. **Inside:** 60 m of concrete ceiling with lamps, side doors, a few parked bicycles behind the rail. The rails of C.3 are the walls here. *built*
+4. **The walkway:** glass, from the spine over the road going out, on trestles, 5.5 m clear. People in it, standing still or strolling. *built*
+5. **The café:** on the right before the hill, 19.5 to 36 m from the middle, on the water, with tables, parasols and people. *built*
+6. *Extra:* **sound and light inside.** `tube` in `audio.update` goes from 0 to 1 over the first 10 m and back over the last 10; lamps slide over the dashboard. No white-out: that belongs to the tunnel. *built*
+7. *Extra:* **boats** by the café: a sailing boat with its sail down and a moored rowing boat, moving a little. *built*
+8. *Extra:* **lit windows:** one in five homes has warm light and a curtain behind the glass; calm by day, clear at dusk with F9 turned round. *built, but the dusk is never seen: see below*
+9. **Far away:** beyond 500 m a simple version of the terraces' outline and colours. The change is not to be seen. *built*
 
 | # | Requirement | Check |
 |---|---|---|
@@ -354,6 +354,38 @@ Drawing: section 4. A new file `src/futureHill.js` (view), called from `nroadSce
 | D6 | The sound closes in and opens | `tube` against `s`, printed at 5 m steps |
 
 **Try it:** the whole way: tunnel, exit, N-road, hill, roundabout and back. The play item gets a clip.
+
+### What was built
+
+- **Files:** `src/futureHill.js` (new: the hill and all round it), `src/hillLight.js` (new: the light on you inside),
+  `src/nroadScenery.js` (makes and drops it, keeps its road, planters, trees and farms clear of it), `src/futureRoad.js`
+  (`HILL_BODY`, `insideHill`), `src/scenery.js` (two materials), `src/main.js` (light and sound), `src/tunnelScenery.js`
+  (exports only), `tools/hilltest.js` (D2, D4's triangles, D6).
+- **One plan, two versions.** `planOf(seed)` decides every home, awning and light once; the near and the far version are both
+  made from it, so nothing moves or changes colour at the switch (500 m, with 25 m of play). The near one is made from 900 m
+  on, one small step a frame, and goes to the graphics card one mesh a frame.
+- **The hill's frame:** x to the right of the driver who arrives at the front, z towards them; the back is the same front turned
+  round. The café, the water and the walkway are at the front only. Vertices are laid along the road's own line (`bend`).
+- **Inside** has its own unlit material with the lamps' light painted in; the sun does not reach it. The road's surface, rails and
+  lines within 30 m of the middle are the hill's own. Your sky light halves, exposure goes up 1.3 times, and the lamps brighten
+  the dash as they pass over. No clock in it: all of it follows from `insideHill`.
+- **Lit windows never get their dusk.** One in five homes is lit, and `futureHillNight` turns them up at dusk, but the far land is always
+  a sunny day and a hill stands only there, F9 or not. So today you only see the calm version.
+- **Found on the way, from build C:** the rows of trees and the reeds beside the N-road kept their old distance from the middle, so
+  at the split they stood on the new road, in both looks. They now stand outside it.
+
+| # | Outcome |
+|---|---|
+| D1 | stills at 400, 150 and 40 m, inside, from the side, of the café, looking back, on seeds 3, 7 and 12: as drawn, by eye |
+| D2 | no triangle, near or far, in the way through over 9 hills. The rail's posts stuck in by 2 cm at first; moved behind the rail |
+| D3 | clear on all three stills, a van braking 25 m ahead |
+| D4 | near about 106,900 triangles in 11 draws (boats and people included, the trees on it not: they are in the shared tree field), far about 3,900 in 3. Whole frame at density 25, seed 7: at most 649 draws and 1.31 M; slowest frame 35 ms |
+| D5 | see the check log below |
+| D6 | 0 up to the front, 0.50 at 5 m in, 1 from 10 m in, and back the same way |
+
+**Checked (2026-12-31):** `npm run build`; the full check `simtest`, `personas`, `moments`, `bottest`, `worldtest`, `junction`,
+`nroads`, `tunneltest`, `hilltest`: every output the same as before D, apart from wall-clock timings, the order of lines from
+parallel runs, and `hilltest`'s new D6 lines. Side by side they take about 2 minutes. `sync-prompts --check` clean.
 
 ---
 

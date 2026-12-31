@@ -12,16 +12,6 @@
 
 Strong: judged by eye and ear.
 
-## Q-79 · The future off the motorway, build D: the hill you drive through · build
-- state: in progress
-- who: strong
-- after: Q-78
-- backlog: F-48
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-
-Strong: a large building with people, judged by eye, within a tight triangle budget.
-
 ## Q-81 · Riding the guideway, build B: the ride · build
 - state: in progress
 - who: cheap
@@ -282,6 +272,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-79 · The future off the motorway, build D: the hill you drive through · build
+- state: done
+- done: 2026-12-31
+- who: strong
+- after: Q-78
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: the terrace hill the N-road runs through, with its café on the water, glass walkway, people and boats; the light and sound close in inside ([plan](docs/specs/F-48-nroad-and-hill.md), build D). To try: P-38.
 
 ## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
 - state: done

@@ -11,9 +11,10 @@ import { NCLASS, NY, N_FIELD_Y, N_WATER_Y, N_FIELD_OUT, T_CORNER, covered, mouth
 import { PARALLEL, armLimit, parallelOf } from './parallelRoad.js';
 import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
 import { speedSignTexture } from './textures.js';
-import { otherWorld } from './tunnel.js';
+import { inFarLand, otherWorld } from './tunnel.js';
 import { FAR_ROAD, PLANTER, SEEN, buildPlanter, diamond, plantIsland, roundKind, segText, segWidth, slabUV, BUSHES, bushAt, waterQuad } from './futureNroad.js';
-import { HILL, HILL_RAIL, hillOf, hillRails, roadAt } from './futureRoad.js';
+import { HILL, HILL_BODY, HILL_RAIL, hillOf, hillRails, insideHill, roadAt } from './futureRoad.js';
+import { FutureHill, hillFace, hillTakes } from './futureHill.js';
 import { RED, CHARGE } from './futureScenery.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
 import { LAYER_TRAFFIC } from './vehicleInstances.js';
@@ -353,17 +354,18 @@ export class NroadScenery {
    * junction's roads are, so a road that is not there yet is worked out from its seed.
    */
   static keepClear(net) {
-    const lines = new Map(); // way, junction, side -> its middle every 20 m
+    const lines = new Map(); // way, junction, side -> its middle every 20 m, and the hill on it
     const pointsOf = (j, sg) => {
       const e = (net.roots.get(j.b) || {})[sg], key = `${net.way.salt}:${j.b}:${sg}:${e ? e.id : ''}`;
       let pts = lines.get(key);
       if (!pts) {
-        if (!e && j.sBridge < net.road.sStart) return []; // (the motorway there is gone already)
-        const { line, L } = e || rootLine(net.road, net.seed + net.way.salt, j, sg), back = !!e && !!e.root.end;
-        pts = [];
+        if (!e && j.sBridge < net.road.sStart) return NONE; // (the motorway there is gone already)
+        const at = e || { ...rootLine(net.road, net.seed + net.way.salt, j, sg), cls: 'N-80', root: {}, far: !net.way.salt && inFarLand(j.sBridge) };
+        const { line, L } = at, back = !!e && !!e.root.end, h = hillOf(at);
+        pts = { at: [], hill: h && line.sample(h.c, {}) };
         for (let d = 40; d < Math.min(2900, L); d += 20) {
           const p = line.sample(back ? L - d : d, _t);
-          pts.push(p.x, p.z);
+          pts.at.push(p.x, p.z);
         }
         lines.set(key, pts);
       }
@@ -371,7 +373,8 @@ export class NroadScenery {
     };
     return (w, r, s) => {
       for (const j of junctionsNear(s - 3000, s + 3000)) for (const sg of [1, -1]) {
-        const pts = pointsOf(j, sg);
+        const { at: pts, hill } = pointsOf(j, sg);
+        if (hill && Math.hypot(hill.x - w.x, hill.z - w.z) < 85 + r) return true; // (F-48: nor through the hill)
         for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - w.x) < r && Math.abs(pts[i + 1] - w.z) < r) return true;
       }
       return false;
@@ -382,6 +385,8 @@ export class NroadScenery {
   wanted(net, p, jts) {
     const out = new Map();
     const edge = (e, a, b) => {
+      // (F-48: the hill as soon as its road is there: you see it from far)
+      if (hillOf(e) && this.future(e)) out.set(`H${e.id}`, { hill: e, d: net.at === e ? Math.abs(hillOf(e).c - p.s) : 700 });
       // (a motorway junction draws its own arm, out to where its bank ends)
       const cut = (end) => (e.rootAt(end) ? ARM_END + 1 - e.root.lat : NODE_R);
       const from = cut(0), to = e.L - cut(1);
@@ -407,15 +412,16 @@ export class NroadScenery {
   }
 
   update(net, p, jts, budget = 1) {
+    const switched = this.world !== this.sc.world;
+    this.world = this.sc.world; // (what is wanted depends on it)
     const want = this.wanted(net, p, jts);
     for (const [k, part] of this.parts) if (!want.has(k)) this.drop(k, part);
     const build = (k, w) => {
       if (this.parts.has(k)) this.drop(k, this.parts.get(k));
-      this.parts.set(k, w.n ? this.buildNode(k, w.n) : this.buildChunk(k, w));
+      this.parts.set(k, w.hill ? this.buildHill(k, w.hill) : w.n ? this.buildNode(k, w.n) : this.buildChunk(k, w));
     };
-    if (this.world !== this.sc.world) {
+    if (switched) {
       // F-48: the world was switched: what is near you now, behind the flash, the rest at the usual pace (as Scenery does)
-      this.world = this.sc.world;
       for (const k of this.parts.keys()) this.stale.add(k);
       if (net.at) for (const [k, w] of want) if (this.stale.has(k) && w.d < 900) build(k, w);
     }
@@ -425,10 +431,27 @@ export class NroadScenery {
       const { center: c, radius } = mesh.geometry.boundingSphere;
       mesh.visible = Math.hypot(part.ox + c.x - p.x, part.oz + c.z - p.z) - radius < far;
     }
+    for (const part of this.parts.values()) if (part.hill) part.hill.update(p.x, p.z, this.sc.time, budget > 1);
     if (this.mode !== this.sc.mode) {
       this.mode = this.sc.mode;
       for (const part of this.parts.values()) this.light(part);
     }
+  }
+
+  /** F-48: how far you are inside the hill on this road, 0 to 1 (there is none in today's look). */
+  inHill(e, s) {
+    return e && this.future(e) ? insideHill(e, s) : 0;
+  }
+  /** ...and which: the piece itself, for the light inside. */
+  hillAt(e) {
+    const part = this.parts.get(`H${e.id}`);
+    return part ? part.hill : null;
+  }
+  buildHill(key, e) {
+    const hill = new FutureHill(this.sc.M, e), part = { key, hill, group: hill.group, ownMats: [], signMats: [], small: [] };
+    this.sc.trees.set(key, hill.trees);
+    this.scene.add(hill.group);
+    return part;
   }
 
   light(part) {
@@ -440,6 +463,7 @@ export class NroadScenery {
     this.stale.delete(key);
     this.sc.trees.remove(key);
     this.scene.remove(part.group);
+    if (part.hill) part.hill.dispose();
     part.group.traverse((o) => o.geometry && o.geometry.dispose());
     for (const m of part.ownMats) {
       if (m.map && m.map.own) m.map.dispose();
@@ -568,7 +592,7 @@ export class NroadScenery {
     // dashes: the edge lines of an N-80, the middle of a small road
     const dash = (l, w, len, period) => {
       for (let s = Math.ceil(s0 / period) * period; s < s1; s += period) {
-        if (hill && Math.abs(s + len / 2 - hill.c) < HILL.wide) continue; // (the hill has its own)
+        if (hill && Math.abs(s + len / 2 - hill.c) < HILL.wide) continue; // (the hill's road has its own)
         const a = { s, q: e.line.sample(s, {}), y: e.roadY(s) }, t = Math.min(s1, s + len);
         strip(mk, a, { s: t, q: e.line.sample(t, {}), y: e.roadY(t) }, l - w / 2, l + w / 2, 0.012);
       }
@@ -673,12 +697,15 @@ export class NroadScenery {
     };
     const land = bucket('land', true), mk = bucket('marking'), steel = bucket('steel'), posts = bucket('post');
     const deck = future ? bucket('futDeckTop', true) : null;
+    // (F-48 nroad D: the road inside the hill is the hill's own, in its own light)
+    const under = (a, b = a) => future && Math.max(Math.abs(a - c), Math.abs(b - c)) <= HILL_BODY.deep + 1e-6;
     const uvG = (p) => [(p[0] + ox) / 7, -(p[2] + oz) / 7];
     const uvOf = (R, l) => (future ? slabUV(l - Math.sign(l) * R.rd.off * R.rd.k, R.s) : Z);
     const outer = (R) => R.rd.off + R.rd.w + 0.18, inner = (R) => R.rd.off - R.rd.w - 0.18;
     for (let r = 0; r + 1 < rows.length; r++) {
       const A = rows[r], B = rows[r + 1];
       if (A.rd.k === 0 && B.rd.k === 0) continue;
+      if (under(A.s, B.s)) continue;
       for (const sg of [1, -1]) {
         const a0 = sg * outer(A), a1 = sg * inner(A), b0 = sg * outer(B), b1 = sg * inner(B);
         flat(asph, P(A, a0), P(A, a1), P(B, b1), P(B, b0), [uvOf(A, a0), uvOf(A, a1), uvOf(B, b1), uvOf(B, b0)]);
@@ -705,7 +732,7 @@ export class NroadScenery {
       const a = Math.max(s0, c - HILL.wide), b = Math.min(s1, c + HILL.wide);
       for (let d = Math.ceil(a / 6) * 6; d + 3 <= b; d += 6) {
         const ra = roadAt(e, d), rb = roadAt(e, d + 3);
-        if (Math.min(ra.k, rb.k) < 0.85) continue;
+        if (Math.min(ra.k, rb.k) < 0.85 || (future && d + 3 > c - HILL_BODY.deep && d < c + HILL_BODY.deep)) continue;
         const l0 = sg * ra.off, l1 = sg * rb.off;
         flat(mk, W(d, l0 - sg * 0.06, 0.014), W(d, l0 + sg * 0.06, 0.014), W(d + 3, l1 + sg * 0.06, 0.014), W(d + 3, l1 - sg * 0.06, 0.014), [Z, Z, Z, Z]);
       }
@@ -714,6 +741,7 @@ export class NroadScenery {
     for (let r = 0; r + 1 < rows.length; r++) {
       const A = rows[r], B = rows[r + 1];
       const xA = Math.abs(A.s - c), xB = Math.abs(B.s - c);
+      if (under(A.s, B.s)) continue;
       for (const [i, end] of [[0, HILL_RAIL.innerEnd], [1, HILL.wide]]) {
         if (xA > end || xB > end) continue;
         for (const sg of [1, -1]) {
@@ -724,7 +752,7 @@ export class NroadScenery {
     }
     for (let s = Math.ceil(s0 / 8) * 8; s < s1; s += 8) {
       const x = Math.abs(s - c);
-      if (x > HILL.wide) continue;
+      if (x > HILL.wide || under(s)) continue;
       const q = e.line.sample(s, {}), [inn, out] = hillRails(x, N_FIELD_OUT), y = e.roadY(s);
       for (const sg of [1, -1]) for (const [l, end] of [[inn, HILL_RAIL.innerEnd], [out, HILL.wide]]) {
         if (x > end) continue;
@@ -740,7 +768,7 @@ export class NroadScenery {
     };
     for (const dir of [1, -1]) for (let x = 20; x <= 195; x += 25) {
       const s = c + dir * x;
-      if (s < s0 || s >= s1) continue;
+      if (s < s0 || s >= s1 || under(s)) continue;
       arrow(s, dir, dir * roadAt(e, s).lane1);
     }
   }
@@ -759,6 +787,7 @@ export class NroadScenery {
       if (Math.min(e.ditchK(s), e.ditchK(s + len)) < 0.6) continue;
       // (F-48 nroad C: at the hill they stand only in the planted middle between the two roads)
       if (hill && (Math.abs(s - hill.c) > 244 || Math.abs(s + len - hill.c) > 244)) continue;
+      if (hill && s < hill.c + HILL_BODY.deep + 2 && s + len > hill.c - HILL_BODY.deep - 2) continue; // (and not in the hill itself)
       for (const sg of [1, -1]) {
         if (Math.min(fieldLimit(e, s, sg), fieldLimit(e, s + len, sg)) < lat + w) continue;
         const seed = (e.seed ^ Math.imul(k * 2 + (sg > 0 ? 1 : 0) + 5, 0x9e3779b1)) >>> 0;
@@ -824,13 +853,23 @@ export class NroadScenery {
   plant(part, e, i, s0, s1, rng) {
     const { trees } = part;
     const C = e.C, future = this.future(e);
+    // (F-48: where the hill, its water and its walkway stand)
+    const hill = future ? hillOf(e) : null, face = hill ? hillFace(e) : 1;
+    const taken = (s, lat, r) => !!hill && hillTakes(face * lat, -face * (s - hill.c), r);
+    // (where the road lies split round the hill, in either look, the rows stand outside it)
+    const split = hillOf(e), clear = (s) => {
+      const rd = split && Math.abs(s - split.c) < HILL.wide ? roadAt(e, s) : null;
+      return rd && rd.k > 0 ? rd.off + rd.w + 2 : 0;
+    };
     const add = (s, lat, kind, scale, shade = 1) => {
+      if (Math.abs(lat) < clear(s)) return;
       if (future) {
         if (kind === 'reed') return;
         if (kind === 'ash') scale *= 0.8; // (an oak where a slim tree stood)
         kind = roundKind(kind);
       }
       if (s < 0 || s > e.L || Math.abs(lat) > Math.min(fieldLimit(e, s, Math.sign(lat)), N_FIELD_OUT) - 3) return;
+      if (taken(s, lat, 3)) return;
       const q = e.line.sample(s, {});
       trees.push({ x: q.x + q.nx * lat, z: q.z + q.nz * lat, y: e.groundY(s, lat) - 0.03, kind, scale, shade, rot: rng() * 6.28 });
     };
@@ -843,7 +882,7 @@ export class NroadScenery {
       const kind = hash01(e.id, 83) < 0.45 ? 'poplar' : hash01(e.id, 84) < 0.5 ? 'oak' : 'ash';
       const row = r < 0.32;
       for (let s = Math.ceil(s0 / 8) * 8; s < s1; s += 8) {
-        const out = beside(s) ? past : C.ditch[3];
+        const out = Math.max(beside(s) ? past : C.ditch[3], clear(s), clear(s + 8));
         if (side && side.sg === sg && (Math.abs(s - side.s0 + PARALLEL.turn) < 5 || Math.abs(s - side.s1 - PARALLEL.turn) < 5)) continue; // (its corner)
         if (covered(e, s) && future) {
           // (broad crowns close the row three in four, with a bush under the gap; the planters' green stands before it)
@@ -854,13 +893,13 @@ export class NroadScenery {
           add(s + 3 + rng() * 2, sg * (out + 5.5 + rng() * 2), rng() < 0.5 ? 'ash' : 'bush', 0.8 + rng() * 0.4, 0.92);
           add(s + 5, sg * (out + 1.4 + rng()), 'bush', 0.9 + rng() * 0.4);
         } else if (row && (s / 8) % 2 === 0) add(s, sg * (out + 2.4), kind, 0.8 + rng() * 0.25);
-        else if (r > 0.8 && rng() < 0.5) add(s + rng() * 5, sg * (C.ditch[3] + 0.6), 'reed', 0.7 + rng() * 0.5);
+        else if (r > 0.8 && rng() < 0.5) add(s + rng() * 5, sg * (out + 0.6), 'reed', 0.7 + rng() * 0.5);
       }
       const mid = (s0 + s1) / 2;
       if (mid < 200 || mid > e.L - 200 || e.rootD(mid) < fieldFar(e)) continue;
       if (hash01(e.id * 59 + i, sg > 0 ? 85 : 86) < 0.16) {
         const lat = sg * (52 + rng() * 45);
-        this.sc.farm(mid, lat, rng, null, part.bucket, (s, l, k, sc) => add(s, l, k, sc), e.line, part.ox, part.oz);
+        if (!taken(mid, lat, 40)) this.sc.farm(mid, lat, rng, null, part.bucket, (s, l, k, sc) => add(s, l, k, sc), e.line, part.ox, part.oz);
       } else if (rng() < 0.6) {
         const lat = sg * (80 + rng() * 95), n = 4 + Math.floor(rng() * 9);
         for (let k = 0; k < n; k++) add(s0 + 20 + k * 9 + rng() * 5, lat + (rng() - 0.5) * 9, rng() < 0.6 ? 'oak' : 'ash', 0.75 + rng() * 0.45, 0.93);
@@ -935,4 +974,4 @@ export class NroadScenery {
     return this.finish(part);
   }
 }
-const _t = {}, _p = {};
+const _t = {}, _p = {}, NONE = { at: [], hill: null };

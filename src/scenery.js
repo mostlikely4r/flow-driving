@@ -46,6 +46,7 @@ import { landRow, rowH, landH, estatesNear, ditchS, parcelAt, parcelHash } from 
 import { plantsFor, onEstate } from './planting.js';
 import { TreeField } from './trees.js';
 import { partAt, worldAt, tunnelAt, nearTunnel, toPortal, railLatAt, inFarLand, TUNNEL } from './tunnel.js';
+import { futureHillMaterials, futureHillNight } from './futureHill.js';
 import { tunnelMaterials, buildTube, buildApproach, TUNNEL_RECEIVE, TUNNEL_CAST } from './tunnelScenery.js';
 import { landmarksNear, relicsNear } from './landmarks.js';
 import { landmarkMaterials, landmarkNight, buildLandmark } from './landmarkScenery.js';
@@ -251,7 +252,10 @@ export class Scenery {
       a.userData.dry = a.color.clone();
       a.userData.wet = a.color.clone().multiply(new THREE.Color(0x8a8c90));
     }
-    if (CONFIG.tunnels) tunnelMaterials(M);
+    if (CONFIG.tunnels) {
+      tunnelMaterials(M);
+      futureHillMaterials(M);
+    }
     // colours the world switch tints (the tint is a multiply on the material)
     this.baseTint = { grass: M.grass.color.getHex(), land: M.land.color.getHex(), lamp: M.lampHead.emissive.getHex() };
     this.makeWarmKit();
@@ -275,6 +279,18 @@ export class Scenery {
     quad(this.M.grass);
     const plate = TX.afritbakenTexture(1);
     quad(new THREE.MeshStandardMaterial({ map: plate, roughness: 0.55, emissive: 0xffffff, emissiveMap: plate, emissiveIntensity: 0, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    if (this.M.hillPane) { // (the hill on the N-road: its glass, and who walks there)
+      quad(this.M.hillPane);
+      for (const tint of [true, false]) {
+        const geo = new THREE.PlaneGeometry(1, 1), im = new THREE.InstancedMesh(geo, this.M.hillPlain, 1);
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
+        if (tint) im.setColorAt(0, new THREE.Color(1, 1, 1));
+        im.receiveShadow = true;
+        im.layers.set(WARM_KIT_LAYER);
+        im.frustumCulled = false;
+        g.add(im);
+      }
+    }
     this.scene.add(g);
   }
 
@@ -338,6 +354,7 @@ export class Scenery {
     M.marking.emissiveIntensity = night ? 0.015 : 0;
     M.reflector.emissiveIntensity = night ? 0.5 : dusk ? 0.1 : 0;
     M.windowLit.emissiveIntensity = night ? 2.2 : dusk ? 1.2 : 0;
+    futureHillNight(M, mode);
     M.lampHead.emissiveIntensity = night ? 9 : dusk ? 4 : 0;
     M.pool.visible = night || dusk;
     M.pool.opacity = night ? 0.17 : 0.07;

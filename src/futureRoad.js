@@ -22,6 +22,14 @@ export const HILL = {
 
 /** The guardrails either side of one direction's road, `x` metres from the middle (m, either side of 0). */
 export const HILL_RAIL = { inner: 6.25, outer: 14.65, innerEnd: 250 };
+/** The hill itself: from its middle to its front, and over how many metres its sound and light close in (m). */
+export const HILL_BODY = { deep: 30, fadeM: 10 };
+
+/** How far you are inside the hill at s: 0 outside and at its front, 1 from 10 m in. */
+export function insideHill(edge, s) {
+  const h = hillOf(edge);
+  return h ? clamp((HILL_BODY.deep - Math.abs(s - h.c)) / HILL_BODY.fadeM, 0, 1) : 0;
+}
 
 /**
  * The hill on `edge`: { c } or null, kept on the edge. Only a far N-80 edge has one: a

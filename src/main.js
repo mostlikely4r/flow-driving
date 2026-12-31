@@ -45,6 +45,7 @@ import { createWipers } from './wipers.js';
 import { TUNNEL, tunnelAt, otherWorld, farLimit } from './tunnel.js';
 import { junction } from './junctions.js';
 import { TunnelView } from './tunnelView.js';
+import { HillLight } from './hillLight.js';
 import { AirlinerView } from './farAirlinerView.js';
 import { bindSim, applyTimeSim, applyWeatherSim, stepSim, advanceDrive, applyDrivePress, holdFlash, drainEvents, playerLimit, makeRoute, motorwayS, placeOnNroad, classLimit } from './session.js';
 
@@ -710,6 +711,7 @@ function applyTime(home = homeMode) {
 }
 let dashT = 0; // until the dash is drawn again
 let tunnelView = null; // (made below, once there is a world to look at)
+let hillLight = null; // F-48: the light in the hill on the far land's N-road
 let airliner = null, airHeard = null; // F-48 slice 4
 applyTime(CONFIG.timeOfDay);
 
@@ -790,6 +792,7 @@ if (CONFIG.tunnels) {
   });
   scenery.convoys.shows = view.shows = crashView.shows = tunnelView.shows;
   if (tunnelView.place(player.s)) applyLook();
+  if (nroads) hillLight = new HillLight({ scene, renderer, env, cabins: [cabin, farCabin.group] });
   airliner = new AirlinerView({ scene, road, always: TUNNEL_START != null, keep: !REPLAY });
 }
 
@@ -1491,6 +1494,7 @@ function frame(now) {
   const away = !!(sim.net && sim.net.away);
   if (tunnelView && !away && tunnelView.place(player.s)) applyLook();
   const inTube = !!tunnelView && !away && !!tunnelAt(player.s);
+  const inHill = hillLight && sim.net ? nroads.inHill(sim.net.at, player.s) : 0; // F-48: 0 to 1, in the hill on an N-road
   const night = mode !== 'day' || inTube; // (lamps on)
   const lights = player.lightsOn || inTube;
   // the body on its springs (player.body: pedals, the ground, a knock)
@@ -1612,6 +1616,7 @@ function frame(now) {
     tunnelView.update(paused ? 0 : dt, camera, mode);
     tunnelView.warmNext();
   }
+  if (hillLight) hillLight.update(inHill, inHill && nroads.hillAt(sim.net.at), player.yaw);
   ground.position.x = Math.round(player.x / 400) * 400;
   ground.position.z = Math.round(player.z / 400) * 400;
   updateScenery(1);
@@ -1646,7 +1651,7 @@ function frame(now) {
     }
     near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, 6);
-    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, off: player.engineOff, tube: inTube ? 1 : 0, rain: lookRain() && !inTube }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
+    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, off: player.engineOff, tube: inTube ? 1 : inHill, rain: lookRain() && !inTube }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
     const vx = Math.sin(player.yaw) * player.v, vz = Math.cos(player.yaw) * player.v;
     audio.updateTrains(paused ? [] : trains.seen().map((t) => ({ ...trainHeard(t, camWorld.x, camWorld.z, vx, vz), id: t.id })), VIEWS[viewIdx] === 'cockpit');
     audio.updateAir(paused ? null : airHeard, VIEWS[viewIdx] === 'cockpit');

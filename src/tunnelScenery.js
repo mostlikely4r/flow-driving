@@ -452,10 +452,10 @@ export function buildShip(M) {
 
 // ------------------------------------------------------------------ the hill
 const FL = 3.3, SET = 5, COL = 7.5, HALF = 20; // a floor, its terrace, a home's width; homes either side
-const CONCRETE = [[0.72, 0.68, 0.6], [0.66, 0.63, 0.57], [0.76, 0.7, 0.6], [0.6, 0.58, 0.53], [0.7, 0.62, 0.53]];
-const GREENS = [[0.1, 0.17, 0.045], [0.15, 0.22, 0.06], [0.07, 0.13, 0.04], [0.2, 0.24, 0.07], [0.12, 0.2, 0.08]];
-const CLOTH = [[0.75, 0.74, 0.7], [0.7, 0.2, 0.12], [0.12, 0.28, 0.5], [0.8, 0.6, 0.2], [0.35, 0.5, 0.35], [0.8, 0.45, 0.4], [0.2, 0.2, 0.24]];
-const AWNING = [[0.75, 0.36, 0.14], [0.72, 0.6, 0.35], [0.2, 0.38, 0.32], [0.6, 0.16, 0.12], [0.78, 0.74, 0.66]];
+export const CONCRETE = [[0.72, 0.68, 0.6], [0.66, 0.63, 0.57], [0.76, 0.7, 0.6], [0.6, 0.58, 0.53], [0.7, 0.62, 0.53]];
+export const GREENS = [[0.1, 0.17, 0.045], [0.15, 0.22, 0.06], [0.07, 0.13, 0.04], [0.2, 0.24, 0.07], [0.12, 0.2, 0.08]];
+export const CLOTH = [[0.75, 0.74, 0.7], [0.7, 0.2, 0.12], [0.12, 0.28, 0.5], [0.8, 0.6, 0.2], [0.35, 0.5, 0.35], [0.8, 0.45, 0.4], [0.2, 0.2, 0.24]];
+export const AWNING = [[0.75, 0.36, 0.14], [0.72, 0.6, 0.35], [0.2, 0.38, 0.32], [0.6, 0.16, 0.12], [0.78, 0.74, 0.66]];
 
 /**
  * The hill people live on, in its portal's frame: homes in rough terraces up to about 70 m, a glass
@@ -605,7 +605,7 @@ export function buildHill(M, seed) {
 }
 
 /** A bicycle on its stand, about 90 triangles, along x. */
-function bike(P, x, y, z, c) {
+export function bike(P, x, y, z, c) {
   const b = P.of('hillPlain'), D = [0.05, 0.05, 0.055];
   for (const dx of [-0.53, 0.53]) b.addGeo(new THREE.TorusGeometry(0.33, 0.025, 3, 10), new THREE.Matrix4().setPosition(x + dx, y + 0.35, z), D);
   const bar = (x0, y0, x1, y1, w = 0.035) => {
