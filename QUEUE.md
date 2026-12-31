@@ -23,7 +23,7 @@ Strong: judged by eye and ear.
 Strong: a large building with people, judged by eye, within a tight triangle budget.
 
 ## Q-81 · Riding the guideway, build B: the ride · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-80, Q-78
 - backlog: F-89
