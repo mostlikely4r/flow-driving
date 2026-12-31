@@ -11,15 +11,16 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 
 `npm run dev`, menu, "Start on the guideway". Ten minutes as a pause screen, hands off, then the way off to the hill, and through it. Does the gatehouse fit your photo, is the hum pleasant, and does the wandering gaze feel calm? (Menu: "Look around on the guideway".)
 
+## Passed
+
 ## P-42 · The skies of the far land
 - from: Q-90
 - plan: docs/specs/F-48-far-skies-and-hills.md
 - added: 2026-12-31
 - demo: far-skies
+- passed: 2026-12-31
 
 Menu, "Start in the far land", press N through the hours, dry and with Rain on in the menu, then once through the tunnel at night. Is each one a place you would stop for? (The rainbow comes every 2 to 4 minutes in the rain, opposite the sun.)
-
-## Passed
 
 ## P-43 · The hills and cloud shadows of the far land
 - from: Q-91
@@ -106,12 +107,3 @@ vehicles). Follow it through: is it the same one on the other side? Passing one 
 - passed: 2026-12-30
 
 `npm run dev -- --open "/?tunnel=exit"`, take the exit, drive to the first roundabout and back. The N-road still looks like today's (B changes that); its cars, the roundabout's and the exit's are the future's, and with F9 turned round they are today's. Does the exit read well at a glance, and does the guideway passing under the bridge look right?
-
-## P-32 · A car that turns on its wheels
-- from: Q-75
-- added: 2026-12-30
-- demo: steering
-- passed: 2026-12-30
-
-`npm run dev -- --open "/?scenario=nroad"`, with the arrow keys. Turn round in the road, take a roundabout, then change lanes on the motorway. Look from outside (V) too.
-Does the nose swing in with the tail following, or does it still drift? Is the wheel too slow now, or too quick? Is the lean too much from the driver's seat?

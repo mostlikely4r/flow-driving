@@ -4,6 +4,15 @@
 
 ## Passed
 
+## P-32 · A car that turns on its wheels
+- from: Q-75
+- added: 2026-12-30
+- demo: steering
+- passed: 2026-12-30
+
+`npm run dev -- --open "/?scenario=nroad"`, with the arrow keys. Turn round in the road, take a roundabout, then change lanes on the motorway. Look from outside (V) too.
+Does the nose swing in with the tail following, or does it still drift? Is the wheel too slow now, or too quick? Is the lean too much from the driver's seat?
+
 ## P-30 · The airliner over the hill, and what stayed old
 - from: Q-65
 - plan: docs/specs/F-48-tunnel.md
