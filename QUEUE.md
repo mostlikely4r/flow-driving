@@ -42,7 +42,7 @@ Strong: new shader work, judged by eye.
 Strong: judged by eye, and what it costs per frame is still unknown.
 
 ## Q-88 · The tunnel to the future: every hour and all weather there · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: F-48
 - plan: docs/specs/F-48-tunnel.md
