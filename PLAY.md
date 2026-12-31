@@ -3,16 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-44 · The high land to look at
 - from: Q-96
 - plan: docs/specs/F-48-high-land.md
 - added: 2026-12-31
 - blocks: yes
 - demo: high-road
+- passed: 2026-12-31
 
 Menu, "High land (try-out)" on, "Start in the far land", leave at the junction by the right-hand road. Drive over the first hill to the viewpoint (3.5 km, the blue P sign), then follow the two white peaks on the direction signs to the pass (31 km). Do the climb and the bends feel good in the hands? Are the hills high enough, and the bends tight enough? Is the pass a treat or a chore?
-
-## Passed
 
 ## P-41 · The guideway as a pause screen
 - from: Q-84
@@ -98,13 +99,3 @@ Menu, "Start in the far land" by day, drive to the N-road, then "Start on the gu
 
 `npm run dev -- --open "/?tunnel=exit"`, take the exit and drive past the first roundabout. Does it feel like the same country, later?
 Do the planters make the road feel narrow, or calm? Can you read the lines, the brake lights and the limit signs as easily as on asphalt?
-
-## P-34 · The camper, in both worlds
-- from: Q-74
-- plan: docs/specs/F-48-freight.md
-- added: 2026-12-30
-- demo: camper
-- passed: 2026-12-30
-
-`npm run dev`, menu, "Start before the tunnel": look for a white camper with two bicycles on the back (about 1 in 100
-vehicles). Follow it through: is it the same one on the other side? Passing one in the far land, do you see who it is?
