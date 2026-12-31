@@ -26,6 +26,41 @@ export class Hud {
     this.lastToast = new Map();
     this.fpsAcc = 0;
     this.fpsN = 0;
+    // F-89 C.8: the ride bar (mockup F-89-guideway.html, section 1)
+    this.rideEl = $('ride');
+    this.rideFill = this.rideEl.querySelector('.fill');
+    this.rideNum = this.rideEl.querySelector('.num');
+    this.rideTitle = $('ridetitle');
+    this.rideSub = $('ridesub');
+    this.rideWays = [$('rideway0'), $('rideway1')];
+  }
+
+  /** F-89 C.8: the ride bar in the state `rideHud()` gave (null: hidden). */
+  ride(state) {
+    const el = this.rideEl;
+    if (!state) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    el.classList.toggle('yours', !!state.yours);
+    const f = Math.max(0, Math.min(1, state.frac || 0));
+    this.rideFill.setAttribute('stroke-dasharray', `${(f * 119.4).toFixed(1)} 200`);
+    const num = state.num || '', title = state.title || '', sub = state.sub || '';
+    if (this.rideNum.textContent !== num) this.rideNum.textContent = num;
+    if (this.rideTitle.textContent !== title) this.rideTitle.textContent = title;
+    if (this.rideSub.textContent !== sub) this.rideSub.textContent = sub;
+    const ways = state.ways || [];
+    for (let i = 0; i < 2; i++) {
+      const w = ways[i], wEl = this.rideWays[i];
+      if (!w) {
+        if (wEl.style.display !== 'none') wEl.style.display = 'none';
+        continue;
+      }
+      if (wEl.style.display === 'none') wEl.style.display = '';
+      if (wEl.textContent !== w.label) wEl.textContent = w.label;
+      wEl.classList.toggle('on', !!w.on);
+    }
   }
 
   toast(text, kind = 'info', ms = 2600) {

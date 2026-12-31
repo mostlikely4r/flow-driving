@@ -120,6 +120,20 @@
       button.primary { background: #1f6a3a; border-color: #2c8a50; }
       .note { color: #6f7b86; font-size: 12px; margin-top: 8px; }
 
+      /* F-89 C.8: the ride bar (mockup F-89-guideway.html, section 1) */
+      #ride{position:fixed;left:50%;top:20px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 18px;border-radius:12px;background:#12171ce6;color:#e8edf2;font:16px system-ui,sans-serif;pointer-events:none;z-index:6;white-space:nowrap}
+      #ride.hidden{display:none}
+      #ride svg{width:46px;height:46px;flex:none}
+      #ride .track{fill:none;stroke:#39424c;stroke-width:5}
+      #ride .fill{fill:none;stroke:#5b9dff;stroke-width:5;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%}
+      #ride.yours .fill{stroke:#ffb63d}
+      #ride .num{fill:#e8edf2;font:700 17px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+      #ride b{display:block;font-weight:600}
+      #ride small{display:block;color:#a9b4be;font-size:14px;font-variant-numeric:tabular-nums}
+      #ride .way{padding:5px 11px;border-radius:8px;border:1px solid #39424c;color:#c7d0d8;font-size:15px}
+      #ride .way.on{background:#1f4f8f;border-color:#5b9dff;color:#eef4fa}
+      #ride .ways{display:contents}
+      @media (max-width:480px){#ride{flex-wrap:wrap;justify-content:center;width:290px}}
       /* persona viewer (F-35) */
       #cast { position: fixed; inset: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 20px; z-index: 12; pointer-events: none; }
       #cast .rail { position: relative; inset: auto; width: 268px; max-height: calc(100vh - 40px); overflow: auto; pointer-events: auto; }
@@ -207,6 +221,11 @@
       </div>
     </div>
 
+    <div id="ride" class="hidden">
+      <svg viewBox="0 0 46 46"><circle class="track" cx="23" cy="23" r="19"/><circle class="fill" cx="23" cy="23" r="19" stroke-dasharray="0 200"/><text class="num" x="23" y="24"></text></svg>
+      <span><b id="ridetitle"></b><small id="ridesub"></small></span>
+      <span class="ways"><span class="way" id="rideway0"></span><span class="way" id="rideway1"></span></span>
+    </div>
     <div id="topleft"><span id="viewname"></span> · <span id="fps"></span> · <span id="clock">H = help</span></div>
 
     <div id="hud">
@@ -291,6 +310,7 @@
       <div class="btns">
         <button id="btnresume" class="primary">Resume (Esc)</button>
         <button id="btntunnel" class="hidden">Start before the tunnel</button>
+        <button id="btnguide" class="hidden">Start on the guideway</button>
         <button id="btncastmenu">Meet the cast (C)</button>
         <button id="btnend" class="hidden">End drive…</button>
         <button id="btnrestart">Restart</button>

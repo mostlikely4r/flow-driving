@@ -1925,7 +1925,10 @@ Built 2026-12-30, build A (Q-80): the track as numbers and lines, `src/guideway.
 `npm run guidetest` measuring its seven rules over five seeds.
 Built 2026-12-31, build B (Q-81): the arm to a gatehouse, the take-over, the ride (`src/ride.js`), the way offs back to an
 N-road (one in three to the motorway), the lay-by and the bot riding along; `guidetest` part B drives it for two hours.
-Builds C to E remain.
+Built 2026-12-31, build C (Q-82): the view of the guideway and the far land around it (`src/guidewayView.js`), the `#ride` bar
+with states a–h and beeps, a shift moving the view in one frame, the lay-by's asphalt and P sign, the "Start on the guideway"
+button, and `npm run guideshots` checking C1–C6. Stopped for the user to try (P-39).
+Builds D and E remain.
 
 ## F-90 · The real A12 as a yardstick
 - status: idea

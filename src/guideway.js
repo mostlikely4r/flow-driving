@@ -11,6 +11,21 @@ export const GW = {
   decide: 500, noseGap: 4.6, // m before a node your choice is fixed; the two decks part where their middles are this far apart
 };
 
+/** Made-up places for the tracks' branches: the same list the N-roads use for their villages. */
+export const PLACES = [
+  'Oudelande', 'Westerbroek', 'Lagewaard', 'Hoogveen', 'Nieuwerdijk', 'Zandkamp', 'Moerwijk', 'Elzendorp', 'Kerkwetering',
+  'Bovenmeer', 'Sluisoord', 'Weidehaven', 'Rietkerk', 'Achterdijk', 'Molenhoek', 'Broekhuizerdijk', 'Vlietzicht', 'Dorrewold',
+];
+/** F-89 C: the name of a track arm (a split's branch, or an `on` arm's sign). */
+export const placeOf = (seed) => PLACES[Math.floor(hash01(seed >>> 0, 617) * PLACES.length)];
+/** The two names of a split's branches: always two different places, by its node's seed. */
+export function splitPlaces(seed) {
+  const n = PLACES.length;
+  const a = Math.floor(hash01(seed >>> 0, 617) * n);
+  const b = (a + 1 + Math.floor(hash01(seed >>> 0, 618) * (n - 1))) % n;
+  return [PLACES[a], PLACES[b]];
+}
+
 const step2 = (x) => Math.max(ROAD_STEP, Math.round(x / ROAD_STEP) * ROAD_STEP);
 const ROAD_H = 0.1 + GW.free + GW.deckT; // the top a road below needs (5.2 m)
 const CANAL_H = 3.4; // the top a canal below needs

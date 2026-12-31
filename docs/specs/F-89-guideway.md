@@ -1,6 +1,6 @@
 # F-89: riding the guideway (spec)
 
-Date: 2026-12-30. Status: building: A (Q-80) and B (Q-81) built; C (Q-82), then a stop for the user, D (Q-83), E (Q-84). Backlog: F-89.
+Date: 2026-12-30. Status: building: A (Q-80), B (Q-81) and C (Q-82) built, stopped for the user (P-39); then D (Q-83), E (Q-84). Backlog: F-89.
 Part of the far land of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. Builds on [F-48-nroad-and-hill.md](F-48-nroad-and-hill.md).
 Screen states and shapes: [mockups/F-89-guideway.html](../../mockups/F-89-guideway.html).
 
@@ -319,6 +319,46 @@ The plainest version that can be judged as a ride. The gatehouse, pillars and la
 | C4 | A shift cannot be seen | the still of the frame before and after: at most 1% of pixels differ by more than 8 levels |
 | C5 | Budget | riding: at most 500 draw calls and 0.8 M triangles; after 30 minutes the same as after 3, and `renderer.info.memory` too; no frame over 100 ms |
 | C6 | F9 | the ride goes on, nothing falls away |
+
+*Built 2026-12-31 (Q-82).* `src/guidewayView.js` (new), `src/ride.js` (`rideHud`), `src/guideway.js` (`PLACES`, `placeOf`, `splitPlaces`),
+`src/scenery.js` (a shift for the grass patchwork), `src/nroadScenery.js` (`directionTex` exported, the lay-by, `shift`), `src/hud.js`
+(`ride`), `src/main.js` (the view, `Hud.ride` and the beeps, `shiftViews`, "Start on the guideway", debug hooks), `index.html` (the
+bar's CSS and markup, the button), `tools/guideshots.js` (`npm run guideshots`). What differs from this plan:
+
+- **Merged decks** (a node, a join, the gatehouse's second track): one slab from the outer kerb of one track to the outer kerb of the
+  other up to the nose; the second track's red lane and charge rail are drawn only where the two lanes are 3.5 m apart or more, so no
+  surface lies twice in one plane. The join's own deck starts at the join coordinate of the merged deck's last row (`ji.dB`), so the
+  seam has no slit.
+- **The gatehouse at the start of a way-off N-road** stands over the 12 m *before* the road's s 0, on the track side (negative s), so
+  the car comes out onto the road ahead at once. Both gatehouses are plain blue boxes (`building` vertex colours) with blue gabled
+  roof prisms, dark inner walls, ceiling, floor and back; a second track leaves the left opening 0.35 rad away, 1,000 m long, ending
+  behind trees.
+- **Signs** are 2.4 × 1.8 m boards on a post beside the track at 2,000 and 1,000 m before a node (far style, by `directionTex`).
+  Split branch names come from `splitPlaces(node.seed)` (always two different places) in signs and bar; the `on` arm uses
+  `placeOf(edge.seed)`.
+- **The bar** (`rideHud(net, p)`): `frac` = s / (L − decide) on the edge before a node; state e also names staying on or left/right;
+  state g lasts 3 s after the gatehouse (`net.gateAt`); the beeps (880 at the count's start and at 3, 2, 1; 1250 when it is yours)
+  are played in `main.js` from the bar's state. `Hud.ride` keeps two `.way` spans and hides the unused one (one CSS line
+  `#ride .ways{display:contents}` for the wrapper).
+- **Lay-by** (drawn in `nroadScenery.buildChunk`, `layby`): pale concrete from the road's edge to `bayOuter` at road level, an outer
+  white line, a bank down to the field, a P sign at s 245; reflector posts move outside the bay. No planters or water stand there
+  because `ditchK` is 0 near a gate.
+- **A shift** moves the `guidewayView` and `nroadScenery` parts, their trees in `TreeField`, and every vehicle's `vis.wheels` (and
+  trailer axle) by the same `(dx, dz)` in the same frame. The grass patchwork (a world-position shader) takes a `uGrassShift`
+  uniform and the far ground plane's texture offset follows `worldShift`, so no world-laid pattern jumps; spray and streaks are
+  rebuilt each frame.
+- **`tools/guideshots.js`** (`npm run guideshots`): stills of states a–h at 1280 and 390 px; gatehouse, nose, join, over a road and
+  lay-by from 20 m up; the C1–C6 checks. C5 soaks 3 and 30 minutes through `__game.fastRide` (no rendering between); C4 shifts the
+  frozen car by (12345.67, −9876.54) and compares the two stills with its own PNG reader. New debug hooks in `__game`: `free`,
+  `fastRide`, `holdRide`/`releaseRide`, `topAt`, `bankAt`, `playerVis`, `hud`, `guidewayView`.
+- **C3** measures the car's four wheel contact points from `playerVis` against the deck (top + 0.02 red lane, banked): worst 2.95 cm
+  (its springs on the track), over 39 banked and 19 rising frames.
+- **Old gateways are let go** (review): `guidewayView` keeps only the gatehouses the current frame needs; `gateInfoCache`,
+  `pending` and `last` are pruned each update, so nothing grows over a long ride (`guideshots` checks both stay at most 4).
+
+Full check, first time: `npm run build` 4 s, `npm run guideshots` 47 s, `simtest` 10 s, `personas` 2 s, `moments` 2 s,
+`bottest` 15 s, `worldtest` 10 s, `junction` 38 s, `nroads` 17 s, `tunneltest` 81 s, `guidetest` 32 s; all eight headless tools
+same to the digit (parallel seed lines in `tunneltest` are only reordered).
 
 **Try it:** menu, "Start on the guideway". Let go. Stay on for at least five minutes, then press E and get off; once let the count run out without touching anything. Is it calm or dull? Is the take-over clear? Is 200 right?
 ***Stop here for the user to try: the answer changes what comes next.***

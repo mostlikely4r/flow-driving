@@ -1066,6 +1066,7 @@ export class NroadNet {
     this.ride = null; // F-89: the guideway's ride, when you are on the track
     this.rides = 0; // ...how many times you have gone onto it
     this.auto = null; // F-89 B.5: the system has the wheel after a gatehouse: { edge, bay }
+    this.gateAt = -Infinity; // F-89 C.8: the net's time when you came off the track at a gatehouse
     this.inputAt = -Infinity; // the last time your hands were on the wheel or a pedal
     this.shifted = null; // F-89 B.4: { dx, dz } the world moved by, for one frame
     // F-89 B.3.2: what the sim's traffic is while you ride: nothing, made once and never stepped

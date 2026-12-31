@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-39 · Riding the guideway
+- from: Q-82
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-31
+- blocks: yes
+
+`npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go. Stay on for at least five minutes, then press E and get off; once let the count run out without touching anything. Is it calm or dull? Is the take-over clear? Is 200 right?
+
 ## P-38 · The hill you drive through
 - from: Q-79
 - plan: docs/specs/F-48-nroad-and-hill.md

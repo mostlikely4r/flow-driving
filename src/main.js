@@ -18,6 +18,9 @@ import { CrashView } from './crashView.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
+import { GuidewayView } from './guidewayView.js';
+import { rideHud } from './ride.js';
+import { topAt, bankAt } from './guideway.js';
 import { Rails, RailTraffic, bindRails, heard as trainHeard, plannedKind } from './rail.js';
 import { RailView } from './railScenery.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
@@ -112,8 +115,19 @@ if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '
 // ?rail=freight: at night, before the first one where a freight train is planned)
 const RAIL_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('rail');
 if (RAIL_START) CONFIG.timeOfDay = ['day', 'grey', 'night'].find((t) => t === PARAMS.get('rail')) || (PARAMS.get('rail') === 'freight' ? 'night' : 'dusk');
-// F-89: ?guide=1 (dev) starts you on the arm to the first gatehouse of the far junction, at 80
-const GUIDE_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('guide');
+// F-89: ?guide=1 (dev) or the menu's note starts you on the arm to the first gatehouse of the far
+// junction, at 80 (the button works everywhere the tunnels do)
+const GUIDE_START = (() => {
+  if (REPLAY || SCENARIO) return false;
+  let asked = PARAMS.has('guide');
+  try {
+    if (sessionStorage.getItem('flow.guide')) asked = true;
+    sessionStorage.removeItem('flow.guide');
+  } catch {
+    /* no storage, no note */
+  }
+  return asked;
+})();
 // The closure rolls are Math.random in free play, but a replay must reproduce:
 // the runner seeds them from the same number.
 const SIM_RNG = REPLAY ? mulberry32(REPLAY.seed + 3) : Math.random;
@@ -622,6 +636,7 @@ rails.way = () => (sim.net ? sim.net.way.salt : 0); // (F-31: an N-road can brin
 let debriefOpen = false;
 // F-31: the N-roads, drawn beside the motorway's own chunks
 const nroads = CONFIG.nroads ? new NroadScenery(scene, scenery) : null;
+const guidewayView = CONFIG.nroads && CONFIG.tunnels ? new GuidewayView(scene, scenery) : null; // F-89 C
 let clearOf = null; // the net scenery.keepClear is for
 /** The motorway's land keeps off the N-roads: before any of it is built. */
 function clearNroads() {
@@ -634,6 +649,7 @@ function updateScenery(budget) {
   if (net && net.asleep) scenery.sleep();
   else scenery.update(sim ? motorwayS(sim) : player.s, budget);
   if (net && nroads) nroads.update(net, player, sim.rings, budget);
+  if (net && guidewayView) guidewayView.update(net, player, budget);
 }
 let calmPick = 0;
 const overlay = new Overlay(document.getElementById('overlay'));
@@ -668,6 +684,9 @@ let chaseYaw = player.yaw;
 let time = 0;
 let lastBlink = false;
 let lastRoll = 0;
+let rideBeep = ''; // F-89 C.8: the last ride bar state, for the beeps
+let rideHeld = false, rideOverride = null; // tools: show one state of the ride bar (C1)
+const worldShift = { x: 0, z: 0 }; // F-89 C.9: the sum of every shift the view has taken, for world-laid patterns
 let mode = null;
 
 // N walks these in order; 'grey' (F-64) is the dry overcast day, which is the
@@ -885,6 +904,16 @@ if (CONFIG.tunnels) {
   b.onclick = () => {
     try {
       sessionStorage.setItem('flow.tunnel', '1');
+    } catch {
+      /* then it is a plain restart */
+    }
+    location.reload();
+  };
+  const bg = document.getElementById('btnguide');
+  bg.classList.remove('hidden');
+  bg.onclick = () => {
+    try {
+      sessionStorage.setItem('flow.guide', '1');
     } catch {
       /* then it is a plain restart */
     }
@@ -1327,8 +1356,19 @@ function blinkPhase() {
 // ---------------------------------------------------------------- camera update
 const _v3 = new THREE.Vector3();
 const _fogCol = new THREE.Color();
+let freeCam = null; // tools: a camera of our own (F-89 C checks, stills from 20 m up)
 function updateCamera(dt, pad) {
   const v = VIEWS[viewIdx];
+  if (freeCam) {
+    if (camera.parent !== scene) scene.add(camera);
+    camera.position.set(freeCam.x, freeCam.y, freeCam.z);
+    camera.rotation.set(freeCam.pitch ?? -Math.PI / 2, (freeCam.h ?? 0) + Math.PI, 0, 'YXZ');
+    camera.near = 0.1;
+    camera.fov = CONFIG.fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    return;
+  }
   let target = 0;
   glance.left = Math.max(0, glance.left - dt);
   glance.right = Math.max(0, glance.right - dt);
@@ -1410,6 +1450,40 @@ function updateCamera(dt, pad) {
   camera.updateProjectionMatrix();
 }
 
+// ---------------------------------------------------------------- F-89 C.9: the world moved
+/** Move every part of the view that still stands by one shift, and what rollWheels/spray/streaks keep. */
+function shiftViews(sh) {
+  if (!sh) return;
+  const { dx, dz } = sh;
+  if (guidewayView) guidewayView.shift(dx, dz);
+  if (nroads) nroads.shift(dx, dz);
+  // wheels: keep their last place with the car, so no leap is read as a roll
+  const moveWheels = (vis) => {
+    if (!vis) return;
+    if (vis.wheels) {
+      vis.wheels.x += dx;
+      vis.wheels.z += dz;
+    }
+    if (vis.axle) {
+      vis.axle.x += dx;
+      vis.axle.z += dz;
+    }
+  };
+  moveWheels(playerVis);
+  moveWheels(farVis);
+  for (const tr of [traffic, oncoming, ...sim.others]) if (tr) for (const v of tr.vehicles) moveWheels(v.vis);
+  for (const jt of sim.rings.values()) for (const r of jt.rings) for (const car of r.all()) moveWheels(car.vis);
+  if (sim.net) sim.net.eachCar((car) => moveWheels(car.vis));
+  // the world-laid patterns (the grass patchwork and the far fields) move with the world too
+  worldShift.x += dx;
+  worldShift.z += dz;
+  scenery.grassShift.set(worldShift.x, worldShift.z);
+  ground.material.map.offset.set(-worldShift.x / 400, worldShift.z / 400);
+  // the wet road's streaks and the spray are rebuilt every frame: nothing they keep lies behind
+  streaks.clear?.();
+  spray.clear?.();
+}
+
 // ---------------------------------------------------------------- per-frame
 let last = performance.now();
 const _t = {};
@@ -1439,6 +1513,7 @@ function frame(now) {
     time += dt;
     // physics, matrix signs, closures and the journal sample: shared with the bot
     stepSim(sim, dt, ctl);
+    if (sim.shifted) shiftViews(sim.shifted); // F-89 C.9: moved in the same frame
     // F-30: taking a split's branch hands you to that road's traffic
     traffic = sim.traffic;
     // F-48 slice 3: in the far land and at its two ends your cruise follows the limit; elsewhere it stays yours
@@ -1674,6 +1749,23 @@ function frame(now) {
 
   // HUD
   hud.update(dt, player, playerLimit(sim), blink, { vehicles: sim.net && sim.net.away ? sim.net.count() : traffic.vehicles.length + oncoming.vehicles.length });
+  // F-89 C.8: the ride bar, and its soft beeps at the count and when it is yours
+  {
+    const st = rideHeld ? rideOverride : rideHud(sim.net, player);
+    hud.ride(st);
+    const key = st ? `${st.state}|${st.num}` : '';
+    if (!rideHeld && !paused && audio.ctx && key !== rideBeep) {
+      if (st && st.state === 'f') {
+        const prev = rideBeep.split('|')[0];
+        if (prev !== 'f' || st.num === '3' || st.num === '2' || st.num === '1') {
+          if (prev !== st.num) audio.beep(880, 0.09, 1);
+        }
+      } else if (rideBeep.startsWith('f|') && st && (st.state === 'g' || st.state === 'h')) {
+        audio.beep(1250, 0.07, 1);
+      }
+      rideBeep = key;
+    }
+  }
   dashT -= dt;
   if (dashT <= 0) {
     dashT = 0.08;
@@ -1894,7 +1986,38 @@ window.__game = {
   get airliner() {
     return airliner;
   },
-  player, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
+  player, playerVis, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
+  hud, guidewayView, // F-89 C.8, C.2
+  topAt, bankAt, // F-89 C.3 (the deck's height and bank at s)
+  /** F-89 C.1: show one state of the ride bar until released (null: hide). */
+  holdRide(st) {
+    rideHeld = true;
+    rideOverride = st || null;
+  },
+  releaseRide() {
+    rideHeld = false;
+  },
+  /** F-89 checks: a camera of our own (null: back to the driving views). */
+  free(x, y, z, h = 0, pitch = -Math.PI / 2) {
+    freeCam = x == null ? null : { x, y, z, h, pitch };
+  },
+  /** F-89 C.5: ride on for `seconds` without rendering (the sim and the view's chunks only). */
+  fastRide(seconds, dt = 1 / 30) {
+    const NO = { steer: 0, throttle: 0, brake: 0, analog: false };
+    const n = Math.round(seconds / dt);
+    for (let i = 0; i < n; i++) {
+      stepSim(sim, dt, NO);
+      if (sim.shifted) shiftViews(sim.shifted);
+      updateScenery(1);
+    }
+    return {
+      t: sim.net.ride ? sim.net.ride.ridden : null,
+      parts: guidewayView ? guidewayView.parts.size : 0,
+      nroadParts: nroads ? nroads.parts.size : 0,
+      geo: renderer.info.memory.geometries,
+      tex: renderer.info.memory.textures,
+    };
+  },
   mirrors, // (tools/lookshots.js reads their pictures)
   /** The main camera, so `npm run perf` can tell the main pass from the mirrors. */
   get camera() {

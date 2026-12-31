@@ -12,16 +12,6 @@
 
 Strong: judged by eye and ear.
 
-## Q-82 · Riding the guideway, build C: seeing it · build
-- state: in progress
-- who: cheap
-- after: Q-81
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Cheap: a mockup has every screen state and size. Ends with a stop: its play item gets `blocks: yes`, the answer changes D and E.
-
 ## Q-83 · Riding the guideway, build D: the chains · build
 - state: queued
 - who: cheap
@@ -273,6 +263,20 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-82 · Riding the guideway, build C: seeing it · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-81
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the guideway drawn around you (deck, kerbs, red lane and charge rail, pillars, joins, what passes below, the far land's
+meadow and tree rows, the gatehouse boxes and their second track, the lay-by with a P sign, signs 2,000 and 1,000 m before a
+node); the `#ride` bar with its states a–h and beeps; a shift moving the view in one frame; "Start on the guideway" in the menu;
+`npm run guideshots` checks C1–C6 ([plan](docs/specs/F-89-guideway.md), build C). To try: P-39.
 
 ## Q-81 · Riding the guideway, build B: the ride · build
 - state: done

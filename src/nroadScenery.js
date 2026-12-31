@@ -16,6 +16,7 @@ import { FAR_ROAD, PLANTER, SEEN, buildPlanter, diamond, plantIsland, roundKind,
 import { HILL, HILL_BODY, HILL_RAIL, hillOf, hillRails, insideHill, roadAt } from './futureRoad.js';
 import { FutureHill, hillFace, hillTakes } from './futureHill.js';
 import { RED, CHARGE } from './futureScenery.js';
+import { BAY, bayOuter } from './ride.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
 import { LAYER_TRAFFIC } from './vehicleInstances.js';
 
@@ -231,6 +232,20 @@ const chevronTex = (sg) => cachedTex(`chevron|${sg}`, 192, 192, (g, w) => {
   g.stroke();
 });
 
+/** F-89 C.6: the white P on blue at the lay-by. */
+const parkingTex = () => cachedTex('parking', 256, 256, (g, w, h) => {
+  g.fillStyle = '#0a4ea2';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 14;
+  g.strokeRect(10, 10, w - 20, h - 20);
+  g.fillStyle = '#fff';
+  g.font = `bold 190px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('P', w / 2, h / 2 + 8);
+});
+
 function plate(g, x, y, num, size, far = false) {
   if (!num) return 0;
   g.font = `bold ${size}px ${FONT}`;
@@ -247,7 +262,7 @@ function plate(g, x, y, num, size, far = false) {
 }
 
 /** The blue board before a roundabout or a T: its shape and where each arm goes. */
-function directionTex(entries, ring, far = false) {
+export function directionTex(entries, ring, far = false) {
   return canvasTex(1024, 768, (g, W, H) => {
     g.fillStyle = '#0a3d8f';
     g.strokeStyle = '#fff';
@@ -471,6 +486,28 @@ export class NroadScenery {
     }
   }
 
+  /** F-89 C.9: the world moved by (dx, dz): move the groups and the trees that still stand. */
+  shift(dx, dz) {
+    for (const part of this.parts.values()) {
+      if (part.ox != null) {
+        part.ox += dx;
+        part.oz += dz;
+      }
+      part.group.position.x += dx;
+      part.group.position.z += dz;
+    }
+    const tr = this.sc.trees;
+    for (const key of this.parts.keys()) {
+      const set = tr.sets.get(key);
+      if (!set) continue;
+      for (const t of set) {
+        t.x += dx;
+        t.z += dz;
+      }
+      tr.dirty = true;
+    }
+  }
+
   begin(key, ox, oz) {
     const group = new THREE.Group();
     group.position.set(ox, 0, oz);
@@ -608,7 +645,9 @@ export class NroadScenery {
       if (hill && Math.abs(s - hill.c) < HILL.wide) continue; // (no posts on the hill's split road)
       const q = e.line.sample(s, {});
       for (const sg of [1, -1]) {
-        const l = sg * (e.far && big ? NCLASS[e.cls].strip + 0.55 : C.strip + 0.55), g = e.groundY(s, l);
+        let l = sg * (e.far && big ? NCLASS[e.cls].strip + 0.55 : C.strip + 0.55);
+        if (e.gateFrom && sg > 0 && s > BAY.a0 && s < BAY.a1) l = Math.max(l, bayOuter(e, s) + 0.55); // (outside the lay-by)
+        const g = e.groundY(s, l);
         const x = q.x - ox + q.nx * l, z = q.z - oz + q.nz * l;
         white.addGeo(new THREE.BoxGeometry(0.11, 1.0, 0.06), mat(x, g + 0.45, z, q.h));
         refl.addGeo(new THREE.BoxGeometry(0.07, 0.14, 0.08), mat(x, g + 0.78, z, q.h));
@@ -669,6 +708,7 @@ export class NroadScenery {
     }
     const side = parallelOf(e);
     if (side) this.parallel(part, side, s0, s1, e.L, lay);
+    if (e.gateFrom) this.layby(part, e, s0, s1);
     this.plant(part, e, i, s0, s1, rng);
     if (future) this.planters(part, e, s0, s1);
     return this.finish(part);
@@ -847,6 +887,44 @@ export class NroadScenery {
       ];
     }
     return node.arms.filter((a) => a !== me).map((a) => ({ rel: wrapAngle(a.h - me.h - Math.PI), ...node.armSign(a) }));
+  }
+
+  /** F-89 C.6: the lay-by of B.5 (asphalt, a white edge line, a strip of bank under it) and its P sign. */
+  layby(part, e, s0, s1) {
+    if (s1 <= BAY.a0 || s0 >= BAY.a1) return;
+    const { bucket, ox, oz } = part, C = e.C;
+    const bayB = bucket('nConcreteX'), mk = bucket('marking');
+    const a = Math.max(s0, BAY.a0), b = Math.min(s1, BAY.a1);
+    const cuts = [a, b, ...([BAY.t0, BAY.t1].filter((s) => s > a && s < b))].sort((p, q) => p - q);
+    const rows = [];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const from = cuts[k], to = cuts[k + 1];
+      for (let s = from; s < to - 1e-6; s += 5) rows.push(s);
+    }
+    rows.push(b);
+    const P = (s, l, y) => {
+      const q = e.line.sample(s, {});
+      return [q.x - ox + q.nx * l, y, q.z - oz + q.nz * l];
+    };
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const sA = rows[r], sB = rows[r + 1];
+      const outA = bayOuter(e, sA), outB = bayOuter(e, sB);
+      // (the asphalt from the road's edge out to the bay's outer edge)
+      if (outA > C.strip + 0.02 || outB > C.strip + 0.02) {
+        const in0 = C.strip - 0.05, yA = e.roadY(sA) + 0.003, yB = e.roadY(sB) + 0.003;
+        const oA = Math.max(C.strip - 0.05, outA), oB = Math.max(C.strip - 0.05, outB);
+        groundQuad(bayB, P(sA, in0, yA), P(sA, oA, yA), P(sB, oB, yB), P(sB, in0, yB),
+          [slabUV(in0, sA), slabUV(oA, sA), slabUV(oB, sB), slabUV(in0, sB)]);
+        // (the outer white line, and the bank down to the field)
+        if (outA > C.strip + 0.35 && outB > C.strip + 0.35) {
+          groundQuad(mk, P(sA, outA - 0.14, yA + 0.012), P(sA, outA - 0.02, yA + 0.012), P(sB, outB - 0.02, yB + 0.012), P(sB, outB - 0.14, yB + 0.012), Z4);
+          bayB.quad(P(sA, outA, yA), P(sA, outA, N_FIELD_Y), P(sB, outB, N_FIELD_Y), P(sB, outB, yB), Z4[0], Z4[0], Z4[0], Z4[0]);
+        }
+      }
+    }
+    // the P sign beside the bay, facing drivers on their way in
+    const sp = 245;
+    if (e.gateFrom && sp >= s0 && sp < s1) this.sign(part, e, sp, 1, BAY.hi + 1.4, parkingTex(), 0.85, 0.85, 2.0);
   }
 
   /** Rows of trees (always where a road is cut off out of sight), hedges, far clumps and farms. */

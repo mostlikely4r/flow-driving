@@ -1,7 +1,7 @@
 // F-89 build B: the ride. Taking over before a gatehouse, the car on the guideway's track, the way
 // off to a new N-road and the system's wheel after it. No Three.js and no world: the sim never
 // knows the world. `src/guideway.js` makes the track; this file drives a car along it.
-import { Guideway, GW, topAt, speedAt, bankAt, defaultArm, noseS } from './guideway.js';
+import { Guideway, GW, topAt, speedAt, bankAt, defaultArm, noseS, placeOf, splitPlaces } from './guideway.js';
 import { steerCurvature, pedalsFor } from './player.js';
 import { idmAcc, brakeTo } from './roundabout.js';
 import { roadAt } from './futureRoad.js';
@@ -285,10 +285,72 @@ export class Ride {
     p.ind = 0;
     p.straighten();
     p.track = { pitch: 0, roll: 0 };
+    net.gateAt = net.time; // (F-89 C.8: the "You drive" state lasts 3 s after the gatehouse)
     net.moveTo(p, w.edge, 1);
     net.events.push({ kind: 'guideway-off', k: off.k, rest: w.kind, onto: w.edge.num });
     if (w.kind === 'home') net.way.roots.set(w.j.b, { 1: w.edge });
     // B.5.4: the wheel is yours if you touched the wheel or a pedal in the last 4 s; else the system's
     net.auto = net.time - net.inputAt < 4 ? null : { edge: w.edge, bay: false };
   }
+}
+
+/**
+ * F-89 C.8: what the #ride bar shows now, from the sim alone and nothing else (no DOM, no world).
+ * States a to h are the mockup's; null is no bar. `frac` fills the circle (0..1; f empties it with the count).
+ */
+export function rideHud(net, p) {
+  if (!net) return null;
+  const r = net.ride;
+  if (r && !r.done) {
+    const E = r.edge;
+    if (!E.end) {
+      // an off edge: the way down, the count, then the gatehouse
+      const w = net.wayOff(E);
+      const tg = r.toGate();
+      if (tg <= 10) {
+        const n = Math.max(0, Math.ceil(tg));
+        return { state: 'f', yours: true, frac: clamp(tg / 10, 0, 1), num: String(n), title: `Manual control in ${n}`, sub: 'Hands on the wheel', ways: [] };
+      }
+      return { state: 'e', frac: 1, num: '', title: 'Going off', sub: `${w.village} · ${w.num}`, ways: [] };
+    }
+    const node = E.end, d = E.L - r.s;
+    if (d <= GW.decide) {
+      // chosen: no way back (e)
+      if (node.type === 'off') {
+        if (r.choice === 'off') {
+          const w = net.wayOff(node.arms.off);
+          return { state: 'e', frac: 1, num: '', title: 'Going off', sub: `${w.village} · ${w.num}`, ways: [] };
+        }
+        return { state: 'e', frac: 1, num: '', title: 'Staying on', sub: placeOf(node.arms.on.seed), ways: [] };
+      }
+      const arm = r.choice || node.main;
+      return { state: 'e', frac: 1, num: '', title: arm === 'left' ? 'Going left' : 'Going right', sub: placeOf(node.arms[arm].edge.seed), ways: [] };
+    }
+    // still open: the circle fills up to the point where the choice is fixed
+    const frac = clamp(r.s / (E.L - GW.decide), 0, 1);
+    const km = `${(d / 1000).toFixed(1)} km`;
+    if (node.type === 'off') {
+      const w = net.wayOff(node.arms.off), off = r.choice === 'off';
+      return {
+        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${w.village}`, sub: `${w.num} · ${km}`,
+        ways: [{ label: 'Stay on', on: !off }, { label: 'Off ▶', on: off }],
+      };
+    }
+    const lit = r.choice || node.main;
+    const [pl, pr] = splitPlaces(node.seed);
+    return {
+      state: 'd', frac, num: '', title: 'Track splits', sub: km,
+      ways: [{ label: `◀ ${pl}`, on: lit === 'left' }, { label: `${pr} ▶`, on: lit === 'right' }],
+    };
+  }
+  // not on the track: the take-over before the gatehouse, then what comes after it
+  const dGate = net.at ? gateD(net, p) : null;
+  if (dGate != null && dGate <= 150) {
+    return { state: 'a', frac: clamp((150 - dGate) / 150, 0, 1), num: '', title: 'System takes over', sub: 'Let go of the wheel', ways: [] };
+  }
+  if (net.at && net.at.gateFrom) {
+    if (net.auto) return { state: 'h', yours: true, frac: 1, num: '', title: 'Parking in the lay-by', sub: 'Touch the wheel or a pedal to drive', ways: [] };
+    if (net.gateAt != null && net.time - net.gateAt <= 3) return { state: 'g', yours: true, frac: 0, num: '', title: 'You drive', sub: '80 km/h', ways: [] };
+  }
+  return null;
 }
