@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-97 · The high land, build E: the guideway round the hills · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-96
 - backlog: F-48
