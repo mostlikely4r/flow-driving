@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-41 · The guideway as a pause screen
+- from: Q-84
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-31
+- demo: guideway-look
+
+`npm run dev`, menu, "Start on the guideway". Ten minutes as a pause screen, hands off, then the way off to the hill, and through it. Does the gatehouse fit your photo, is the hum pleasant, and does the wandering gaze feel calm? (Menu: "Look around on the guideway".)
+
 ## Passed
 
 ## P-40 · The chains on the guideway

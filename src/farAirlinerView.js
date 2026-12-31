@@ -256,11 +256,12 @@ export class AirlinerView {
 
   /**
    * Each frame, before the glows are closed. `me`: { x, z, v, s, dir, vx, vz }; `there`: you are in the far
-   * land and it is the promised one; `tube`: the camera is in a tunnel. Returns what is heard of it, or null.
+   * land and it is the promised one (`ride`: on its guideway, where only comeOver() sends one); `tube`: the camera is in a tunnel. Returns what is heard of it, or null.
    */
-  update(dt, me, { there, tube, sun, glow }) {
+  update(dt, me, { there, ride = false, tube, sun, glow }) {
     const out = me.dir > 0 ? me.s - T.b : T.c - me.s; // m out of the hill you came by
-    if (tube || (there && out >= 0 && out < AIR.from)) this.armed = true;
+    if (ride) this.armed = false;
+    else if (tube || (there && out >= 0 && out < AIR.from)) this.armed = true;
     else if (this.armed && there && out >= AIR.from) {
       this.armed = false;
       const kind = out < AIR.to && !this.flight ? this.decide() : null;
@@ -286,6 +287,21 @@ export class AirlinerView {
       glow.add(_v.x, _v.y, _v.z, r * k, gr * k, b * k, 2.2);
     }
     return heardAt(f, this.t, me.x, me.z, me.vx, me.vz);
+  }
+
+  /** F-89 E.3: over the guideway: your place on it is `s` along `line`; its shadow crosses the track. */
+  comeOver(line, s, me, sun) {
+    if (this.flight) return;
+    this.flight = planFlight({ road: line, s, dir: 1, x: me.x, z: me.z, v: me.v, sun });
+    this.t = 0;
+  }
+
+  /** F-89 C.9: the world moved by (dx, dz). */
+  shift(dx, dz) {
+    if (this.flight) for (const q of this.flight.at) {
+      q.x += dx;
+      q.z += dz;
+    }
   }
 
   start(kind, me, sun) {

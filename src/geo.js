@@ -66,10 +66,10 @@ export function mat(x, y, z, yaw, sx = 1, sy = 1, sz = 1) {
   return _m4.compose(_v.set(x, y, z), _q, _sc.set(sx, sy, sz)).clone();
 }
 
-/** A quad that always faces up, whichever way the caller happened to wind it. */
-export function groundQuad(b, A, B, C, D, uv = [[0, 0], [0, 0], [0, 0], [0, 0]]) {
+/** A quad that always faces up, whichever way the caller happened to wind it; `col` for a builder with colours. */
+export function groundQuad(b, A, B, C, D, uv = [[0, 0], [0, 0], [0, 0], [0, 0]], col) {
   const ux = B[0] - A[0], uz = B[2] - A[2];
   const vx = C[0] - A[0], vz = C[2] - A[2];
-  if (uz * vx - ux * vz >= 0) b.quad(A, B, C, D, uv[0], uv[1], uv[2], uv[3]);
-  else b.quad(A, D, C, B, uv[0], uv[3], uv[2], uv[1]);
+  if (uz * vx - ux * vz >= 0) b.quad(A, B, C, D, uv[0], uv[1], uv[2], uv[3], col);
+  else b.quad(A, D, C, B, uv[0], uv[3], uv[2], uv[1], col);
 }

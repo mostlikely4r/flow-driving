@@ -44,6 +44,10 @@ export class Input {
     this.mouseLook = { active: false, yaw: 0, pitch: 0 };
     this.lastPadButtons = [];
     this.padConnected = false;
+    this.idle = 0; // s since anybody touched anything (F-89 E.6); touch() at every key, button or move of the mouse
+    const touch = () => (this.idle = 0);
+    for (const kind of ['keydown', 'pointerdown', 'wheel']) window.addEventListener(kind, touch, { passive: true, capture: true });
+    window.addEventListener('pointermove', (e) => Math.abs(e.movementX) + Math.abs(e.movementY) > 2 && touch(), { passive: true });
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
       if (['Tab', 'Space', 'Backspace', 'F8', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.code)) e.preventDefault();
@@ -97,6 +101,7 @@ export class Input {
   /** Progressive pedals for keyboard: a tap is gentle, holding goes deeper. */
   controls(dt) {
     const pad = this.pollPad();
+    this.idle = this.down.size || this.mouseLook.active || (pad && pad.touched) ? 0 : this.idle + dt;
     if (pad && (Math.abs(pad.steer) > 0.06 || pad.throttle > 0.02 || pad.brake > 0.02)) {
       // (reverse: a person may select R at a stop; the bot's controls never say so)
       return { steer: Math.abs(pad.steer) > 0.06 ? pad.steer : 0, throttle: pad.throttle, brake: pad.brake, analog: true, pad, reverse: true };
@@ -123,6 +128,7 @@ export class Input {
       throttle: btn(7),
       brake: btn(6),
       edges,
+      touched: now.some(Boolean) || btn(6) > 0.02 || btn(7) > 0.02 || gp.axes.some((a, i) => Math.abs(a) > (i < 4 ? 0.15 : 2)),
       held: (i) => pressed(i),
     };
   }

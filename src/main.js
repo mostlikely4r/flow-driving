@@ -19,7 +19,8 @@ import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
 import { GuidewayView, drawChains } from './guidewayView.js';
-import { rideHud } from './ride.js';
+import { rideHud, rideSound } from './ride.js';
+import { Gaze, gazeFree } from './rideGaze.js';
 import { topAt, bankAt } from './guideway.js';
 import { Rails, RailTraffic, bindRails, heard as trainHeard, plannedKind } from './rail.js';
 import { RailView } from './railScenery.js';
@@ -674,6 +675,7 @@ let viewIdx = 0;
 let paused = true;
 let started = false;
 let lookYaw = 0, lookPitch = 0;
+const gaze = new Gaze(); // F-89 E.6
 let shake = 0; // a knock shakes the view, 0..1
 let hornOn = false;
 // Shoulder check (F-13): tap Z / X for a quick glance over the shoulder at the
@@ -1384,8 +1386,19 @@ function updateCamera(dt, pad) {
   else if (input.mouseLook.active) target = input.mouseLook.yaw;
   else if (pad && Math.abs(pad.lookX) > 0.15) target = -pad.lookX * 1.4;
   if (pad && pad.held(1)) target = Math.PI * 0.97;
+  // F-89 E.6: hands off on the guideway: the gaze wanders, and any key, button or mouse has it back ahead
+  let gazing = false;
+  if (guidewayView && sim && v === 'cockpit' && CONFIG.rideGaze && !paused) {
+    const targets = guidewayView.targets(sim.net);
+    if (airliner && airliner.flight && airliner.group.visible) targets.push({ id: 'air', ...airliner.group.position });
+    gazing = gaze.update(dt, { x: player.x, y: player.y + 1.2, z: player.z, yaw: player.yaw }, input.idle, gazeFree(sim.net && sim.net.ride), targets);
+  } else if (gaze.phase) gaze.stop();
+  if (gazing) {
+    target = gaze.yaw;
+    rate = 60;
+  }
   lookYaw += (target - lookYaw) * approach(rate, dt);
-  const pt = input.mouseLook.active ? input.mouseLook.pitch : 0;
+  const pt = input.mouseLook.active ? input.mouseLook.pitch : gazing ? gaze.pitch : 0;
   lookPitch += (pt - lookPitch) * approach(9, dt);
   if (!input.mouseLook.active) input.mouseLook.yaw *= 1 - approach(6, dt);
 
@@ -1457,6 +1470,7 @@ function shiftViews(sh) {
   const { dx, dz } = sh;
   if (guidewayView) guidewayView.shift(dx, dz);
   if (nroads) nroads.shift(dx, dz);
+  if (airliner) airliner.shift(dx, dz);
   // (F-89 D: the cars on the guideway sit in s along the track's lines, which the shift moved with
   // your car; `drawChains` poses them afresh each frame, so they need nothing here)
   // wheels: keep their last place with the car, so no leap is read as a roll
@@ -1644,9 +1658,15 @@ function frame(now) {
   // (before the wet road's streaks listen in: these lamps are 50 m off it)
   railView.update({ x: player.x, z: player.z, s: motorwayS(sim), fx: Math.sin(player.yaw), fz: Math.cos(player.yaw), salt: rails.saltAt(motorwayS(sim)) }, glow, mode, lookRain());
   if (airliner) {
+    const onRide = !!(sim.net && sim.net.ride);
+    if (guidewayView && guidewayView.callAir) { // F-89 E.3: one comes over the guideway
+      const { line, s } = guidewayView.callAir;
+      guidewayView.callAir = null;
+      if (onRide && inFar() && lookWorld() === 'promised') airliner.comeOver(line, s, { x: player.x, z: player.z, v: player.v }, env.sunDir);
+    }
     const fx = Math.sin(player.yaw) * player.v, fz = Math.cos(player.yaw) * player.v;
     airHeard = airliner.update(paused ? 0 : dt, { x: player.x, z: player.z, v: player.v, s: motorwayS(sim), dir: player.dir, vx: fx, vz: fz }, {
-      there: inFar() && !away && lookWorld() === 'promised', tube: inTube || tunnelView.tube, sun: env.sunDir, glow,
+      there: inFar() && (!away || onRide) && lookWorld() === 'promised', ride: onRide, tube: inTube || tunnelView.tube, sun: env.sunDir, glow,
     });
   }
   beams.begin(camWorld);
@@ -1745,7 +1765,7 @@ function frame(now) {
     }
     near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, 6);
-    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, off: player.engineOff, tube: inTube ? 1 : inHill, rain: lookRain() && !inTube }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
+    audio.update(dt, { rpm: player.rpm, throttle: player.throttle, speed: player.v, interior: VIEWS[viewIdx] === 'cockpit', scrape: player.scrapeT > 0, off: player.engineOff, tube: inTube ? 1 : inHill, ride: rideSound(sim.net, player), rain: lookRain() && !inTube }, { fx: fwd.x, fz: fwd.z }, paused ? [] : near);
     const vx = Math.sin(player.yaw) * player.v, vz = Math.cos(player.yaw) * player.v;
     audio.updateTrains(paused ? [] : trains.seen().map((t) => ({ ...trainHeard(t, camWorld.x, camWorld.z, vx, vz), id: t.id })), VIEWS[viewIdx] === 'cockpit');
     audio.updateAir(paused ? null : airHeard, VIEWS[viewIdx] === 'cockpit');
@@ -1991,7 +2011,7 @@ window.__game = {
     return airliner;
   },
   player, playerVis, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
-  hud, guidewayView, // F-89 C.8, C.2
+  hud, guidewayView, nroads, // F-89 C.8, C.2, E.3
   topAt, bankAt, // F-89 C.3 (the deck's height and bank at s)
   /** F-89 C.1: show one state of the ride bar until released (null: hide). */
   holdRide(st) {
@@ -2004,6 +2024,20 @@ window.__game = {
   /** F-89 checks: a camera of our own (null: back to the driving views). */
   free(x, y, z, h = 0, pitch = -Math.PI / 2) {
     freeCam = x == null ? null : { x, y, z, h, pitch };
+  },
+  /** F-89 E checks: the gaze, how long nobody touched anything, and a dusk the far land never has. */
+  gaze, gazeFree, input,
+  get look() {
+    return { yaw: lookYaw, pitch: lookPitch };
+  },
+  cars(on) { // (stills without the traffic, and without your own car)
+    playerVis.front.visible = on;
+    if (view.inst) for (const m of [...view.inst.mainMeshes(), view.inst.shadow && view.inst.shadow.mesh]) if (m) m.layers.set(on ? LAYER_TRAFFIC : 31);
+    if (on && view.inst && view.inst.shadow) view.inst.shadow.mesh.layers.enable(LAYER_TRAFFIC_MIRROR);
+  },
+  light(m) {
+    env.setMode(m, lookWorld(), lookRain());
+    scenery.setNight(m);
   },
   /** F-89 C.5: ride on for `seconds` without rendering (the sim and the view's chunks only). */
   fastRide(seconds, dt = 1 / 30) {

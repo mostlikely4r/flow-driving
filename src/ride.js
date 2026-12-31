@@ -106,6 +106,18 @@ export function assist(net, p, ctl, k) {
 }
 
 // ------------------------------------------------------------------ the ride
+/** F-89 E.4: what the signs and the bar call a way off: its hill when it has one, else its N-road. */
+export function wayName(w) {
+  return w.kind === 'hill' ? { num: null, place: `Terrassenheuvel ${w.village}` } : { num: w.num, place: w.village };
+}
+
+/** F-89 E.5: how far you have let go, for the sound: 0 driving, 1 carried along; back in the last 3 s of the count. */
+export function rideSound(net, p) {
+  const r = net && net.ride;
+  if (r && !r.done) return r.edge.end ? 1 : clamp(r.toGate() / 3, 0, 1);
+  return net && net.at && !net.at.gateFrom ? assistK(net, p) : 0;
+}
+
 export class Ride {
   /** p crosses the gatehouse of the N-road edge at `end`: the track starts in the middle of your lane. */
   constructor(net, p, edge, end) {
@@ -153,6 +165,14 @@ export class Ride {
     if (node && node.type === 'off') this.ways.push(this.net.wayOff(node.arms.off));
   }
 
+  /** E.3: the ways off whose hill may be in sight: at the node ahead, down the edge you are on, or passed. */
+  hills() {
+    const E = this.edge, out = E.end ? [...this.ways] : [this.net.wayOff(E)];
+    const off = E.end && E.from && E.from.type === 'off' && E.from.arms.off;
+    if (off && off.wayOff) out.push(off.wayOff);
+    return out.filter((w) => w.kind === 'hill');
+  }
+
   /** B.3.6: the next node's arm: at an off 1 is off; at a split −1 left, 1 right; the same again takes it back. */
   pick(dir) {
     if (this.done) return false;
@@ -181,7 +201,7 @@ export class Ride {
   shift(dx, dz) {
     const p = this.p;
     this.gw.shift(dx, dz);
-    for (const w of this.ways) this.net.shiftEdge(w.edge, dx, dz);
+    for (const w of new Set([...this.ways, ...this.hills()])) this.net.shiftEdge(w.edge, dx, dz);
     p.x += dx;
     p.z += dz;
     p.was.x += dx;
@@ -296,6 +316,8 @@ export class Ride {
   }
 }
 
+const offSub = (w) => (w.kind === 'hill' ? wayName(w).place : `${w.village} · ${w.num}`);
+
 /** F-89 D.9: "· 4 cars" when you are in a chain (your car counted), or nothing alone. */
 function chainSub(ch) {
   const n = ch ? ch.meChain : 1;
@@ -319,7 +341,7 @@ export function rideHud(net, p) {
         const n = Math.max(0, Math.ceil(tg));
         return { state: 'f', yours: true, frac: clamp(tg / 10, 0, 1), num: String(n), title: `Manual control in ${n}`, sub: 'Hands on the wheel', ways: [] };
       }
-      return { state: 'e', frac: 1, num: '', title: 'Going off', sub: `${w.village} · ${w.num}`, ways: [] };
+      return { state: 'e', frac: 1, num: '', title: 'Going off', sub: offSub(w), ways: [] };
     }
     const node = E.end, d = E.L - r.s;
     if (d <= GW.decide) {
@@ -327,12 +349,12 @@ export function rideHud(net, p) {
       if (node.type === 'off') {
         if (r.choice === 'off') {
           const w = net.wayOff(node.arms.off);
-          return { state: 'e', frac: 1, num: '', title: 'Going off', sub: `${w.village} · ${w.num}`, ways: [] };
+          return { state: 'e', frac: 1, num: '', title: 'Going off', sub: offSub(w), ways: [] };
         }
         return { state: 'e', frac: 1, num: '', title: 'Staying on', sub: placeOf(node.arms.on.seed), ways: [] };
       }
       const arm = r.choice || node.main;
-      return { state: 'e', frac: 1, num: '', title: arm === 'left' ? 'Going left' : 'Going right', sub: placeOf(node.arms[arm].edge.seed), ways: [] };
+      return { state: 'e', frac: 1, num: '', title: arm === 'left' ? 'Going left' : 'Going right', sub: splitPlaces(node.seed)[arm === 'left' ? 0 : 1], ways: [] };
     }
     // still open: the circle fills up to the point where the choice is fixed
     const frac = clamp(r.s / (E.L - GW.decide), 0, 1);
@@ -341,7 +363,7 @@ export function rideHud(net, p) {
     if (node.type === 'off') {
       const w = net.wayOff(node.arms.off), off = r.choice === 'off';
       return {
-        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${w.village}`, sub: `${w.num} · ${km}${cars}`,
+        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${wayName(w).place}`, sub: `${w.kind === 'hill' ? '' : `${w.num} · `}${km}${cars}`,
         ways: [{ label: 'Stay on', on: !off }, { label: 'Off ▶', on: off }],
       };
     }

@@ -164,6 +164,7 @@ export class Hud {
       ['adaptiveCruise', 'Adaptive cruise (ACC)', 'check'],
       ['accTimeGap', 'ACC time gap (s)', 'range', [1, 3, 0.1]],
       ['fov', 'Field of view', 'range', [45, 90, 1]],
+      ['rideGaze', 'Look around on the guideway (hands off)', 'check'],
       ['volume', 'Volume', 'range', [0, 1, 0.05]],
       ['radioVolume', 'Radio volume (Y = tune)', 'range', [0, 1, 0.05]],
       ['radioUrl', 'Radio stream URL', 'text', 'https://…'],      ['radioFolder', 'My music', 'folder', 'Choose music folder…'],

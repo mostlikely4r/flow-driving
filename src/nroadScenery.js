@@ -15,6 +15,7 @@ import { inFarLand, otherWorld } from './tunnel.js';
 import { FAR_ROAD, PLANTER, SEEN, buildPlanter, diamond, plantIsland, roundKind, segText, segWidth, slabUV, BUSHES, bushAt, waterQuad } from './futureNroad.js';
 import { HILL, HILL_BODY, HILL_RAIL, hillOf, hillRails, insideHill, roadAt } from './futureRoad.js';
 import { FutureHill, hillFace, hillTakes } from './futureHill.js';
+import { SIGHT, hillPlace } from './rideSights.js';
 import { RED, CHARGE } from './futureScenery.js';
 import { BAY, bayOuter } from './ride.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
@@ -276,7 +277,9 @@ export function directionTex(entries, ring, far = false) {
       g.fillRect(0, 0, W, H);
       g.strokeRect(14, 14, W - 28, H - 28);
     }
-    const cx = W / 2, cy = 420, R = 74;
+    // (a fork: two ways nearly ahead, so each name gets its own half above the arrows)
+    const fork = entries.length === 2 && entries.every((e) => Math.abs(Math.sin(e.rel)) <= 0.6);
+    const cx = W / 2, cy = fork ? 520 : 420, R = 74;
     g.lineWidth = 30;
     g.lineCap = 'butt';
     const line = (x0, y0, x1, y1) => {
@@ -302,6 +305,27 @@ export function directionTex(entries, ring, far = false) {
       g.lineTo(cx + ux * b - uy * 40, cy + uy * b + ux * 40);
       g.lineTo(cx + ux * b + uy * 40, cy + uy * b - ux * 40);
       g.fill();
+      if (fork) {
+        const o = entries[e === entries[0] ? 1 : 0], sg = e.rel > o.rel ? -1 : 1, words = e.place.split(' ');
+        let px = 76;
+        g.font = `bold ${px}px ${FONT}`;
+        while (Math.max(...words.map((w) => g.measureText(w).width)) > 385 && px > 34) g.font = `bold ${--px}px ${FONT}`;
+        const lines = [];
+        for (const w of words) {
+          const l = lines.length - 1;
+          if (l >= 0 && g.measureText(`${lines[l]} ${w}`).width <= 385) lines[l] += ` ${w}`;
+          else lines.push(w);
+        }
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        const x = cx + sg * 206, y0 = e.num ? 190 : 130;
+        lines.forEach((t, i) => g.fillText(t, x, y0 + (i - (lines.length - 1) / 2) * px * 1.12));
+        if (e.num) {
+          g.font = `bold 64px ${FONT}`;
+          plate(g, x - (g.measureText(e.num).width + 32) / 2, 90, e.num, 64, far);
+        }
+        continue;
+      }
       let size = 80;
       g.font = `bold ${size}px ${FONT}`;
       const side = ux < -0.6 ? -1 : ux > 0.6 ? 1 : 0;
@@ -421,6 +445,21 @@ export class NroadScenery {
       edge(E, p.s - back, p.s + fwd);
       if (p.s + fwd > E.L && !E.rootAt(1) && !E.gateAt(1)) arms(E.b);
       if (p.s - back < 0 && !E.rootAt(0) && !E.gateAt(0)) arms(E.a);
+    }
+    // F-89 E.3: from the guideway: a way off's hill from 2,400 m on (the one you drive through later), with
+    // the road it stands over; and on the way off, the road you come out on
+    const ride = net.ride && !net.ride.done ? net.ride : null;
+    if (ride) {
+      const off = ride.edge.end ? null : net.wayOff(ride.edge).edge;
+      if (off) edge(off, 0, Math.max(0, VIEW.ahead - (ride.edge.L - ride.s)));
+      for (const w of ride.hills()) {
+        const at = hillPlace(w), d = Math.hypot(at.x - p.x, at.z - p.z);
+        if (d > (this.parts.has(`H${w.edge.id}`) ? SIGHT.gone : SIGHT.seen)) {
+          out.delete(`H${w.edge.id}`);
+          continue;
+        }
+        edge(w.edge, HILL.first - 300, HILL.first + 200);
+      }
     }
     for (const jt of jts.values()) for (const e of Object.values(net.rootsOf(jt.j))) edge(e, e.root.end ? e.L - VIEW.arm - 200 : 0, e.root.end ? e.L : VIEW.arm + 200);
     return out;

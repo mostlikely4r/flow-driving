@@ -88,8 +88,8 @@ const lin = (hex) => {
   return [c.r, c.g, c.b];
 };
 const STONE = [0xf0cdae, 0xe6c4a2, 0xf3d6ba].map(lin);
-const LEAVES = [0x4f6b33, 0x5a783a, 0x455f2f, 0x64813f].map(lin);
-const FLOWERS = [[0xe0562f, 0xf0a63a], [0xf4f0e2, 0xf2c94c], [0xb0578f, 0xe7b7d2], [0xd23c3c, 0xf4f0e2], [0x6f6bb8, 0xf4f0e2]].map((p) => p.map(lin));
+export const LEAVES = [0x4f6b33, 0x5a783a, 0x455f2f, 0x64813f].map(lin);
+export const FLOWERS = [[0xe0562f, 0xf0a63a], [0xf4f0e2, 0xf2c94c], [0xb0578f, 0xe7b7d2], [0xd23c3c, 0xf4f0e2], [0x6f6bb8, 0xf4f0e2]].map((p) => p.map(lin));
 const shade = (c, k) => c.map((v) => v * k);
 const quad = (b, p, col) => b.quad(p[0], p[1], p[2], p[3], Z, Z, Z, Z, col);
 

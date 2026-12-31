@@ -153,6 +153,14 @@ export function buildLandmark(m, { road, ox, oz, bucket, mat, group, M }) {
     }
   };
 
+  if (m.kind === 'terraces') { // F-89 E.3: a group of them in the meadows, seen from the guideway
+    terrace(0, -92, 86, 7);
+    terrace(facing * 34, 4, 96, 10);
+    terrace(facing * 8, 104, 78, 6);
+    for (let v = -140; v <= 146; v += 9 + rng() * 9) bush(facing * (72 + rng() * 26), v, 2.6, 2.4 + rng() * 1.8, 2.6 + rng() * 2);
+    return finish([]);
+  }
+
   if (m.kind === 'church') {
     // the old village church, its tower taller than what was built round it
     const stone = [0.36, 0.2, 0.14], pale = [0.62, 0.57, 0.48], H = 37, LEAD = [0.13, 0.15, 0.16];

@@ -203,6 +203,8 @@ measures both in dB(A): the train below your tyres at 80 and 100, clear of the e
 choices and every node, join, crossing, speed and shift holds: the track never ends, stays smooth, clears what passes
 below, tracks keep `noseGap` apart, the speed changes at most 1.51 m/s², old edges are let go, and a shift moves
 every pose by exactly the shift.
+`npm run guideshots` takes stills of the guideway and checks what you see (F-89): joints, joins, the shift, the budget, the bar (C, D6), and the
+gatehouse, the sights and the gaze (E). `--only=E1` (or `C2`, `E4`, ...) runs one part, `--port=` lets two run side by side, `--gaze` prints the gaze at 10 Hz.
 `npm run worldtest` holds the line between the sim and F-48's promised world: no sim module may
 reach a future module or read `CONFIG.world`, the guideway spine stops at every bridge and viaduct,
 and nothing below 4.6 m stands outside the median barrier.

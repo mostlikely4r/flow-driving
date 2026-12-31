@@ -1905,7 +1905,7 @@ Built 2026-12-30, without a plan (`src/player.js`):
 Traffic still turns the old way: that is F-82.
 
 ## F-89 · Riding the guideway
-- status: building
+- status: built
 - priority: P2
 - value: 4
 - effort: XL
@@ -1931,7 +1931,11 @@ button, and `npm run guideshots` checking C1–C6. Stopped for the user to try (
 Built 2026-12-31, build D (Q-83): the cars on the guideway in chains of at most six (`src/chains.js`), the following
 rule, joins and who comes and leaves, drawn in the traffic's far bodies, `· N cars` on the ride bar and `guidetest`
 part D over 60 minutes a seed; D4's count per 10 minutes is short in some windows (left open by the user on 2026-12-31).
-Stopped for the user to try (P-40). Build E remains.
+Stopped for the user to try (P-40).
+Built 2026-12-31, build E (Q-84): the gatehouse with its blue glass roofs and somebody in the control room, weathered concrete
+with lamps in the kerb, planted verges and a portal at every node; the hill where it really is, and one sight per stretch
+(sails, turbines, terraces, the airliner overhead); boards that name the hill; the tyres falling away to a soft hum; and a gaze
+that wanders when you keep your hands off (P-41).
 
 ## F-90 · The real A12 as a yardstick
 - status: idea

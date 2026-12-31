@@ -124,7 +124,7 @@ const head = (b, m, skin, hair, fine = 0) => {
   b.addGeo(new THREE.IcosahedronGeometry(0.132, fine).scale(0.95, 1, 1), m.clone().multiply(new THREE.Matrix4().setPosition(0, 1.69, -0.025)), hair);
 };
 /** Someone who stands there (or sits, 0.45 m up), about 140 triangles. */
-function person(P, x, y, z, turn, r, sits = false) {
+export function person(P, x, y, z, turn, r, sits = false) {
   const b = P.of('hillPlain'), pick = (l) => l[Math.floor(r() * l.length)], tall = 0.92 + 0.14 * r();
   const m = new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(tall, tall, tall)).setPosition(x, y - (sits ? 0.4 : 0), z);
   const legs = pick(LEGS);
@@ -580,7 +580,7 @@ function cafe(P, near, seed) {
 
 /** The boats, each a piece of its own that moves on the water: [x, z, turn, how much it rolls]. */
 const BOATS = [[40.4, 66, 0.12, 0.035], [38, 81.5, 1.35, 0.05]];
-function hull(P, L, W, H, c, inner) {
+export function hull(P, L, W, H, c, inner) {
   const b = P.of('hillPlain'), n = 9, half = (t) => (W / 2) * Math.min(1, 1.35 * Math.pow(1 - t, 0.62)) * (0.72 + 0.28 * Math.min(1, t * 4)), y = (t) => H + 0.28 * H * t * t;
   for (let i = 0; i < n; i++) {
     const a = i / n, e = (i + 1) / n, za = (a - 0.45) * L, ze = (e - 0.45) * L;

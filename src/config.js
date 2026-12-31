@@ -230,6 +230,7 @@ export const DEFAULTS = {
   headlightGlare: 1.0, // glare of oncoming / following headlights (0 = none)
   mirrorRes: 1.0, // mirror render target scale
   fov: 62,
+  rideGaze: true, // F-89 E.6: on the guideway, hands off for a while: your gaze wanders to what there is to see
 
   // --- audio ---
   volume: 0.8,

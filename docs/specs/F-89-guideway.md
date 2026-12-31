@@ -1,6 +1,6 @@
 # F-89: riding the guideway (spec)
 
-Date: 2026-12-30. Status: building: A (Q-80), B (Q-81), C (Q-82) and D (Q-83) built (D stopped for the user, P-40; D4 left open by the user on 2026-12-31); then E (Q-84). Backlog: F-89.
+Date: 2026-12-30. Status: built: A (Q-80), B (Q-81), C (Q-82), D (Q-83) and E (Q-84) (D stopped for the user, P-40; D4 left open by the user on 2026-12-31). Backlog: F-89.
 Part of the far land of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. Builds on [F-48-nroad-and-hill.md](F-48-nroad-and-hill.md).
 Screen states and shapes: [mockups/F-89-guideway.html](../../mockups/F-89-guideway.html).
 
@@ -496,6 +496,30 @@ seconds vary with the load (0.18 s against 0.22 s).
 | E6 | The sim is unchanged | `guidetest`, the same to the digit |
 
 **Try it:** ten minutes as a pause screen, hands off, then the way off to the hill, and through it.
+
+### E as built (2026-12-31, *built*: 1 to 6)
+
+New: `src/rideSights.js` (what stands where) and `src/rideGaze.js` (the gaze), both without Three.js, and `src/guidewaySights.js` (the shapes).
+Checks: `npm run guideshots -- --only=E1` (E1 to E3), `--only=E5` (every sight, E3 and E5), `--only=E4` (`--gaze` prints it at 10 Hz).
+
+- **The hill and its N-road** are drawn by `NroadScenery` during the ride, under the same keys as when you drive there: it is
+  literally one object, so there is no handover (E2: 0.000 m apart).
+- **The airliner** comes over the track itself and its real shadow crosses it. A shadow 400 m to the side would be thinner than a pixel from the deck.
+- **The lake** lies behind a low bank a little above the fields: from the deck you see the sails, hardly any water. Its boats are the
+  big flat-bottomed kind, 21 to 28 m high. No tree row stands between the track and its sight.
+- **E3 leaves out** the track's own kerb and the lamps in it, and in the gatehouse counts from 1.6 m: its walls stand 1.7 m from the middle.
+  It looks at the middle of long sides too, not only at vertices, and at the trees by joins and second tracks.
+- **The gaze** also skips what lies within 9° of ahead (you see that already), and rests 12 to 22 s. It stops 280 m before `decide`, so the head is back in time.
+- **Dusk** exists in the stills only (`__game.light`): the far land is always by day until Q-88.
+- **The boards** are larger than in C.7 (3.2 m wide beside the track, 3.6 m on the portal), with a name on each side of the arrows.
+- **Found and fixed on the way**, from builds B and C: the ride bar threw in the last 500 m before every split; a concrete beam lay across
+  the track where two decks begin to part; trees stood on joins and second tracks; both names on a board were written over each other;
+  the meadow never got its field tones.
+- **C5 now compares averages** of eight moments 90 s apart, from minute 3 and from minute 30: since every stretch has its own sight, two
+  single moments differ (155k and 209k triangles) without anything being kept.
+- Measured: E4 at most 19.0° a second, one look 8.3 s, ahead again within 0.5 s of a key; E5 521 draw calls (on the N-road to the gatehouse), 0.31 M
+  triangles, longest frame 55 ms; C5 175k triangles from minute 3 and 197k from minute 30, 485 and 499 geometries; E6 `guidetest` and the
+  nine other headless tools the same to the digit as before (D4 fails as it did).
 
 ---
 

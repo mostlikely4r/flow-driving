@@ -1,13 +1,17 @@
-// F-89 build C: the guideway as you see it. Draws from `net.ride`, or near a gatehouse
+// F-89 builds C and E: the guideway as you see it. Draws from `net.ride`, or near a gatehouse
 // from the track that starts there. Chunks of 200 m, streamed around you like the N-road's,
 // with the deck, its pillars, joins, what passes below, the far land's meadow and trees, the
-// plain gatehouse boxes and the signs. View only: nothing here is read by the sim.
+// gatehouse, the signs and what there is to see (shapes: guidewaySights.js). View only: nothing here
+// is read by the sim.
 import * as THREE from 'three';
 import { GeoBuilder, mat, groundQuad } from './geo.js';
 import { GW, GwLine, Guideway, topAt, bankAt, joinPose, noseS, speedAt, placeOf, splitPlaces } from './guideway.js';
 import { RED, CHARGE } from './futureScenery.js';
 import { slabUV } from './futureNroad.js';
 import { N_FIELD_Y, N_FIELD_OUT, NY } from './nroad.js';
+import { wayName } from './ride.js';
+import { SIGHT, sightOf, hillPlace } from './rideSights.js';
+import { guidewayMaterials, pillarGeo, buildPortal, buildVerge, gatehousePieces, buildSight } from './guidewaySights.js';
 import { directionTex } from './nroadScenery.js';
 import { hash01, mulberry32, clamp, wrapAngle, smooth01 } from './util.js';
 import { ROAD_STEP } from './road.js';
@@ -15,19 +19,27 @@ import { carPose, carIndicator, CHAIN_BODIES } from './chains.js';
 
 const CHUNK = 200;
 const AHEAD = 1700, BEHIND = 500;
-const SHADOW = new Set(['post', 'steel', 'building', 'dark', 'nConcreteX']);
+const SHADOW = new Set(['post', 'steel', 'building', 'dark', 'gwConcrete']);
+const CLOSE = { nFlora: 700, nBloom: 130 }; // m: from here on you can't make the bed out, and the flowers in it
 const TONES = [[0.98, 1, 0.94], [0.88, 0.95, 0.8], [1.06, 1.04, 0.9], [0.8, 0.9, 0.74], [1.0, 0.94, 0.72]];
-const BLUE = [0.212, 0.457, 0.604]; // #7fb4cc in linear
 const Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
 
 // the deck's cross-section loop, left to right and round: slab, kerbs (0.45 high, 0.25 wide), 0.5 thick
 const DECK_LOOP = [
   [-2.3, 0.45], [-2.05, 0.45], [-2.05, 0], [2.05, 0], [2.05, 0.45], [2.3, 0.45], [2.3, -0.5], [-2.3, -0.5], [-2.3, 0.45],
 ];
+const ROUND = DECK_LOOP.map((_, i) => DECK_LOOP.slice(1, i + 1).reduce((d, p, k) => d + Math.hypot(p[0] - DECK_LOOP[k][0], p[1] - DECK_LOOP[k][1]), 0)); // m round it, for the picture
 const LANE = [[-1.75, 0.02], [1.75, 0.02]];
 const RAIL = [[-0.15, 0.03], [0.15, 0.03]];
+const LAMPS = 15, PORTAL = 12; // m between the lamps in the kerb; the portal stands this far before its node
 const JOIN_TURN = 0.35, JOIN_R = 2200, GATE_L = 1000;
 
+const UVS = [0.42, 0.2];
+/** How weathered a piece is: patches some 15 m long, a little darker or warmer than the next. */
+const weather = (x, z) => {
+  const k = 0.86 + 0.16 * hash01(Math.floor(x / 15) * 31 + Math.floor(z / 15), 452), w = 0.02 * hash01(Math.floor(x / 15), 453);
+  return [k + w, k, k - w * 2];
+};
 const rel = (q, ox, oz, out) => {
   out.x = q.x - ox;
   out.z = q.z - oz;
@@ -42,6 +54,12 @@ export class GuidewayView {
   constructor(scene, scenery) {
     this.scene = scene;
     this.sc = scenery;
+    if (!scenery.M.gwConcrete) guidewayMaterials(scenery.M);
+    this.sights = new Map(); // key -> { sight, edge, x, z }: what stands to be seen (E.3), until it is out of sight
+    this.sightCache = new WeakMap(); // edge -> { v: its sight, x, z: how far the world had moved when v was right }
+    this.moved = { x: 0, z: 0 }; // by shift(), in all
+    this.flown = null; // the edge whose airliner has come over
+    this.callAir = null; // ...and the edge it should come over now: main.js sends it
     this.parts = new Map(); // key -> part
     this.pending = new Map(); // `${gateEdge.seed}:${rides}` -> { gw, gateEdge, gateInfo } (a few, pruned each frame)
     this.gateInfoCache = new Map(); // gateEdge.seed -> gateInfo (only the gatehouses in view)
@@ -63,10 +81,68 @@ export class GuidewayView {
     };
     const todo = [...want].filter(([k]) => !this.parts.has(k)).sort((a, b) => a[1].d - b[1].d);
     for (const [k, d] of todo.slice(0, budget)) build(k, d);
+    for (const part of this.parts.values()) {
+      if (part.sail) part.sail(this.sc.time);
+      for (const [mesh, far] of part.small) {
+        const { center: c, radius } = mesh.geometry.boundingSphere;
+        mesh.visible = Math.hypot(part.ox + c.x - p.x, part.oz + c.z - p.z) - radius < far;
+      }
+    }
     if (this.mode !== this.sc.mode) {
       this.mode = this.sc.mode;
       for (const part of this.parts.values()) this.light(part);
     }
+  }
+
+  // ------------------------------------------------------------------ what there is to see (E.3)
+  sight(edge) {
+    const m = this.moved;
+    let c = this.sightCache.get(edge);
+    if (!c) this.sightCache.set(edge, (c = { v: sightOf(edge), ...m }));
+    const dx = m.x - c.x, dz = m.z - c.z;
+    if (c.v && (dx || dz)) {
+      if (c.v.at.length) {
+        c.v.x += dx;
+        c.v.z += dz;
+      }
+      for (const q of c.v.at) {
+        q[0] += dx;
+        q[1] += dz;
+      }
+    }
+    Object.assign(c, m);
+    return c.v;
+  }
+
+  /** The sights of the edges in reach, each from SIGHT.seen until it is SIGHT.gone from you. */
+  addSights(add, edges, ride, p) {
+    for (const edge of edges) {
+      const v = this.sight(edge), key = `v:${edge.seed}`;
+      if (!v || !v.at.length || this.sights.has(key)) continue;
+      if (Math.hypot(v.x - p.x, v.z - p.z) < SIGHT.seen) this.sights.set(key, { sight: v, edge, x: v.x, z: v.z });
+    }
+    for (const [key, o] of this.sights) {
+      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      if (d > SIGHT.gone) this.sights.delete(key);
+      else add(key, { kind: 'sight', ...o, sight: this.sight(o.edge), d: d / 2 });
+    }
+    const E = ride && ride.edge, v = E && this.sight(E);
+    if (v && v.kind === 'airliner' && this.flown !== E.seed && ride.s >= v.s && ride.s < v.s + 300) {
+      this.flown = E.seed;
+      this.callAir = { line: E.line, s: ride.s };
+    }
+  }
+
+  /** What the gaze can turn to: [{ id, x, y, z }] in the world. */
+  targets(net) {
+    const out = [];
+    for (const [id, o] of this.sights) if (this.parts.has(id)) out.push({ id, x: o.x, y: o.sight.kind === 'turbines' ? 60 : 12, z: o.z });
+    const ride = net && net.ride;
+    if (ride && !ride.done) for (const w of ride.hills()) {
+      const h = hillPlace(w);
+      if (h && Math.hypot(h.x - ride.p.x, h.z - ride.p.z) < SIGHT.seen) out.push({ id: `h:${w.edge.id}`, x: h.x, y: 25, z: h.z });
+    }
+    return out;
   }
 
   light(part) {
@@ -81,6 +157,26 @@ export class GuidewayView {
       part.group.position.x += dx;
       part.group.position.z += dz;
     }
+    for (const g of new Set([...this.gateInfoCache.values(), ...[...this.pending.values()].map((q) => q.gateInfo), this.last && this.last.gateInfo])) {
+      if (!g) continue;
+      const ln = g.secondEdge.line;
+      for (let i = 0; i < ln.px.length; i++) {
+        ln.px[i] += dx;
+        ln.pz[i] += dz;
+      }
+      ln.cx += dx;
+      ln.cz += dz;
+      for (const q of [g.gateBase, g.our, g.sec, g.q]) {
+        q.x += dx;
+        q.z += dz;
+      }
+    }
+    for (const o of this.sights.values()) {
+      o.x += dx;
+      o.z += dz;
+    }
+    this.moved.x += dx; // (every remembered sight follows when it is next asked for)
+    this.moved.z += dz;
     const tr = this.sc.trees;
     for (const key of this.parts.keys()) {
       const set = tr.sets.get(key);
@@ -97,15 +193,16 @@ export class GuidewayView {
     const group = new THREE.Group();
     group.position.set(ox, 0, oz);
     const B = {};
-    return { key, group, ownMats: [], signMats: [], B, ox, oz, trees: [], bucket: (n, colors = false) => (B[n] ||= new GeoBuilder(colors)) };
+    return { key, group, ownMats: [], signMats: [], small: [], B, ox, oz, trees: [], bucket: (n, colors = false) => (B[n] ||= new GeoBuilder(colors)) };
   }
 
   finish(part) {
     for (const [name, b] of Object.entries(part.B)) {
       if (b.empty) continue;
       const mesh = new THREE.Mesh(b.build(), this.sc.M[name]);
-      mesh.receiveShadow = !['nWater', 'nBloom'].includes(name);
+      mesh.receiveShadow = !['nWater', 'sightWater', 'nBloom'].includes(name);
       mesh.castShadow = SHADOW.has(name);
+      if (CLOSE[name]) part.small.push([mesh, CLOSE[name]]);
       part.group.add(mesh);
     }
     this.sc.trees.set(part.key, part.trees);
@@ -119,6 +216,8 @@ export class GuidewayView {
     this.parts.delete(key);
     this.sc.trees.remove(key);
     this.scene.remove(part.group);
+    if (part.instanced) part.instanced.dispose();
+    if (part.key[0] === 'v') this.sc.rotors = this.sc.rotors.filter((r) => r.chunk !== part.key);
     part.group.traverse((o) => o.geometry && o.geometry.dispose());
     for (const m of part.ownMats) {
       if (m.map && m.map.own) m.map.dispose();
@@ -202,7 +301,10 @@ export class GuidewayView {
           const dist = cur.L - sCar;
           if (dist < AHEAD) {
             for (const arm of Object.values(node.arms)) {
-              this.addEdge(out, add, net, arm, 0, AHEAD - dist, -dist, {});
+              // (a way off's gatehouse belongs to its last stretch, so it is known before that is built)
+              const w = arm.kind === 'off' ? net.wayOff(arm) : null, gateEnd = w ? this.gateInfo(w.edge) : null;
+              if (gateEnd) used.add(gateEnd.seed);
+              this.addEdge(out, add, net, arm, 0, AHEAD - dist, -dist, { gateEnd });
             }
           }
         }
@@ -234,6 +336,11 @@ export class GuidewayView {
         this.addSecond(out, add, src.endGate, src.pOnRoad, null, cur, true);
       }
     }
+    const E = net.at, first = sources.find((q) => q.kind === 'pending');
+    const seen = ride ? [ride.edge] : first ? [first.gw.first] : [];
+    if (ride && ride.edge.end && ride.edge.L - ride.s < AHEAD) seen.push(...Object.values(ride.edge.end.arms));
+    if (ride || E) this.addSights(add, seen, ride, p);
+    else this.sights.clear(); // (back on the motorway)
     // let go of every gatehouse, track and gate info the view no longer needs (rule 4)
     for (const k of [...this.gateInfoCache.keys()]) if (!used.has(k)) this.gateInfoCache.delete(k);
     for (const [k, pen] of [...this.pending]) if (!used.has(pen.gateInfo.seed)) this.pending.delete(k);
@@ -312,7 +419,7 @@ export class GuidewayView {
       const s0 = Math.max(0, i * CHUNK), s1 = Math.min(GATE_L, (i + 1) * CHUNK);
       if (s1 <= s0) continue;
       const mid = (Math.max(s0, lo) + Math.min(s1, hi)) / 2;
-      add(`s:${gate.seed}:${i}`, { kind: 'second', gate, i, s0, s1, d: Math.abs(mid - tCar), edge: null, net: null });
+      add(`s:${gate.seed}:${i}`, { kind: 'second', gate, by: firstEdge || curEdge, i, s0, s1, d: Math.abs(mid - tCar), edge: null, net: null });
     }
   }
 
@@ -406,10 +513,8 @@ export class GuidewayView {
     if (e) return e;
     if (node.type === 'off') {
       const w = net.wayOff(node.arms.off);
-      e = [
-        { rel: 0, num: null, place: placeOf(node.arms.on.seed) },
-        { rel: -0.35, num: w ? w.num : null, place: w ? w.village : placeOf(node.arms.off.seed) },
-      ];
+      const name = w ? wayName(w) : { num: null, place: placeOf(node.arms.off.seed) };
+      e = [{ rel: 0, num: null, place: placeOf(node.arms.on.seed) }, { rel: -0.35, ...name }];
     } else {
       const [pl, pr] = splitPlaces(node.seed);
       e = [
@@ -426,6 +531,11 @@ export class GuidewayView {
     if (desc.kind === 'gatehouse') return this.buildGatehouse(key, desc);
     if (desc.kind === 'join') return this.buildJoin(key, desc);
     if (desc.kind === 'second') return this.buildSecond(key, desc);
+    if (desc.kind === 'sight') {
+      const part = this.begin(key, desc.x, desc.z);
+      buildSight(part, this.sc, desc.sight, desc.edge);
+      return this.finish(part);
+    }
     return this.buildEdgeChunk(key, desc);
   }
 
@@ -451,16 +561,17 @@ export class GuidewayView {
   /** One track's own deck over `rows`: slab, kerbs, red lane and charging rail. */
   deck(part, rows, opts = {}) {
     if (rows.length < 2) return;
-    const conc = part.bucket('nConcreteX');
+    const conc = part.bucket('gwConcrete', true), lamp = part.bucket('hillLit', true);
     const top = part.bucket('futDeckTop', true);
     const P = GuidewayView.pt;
     for (let r = 0; r + 1 < rows.length; r++) {
-      const A = rows[r], B = rows[r + 1];
+      const A = rows[r], B = rows[r + 1], tone = weather(A.wx, A.wz);
       for (let k = 0; k + 1 < DECK_LOOP.length; k++) {
         const [l0, d0] = DECK_LOOP[k], [l1, d1] = DECK_LOOP[k + 1];
         const p0 = P(A, l0, d0), p1 = P(A, l1, d1), p2 = P(B, l1, d1), p3 = P(B, l0, d0);
-        conc.quad(p0, p1, p2, p3, slabUV(l0, A.s), slabUV(l1, A.s), slabUV(l1, B.s), slabUV(l0, B.s));
+        conc.quad(p0, p1, p2, p3, slabUV(ROUND[k], A.s), slabUV(ROUND[k + 1], A.s), slabUV(ROUND[k + 1], B.s), slabUV(ROUND[k], B.s), tone);
       }
+      this.deckSides(conc, lamp, A, B);
       if (opts.lane !== false) {
         const lane = (prof, col) => {
           for (let k = 0; k + 1 < prof.length; k++) {
@@ -474,15 +585,31 @@ export class GuidewayView {
     }
   }
 
+  /** What the rain left on its sides, and the lamps let into the kerbs, one each side every 15 m. */
+  deckSides(conc, lamp, A, B) {
+    const P = GuidewayView.pt, len = Math.max(0.1, B.s - A.s);
+    const on = (lat, y, t) => P(A, lat, y).map((v, k) => v + (P(B, lat, y)[k] - v) * t);
+    for (const sg of [1, -1]) {
+      const n = hash01(Math.round(A.s) * 3 + (sg > 0 ? 1 : 0), 451);
+      if (n < 0.45) {
+        const t = n * 1.8, w = (0.12 + n * 0.5) / len, k = 0.6 + n * 0.5, lat = sg * 2.306;
+        conc.quad(on(lat, 0.44, t), on(lat, 0.44, t + w), on(lat, -0.42, t + w * 0.7), on(lat, -0.42, t + w * 0.2), UVS, UVS, UVS, UVS, [k, k * 0.97, k * 0.9]);
+      }
+      if (Math.round(A.s) % LAMPS) continue;
+      const lat = sg * 2.043, q = [on(lat, 0.2, 0.05), on(lat, 0.2, 0.05 + 0.55 / len), on(lat, 0.31, 0.05 + 0.55 / len), on(lat, 0.31, 0.05)];
+      lamp.quad(...q, ...Z4, [1.15, 1.05, 0.82]);
+    }
+  }
+
   /** A merged deck from rows of world-space loop points (8 per row), top at the loop's kerbs. */
   loopDeck(part, loops, sVals) {
     if (loops.length < 2) return;
-    const conc = part.bucket('nConcreteX');
+    const conc = part.bucket('gwConcrete', true);
     for (let r = 0; r + 1 < loops.length; r++) {
-      const A = loops[r], B = loops[r + 1];
+      const A = loops[r], B = loops[r + 1], tone = weather(A[0][0] + part.ox, A[0][2] + part.oz);
       for (let k = 0; k < 8; k++) {
-        const k2 = (k + 1) % 8;
-        conc.quad(A[k], A[k2], B[k2], B[k], [0.5, sVals[r] / 10], [0.5, sVals[r] / 10], [0.5, sVals[r + 1] / 10], [0.5, sVals[r + 1] / 10]);
+        const k2 = (k + 1) % 8, u = k * 0.6, u2 = u + Math.min(3, Math.hypot(A[k2][0] - A[k][0], A[k2][1] - A[k][1], A[k2][2] - A[k][2]));
+        conc.quad(A[k], A[k2], B[k2], B[k], slabUV(u, sVals[r]), slabUV(u2, sVals[r]), slabUV(u2, sVals[r + 1]), slabUV(u, sVals[r + 1]), tone);
       }
     }
   }
@@ -506,8 +633,10 @@ export class GuidewayView {
       rows.push(row);
     }
     // which side the other track lies on (use the row where they are furthest apart)
-    let side = 1, far = -1;
-    for (const r of rows) if (Math.abs(r.latB) > far) { far = Math.abs(r.latB); side = r.latB >= 0 ? 1 : -1; }
+    let side = 1, far = -1, wide = null;
+    for (const r of rows) if (Math.abs(r.latB) > far) { far = Math.abs(r.latB); side = r.latB >= 0 ? 1 : -1; wide = r; }
+    // (its outer edge too: where the two still lie on each other, a row by itself can't tell)
+    const outSign = (wide.x - wide.bx) * wide.bnx + (wide.z - wide.bz) * wide.bnz >= 0 ? -1 : 1;
     const loops = [];
     const top = part.bucket('futDeckTop', true);
     const sVals = [];
@@ -515,8 +644,6 @@ export class GuidewayView {
       const latOpp = -side * GW.half;
       const po = { x: row.x + row.nx * latOpp, z: row.z + row.nz * latOpp };
       // the other track's outer edge: away from the primary, in its own frame
-      const latAinB = (row.x - row.bx) * row.bnx + (row.z - row.bz) * row.bnz;
-      const outSign = latAinB >= 0 ? -1 : 1;
       const latBo = outSign * GW.half;
       const pb = { x: row.bx + row.bnx * latBo, z: row.bz + row.bnz * latBo };
       const latPB = (pb.x - row.x) * row.nx + (pb.z - row.z) * row.nz;
@@ -552,7 +679,7 @@ export class GuidewayView {
       if (Math.abs(A.latB) < 3.5 || Math.abs(B.latB) < 3.5) continue;
       const lane = (lat0, dy0, lat1, dy1, col) => {
         const p = (row, lat, dy) => [row.bx + row.bnx * lat, row.top + dy, row.bz + row.bnz * lat];
-        top.quad(p(A, lat0, dy0), p(A, lat1, dy1), p(B, lat1, dy1 + (B.top - A.top)), p(B, lat0, dy0 + (B.top - A.top)), Z4[0], Z4[0], Z4[0], Z4[0], col);
+        top.quad(p(A, lat0, dy0), p(A, lat1, dy1), p(B, lat1, dy1), p(B, lat0, dy0), Z4[0], Z4[0], Z4[0], Z4[0], col);
       };
       lane(-1.75, 0.02, 1.75, 0.02, RED);
       lane(-0.15, 0.03, 0.15, 0.03, CHARGE);
@@ -561,7 +688,7 @@ export class GuidewayView {
 
   // ------------------------------------------------------------------ pillars, crossings, trees, signs
   pillars(part, edge, ox, oz, ranges, topFn) {
-    const conc = part.bucket('nConcreteX');
+    const conc = part.bucket('gwConcrete', true);
     const cr = edge.crossings || [];
     for (const [a, b] of ranges) {
       for (let s = Math.ceil(a / 35) * 35; s < b - 0.01; s += 35) {
@@ -574,7 +701,7 @@ export class GuidewayView {
         if (h < 0.6) continue;
         const q = edge.line.sample(s, {});
         const x = q.x - ox, z = q.z - oz;
-        conc.addGeo(new THREE.BoxGeometry(0.9, h, 0.9), mat(x, N_FIELD_Y + h / 2, z, q.h));
+        conc.addGeo(pillarGeo(h), mat(x, N_FIELD_Y, z, q.h), weather(s, 7));
       }
     }
   }
@@ -616,14 +743,22 @@ export class GuidewayView {
   /** F-89 C.7: the board 2,000 and 1,000 m before a node, on a post beside the track. */
   signAt(part, edge, ox, oz, sSig, entries, q) {
     const top = topAt(edge, sSig);
-    const lat = GW.half + 1.6;
+    const lat = GW.half + 2;
     const x = q.x - ox + q.nx * lat, z = q.z - oz + q.nz * lat;
-    const w = 2.4, h = 1.8, yMid = top + 1.9;
+    const w = 3.2, h = 2.4, yMid = top + 1.9;
     const topY = yMid + h / 2 - 0.05;
     const H = topY - N_FIELD_Y + 0.1;
     part.bucket('post').addGeo(new THREE.CylinderGeometry(0.05, 0.05, H, 6), mat(x, N_FIELD_Y + H / 2, z, 0));
     const tex = directionTex(entries, false, true);
     const m = this.sc.signMesh(part.group, part, tex, w, h, x - Math.sin(q.h) * 0.07, yMid, z - Math.cos(q.h) * 0.07, q.h + Math.PI, 0.3);
+    m.material.alphaTest = 0.5;
+  }
+
+  /** F-89 E.2: the low portal at a node, with the same board over the track. */
+  portalAt(part, edge, ox, oz, entries) {
+    const s = edge.L - PORTAL, q = edge.line.sample(s, {}), top = topAt(edge, s), x = q.x - ox, z = q.z - oz;
+    buildPortal(part.bucket('gwConcrete', true), x, z, q.h, top);
+    const m = this.sc.signMesh(part.group, part, directionTex(entries, false, true), 3.6, 2.7, x - Math.sin(q.h) * 0.36, top + 4.75, z - Math.cos(q.h) * 0.36, q.h + Math.PI, 0.3);
     m.material.alphaTest = 0.5;
   }
 
@@ -651,33 +786,56 @@ export class GuidewayView {
         groundQuad(land, q1[0], q1[1], q1[2], q1[3], q1.map(uvG), tone);
       }
     }
-    // tree rows, never within 12 m of a track
+    // the verge and the tree rows, never near another track
     const spacing = 300 + hash01(seed, 401) * 200;
     const start = hash01(seed, 402) * spacing;
-    // lines near enough to keep clear of (sampled every 12 m)
-    const bad = [];
-    const pushLine = (ln, a, b) => {
-      for (let s = a; s <= b; s += 12) {
+    // every other track near this stretch, to keep clear of (a point every 12 m)
+    const bad = [], mid = edge.line.sample((s0 + s1) / 2, {}), reach = N_FIELD_OUT + 130;
+    const pushTrack = (e, L = e.L) => {
+      for (const [ln, to] of [[e.line, L], [e.join && e.join.line, e.join ? e.join.L : 0]]) for (let s = 0; ln && s <= to; s += 12) {
         const q = ln.sample(s, {});
-        bad.push(q.x, q.z);
+        if (Math.abs(q.x - mid.x) < reach && Math.abs(q.z - mid.z) < reach) bad.push(q.x, q.z);
+        else s += 48; // (the next one that could matter is further on)
       }
     };
-    if (edge.from) {
-      for (const arm of Object.values(edge.from.arms)) if (arm !== edge) pushLine(arm.line, 0, Math.min(arm.L, 360));
-    }
-    if (edge.end) {
-      for (const arm of Object.values(edge.end.arms)) if (arm !== edge) pushLine(arm.line, 0, Math.min(arm.L, 360));
-    }
-    if (edge.join) {
-      for (let d = 0; d <= 360; d += 12) {
-        const jp = joinPose(edge, d);
-        bad.push(jp.x, jp.z);
+    const pushArms = (n) => {
+      for (const arm of n ? Object.values(n.arms) : []) {
+        if (arm === edge) continue;
+        pushTrack(arm);
+        if (arm.wayOff) pushTrack(this.gateInfo(arm.wayOff.edge).secondEdge); // (its gatehouse has two)
       }
+    };
+    pushArms(edge.from);
+    pushArms(edge.end);
+    if (edge.join) pushTrack({ line: edge.join.line, L: edge.join.L });
+    for (const e of opts.by || []) if (e && e !== edge) {
+      pushTrack(e);
+      pushArms(e.from);
+      pushArms(e.end);
     }
     const clear = (x, z) => {
       for (let k = 0; k < bad.length; k += 2) if (Math.hypot(x - bad[k], z - bad[k + 1]) < 12.5) return false;
-      if (opts.avoid) for (const q of opts.avoid) if (Math.hypot(x - q.x, z - q.z) < 13) return false;
       return true;
+    };
+    // (none before the nose, over a road or a canal, or beside the gatehouse)
+    const v0 = Math.max(s0, opts.verge ?? 0), v1 = Math.min(s1, edge.kind === 'off' ? edge.L - 24 : edge.L), _q = {};
+    if (v1 - v0 > 8) {
+      const at = (s) => {
+        const q = edge.line.sample(s, _q);
+        return { s, x: q.x - ox, z: q.z - oz, nx: q.nx, nz: q.nz };
+      };
+      const over = (x, z) => (edge.crossings || []).some((c) => {
+        const q = edge.line.sample(c.s, _q), h = q.h + Math.PI / 2 + c.skew;
+        return Math.abs((x - q.x) * -Math.cos(h) + (z - q.z) * Math.sin(h)) < 12;
+      });
+      buildVerge(part, seed % 100003, v0, v1, at, (x, z) => clear(x + ox, z + oz) && !over(x + ox, z + oz));
+    }
+    part.clear = clear;
+    const own = opts.of || edge, view = own.end ? this.sight(own) : null; // (`of`: the track this one joins)
+    const inView = (x, z, s) => { // (nothing in front of what there is to see)
+      if (!view || !view.at.length) return false;
+      const q = own.line.project(x, z, s, {});
+      return Math.sign(view.lat) === Math.sign(q.lat) && q.s > view.s - 1000 && q.s < view.s + 150;
     };
     const rng = mulberry32((seed ^ Math.imul(Math.floor(s0 / 100) + 3, 0x5bd1e995)) >>> 0);
     for (let sRow = start; sRow < edge.L; sRow += spacing) {
@@ -689,7 +847,7 @@ export class GuidewayView {
           if (rng() < 0.15) continue;
           const l = sg * (lat + (rng() - 0.5) * 4);
           const x = q.x + q.nx * l, z = q.z + q.nz * l;
-          if (!clear(x, z)) continue;
+          if (!clear(x, z) || inView(x, z, opts.of ? own.join.s - sRow : sRow)) continue;
           part.trees.push({ x, y: N_FIELD_Y - 0.03, z, kind, scale: 0.82 + rng() * 0.35, shade: 0.97, rot: rng() * 6.28 });
         }
       }
@@ -798,17 +956,9 @@ export class GuidewayView {
         const sSig = edge.L - back;
         if (sSig >= s0 && sSig < s1) this.signAt(part, edge, ox, oz, sSig, d.entries, edge.line.sample(sSig, {}));
       }
+      if (s1 >= edge.L - 0.5) this.portalAt(part, edge, ox, oz, d.entries);
     }
-    let avoid = null;
-    for (const g of [d.gateStart, d.gateEnd]) {
-      if (!g) continue;
-      avoid ||= [];
-      for (let d = 0; d <= 380; d += 12) {
-        const q = g.secondEdge.line.sample(d, {});
-        avoid.push({ x: q.x, z: q.z });
-      }
-    }
-    this.landAndTrees(part, edge, s0, s1, ox, oz, avoid ? { avoid } : {});
+    this.landAndTrees(part, edge, s0, s1, ox, oz, { by: [d.gateStart, d.gateEnd].map((g) => g && g.secondEdge), verge: d.gateStart ? 6 : d.node ? (d.node.primary ? d.node.nose : d.node.noseB) + 40 : 0 });
     return this.finish(part);
   }
 
@@ -831,9 +981,7 @@ export class GuidewayView {
       this.deck(part, rows);
       this.pillars(part, fake, ox, oz, [[a, s1]], topFn);
     }
-    const avoid = [];
-    for (let d = 0; d <= 380; d += 12) avoid.push(joinPose(edge, d));
-    this.landAndTrees(part, fake, s0, s1, ox, oz, { avoid });
+    this.landAndTrees(part, fake, s0, s1, ox, oz, { of: edge, by: [{ ...edge, join: null }], verge: ji.dB + 40 });
     return this.finish(part);
   }
 
@@ -857,10 +1005,7 @@ export class GuidewayView {
       this.deck(part, rows);
       this.pillars(part, edge, ox, oz, [[a, s1]], topFn);
     }
-    const avoid = [];
-    const dirX = Math.sin(gate.hOut), dirZ = Math.cos(gate.hOut);
-    for (let t = 0; t <= 380; t += 12) avoid.push({ x: gate.our.x + dirX * t, z: gate.our.z + dirZ * t });
-    this.landAndTrees(part, edge, s0, s1, ox, oz, { avoid });
+    this.landAndTrees(part, edge, s0, s1, ox, oz, { by: [d.by], verge: gate.nose + 40 });
     // it ends behind trees
     if (s1 >= GATE_L - 1) {
       const q = line.sample(GATE_L - 2, {});
@@ -869,7 +1014,7 @@ export class GuidewayView {
         const along = GATE_L + 2 + rng() * 36, lat = (rng() - 0.5) * 46;
         const x = q.x + Math.sin(q.h) * along + -Math.cos(q.h) * lat;
         const z = q.z + Math.cos(q.h) * along + Math.sin(q.h) * lat;
-        part.trees.push({ x, y: N_FIELD_Y - 0.03, z, kind: rng() < 0.5 ? 'oak' : 'ash', scale: 1.0 + rng() * 0.4, shade: 1, rot: rng() * 6.28 });
+        if (part.clear(x, z)) part.trees.push({ x, y: N_FIELD_Y - 0.03, z, kind: rng() < 0.5 ? 'oak' : 'ash', scale: 1.0 + rng() * 0.4, shade: 1, rot: rng() * 6.28 });
       }
     }
     return this.finish(part);
@@ -884,85 +1029,11 @@ export class GuidewayView {
     const part = this.begin(key, ox, oz);
     // a gate at the end of its N-road (the arm): the last 12 m of the road; at its start (a way off):
     // the 12 m before the road begins, on the track side, so you come out onto the road ahead
-    const sF = g.gateEnd ? e.L - 12 : -12;
-    const sB = sF + 12;
-    const blue = part.bucket('building', true);
-    const dark = part.bucket('dark');
-    // a box along the road, at `lat` from l0 to l1, `y` from y0 to y1
-    const box = (b, l0, l1, y0, y1, col) => {
-      const sM = (sF + sB) / 2;
-      const q = e.line.sample(sM, {});
-      const lc = (l0 + l1) / 2;
-      const x = q.x - ox + q.nx * lc, z = q.z - oz + q.nz * lc;
-      b.addGeo(new THREE.BoxGeometry(Math.abs(l1 - l0), y1 - y0, sB - sF), mat(x, (y0 + y1) / 2, z, q.h), col);
-    };
-    // walls and beam (plain blue boxes)
-    for (const [l0, l1] of [[-3.9, -3.65], [-0.25, 0.25], [3.65, 3.9]]) box(blue, l0, l1, NY, 3.4, BLUE);
-    box(blue, -3.9, 3.9, 3.1, 3.4, BLUE);
-    // the glass gables over the two openings
-    for (const sg of [1, -1]) {
-      const base0 = sg * 1.95 - 1.95, base1 = sg * 1.95 + 1.95, apexL = sg * 1.95 + sg * 0.6;
-      const P = (s, l, y) => {
-        const q = e.line.sample(s, {});
-        return [q.x - ox + q.nx * l, y, q.z - oz + q.nz * l];
-      };
-      const yb = 3.4, ya = 4.9;
-      const A0 = P(sF, base0, yb), A1 = P(sF, base1, yb), A2 = P(sF, apexL, ya);
-      const B0 = P(sB, base0, yb), B1 = P(sB, base1, yb), B2 = P(sB, apexL, ya);
-      const q = e.line.sample(sF, {});
-      const fwd = [Math.sin(q.h), 0, Math.cos(q.h)];
-      const faceTri = (a, b, c, ref) => {
-        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        if (nx * ref[0] + ny * ref[1] + nz * ref[2] >= 0) blue.tri(a, b, c, Z4[0], Z4[0], Z4[0], BLUE);
-        else blue.tri(a, c, b, Z4[0], Z4[0], Z4[0], BLUE);
-      };
-      const faceQuad = (a, b, c, dd, ref) => {
-        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        if (nx * ref[0] + ny * ref[1] + nz * ref[2] >= 0) blue.quad(a, b, c, dd, Z4[0], Z4[0], Z4[0], Z4[0], BLUE);
-        else blue.quad(a, dd, c, b, Z4[0], Z4[0], Z4[0], Z4[0], BLUE);
-      };
-      faceTri(A0, A1, A2, [-fwd[0], 0, -fwd[2]]);
-      faceTri(B0, B1, B2, [fwd[0], 0, fwd[2]]);
-      faceQuad(A0, B0, B2, A2, [0, 1, 0]);
-      faceQuad(A1, B1, B2, A2, [0, 1, 0]);
-    }
-    // dark inside: floor, ceiling, walls and a back at the end of the box
-    const P = (s, l, y) => {
-      const q = e.line.sample(s, {});
-      return [q.x - ox + q.nx * l, y, q.z - oz + q.nz * l];
-    };
-    const dq = (a, b, c, dd) => dark.quad(a, b, c, dd, Z4[0], Z4[0], Z4[0], Z4[0]);
-    // floor (just over the road or track)
-    groundQuad(dark, P(sF, -3.65, NY + 0.02), P(sF, 3.65, NY + 0.02), P(sB, 3.65, NY + 0.02), P(sB, -3.65, NY + 0.02), Z4);
-    // ceiling (facing down)
-    dark.quad(P(sF, 3.65, 3.1), P(sF, -3.65, 3.1), P(sB, -3.65, 3.1), P(sB, 3.65, 3.1), Z4[0], Z4[0], Z4[0], Z4[0]);
-    // inner side walls and the middle wall's two faces
-    for (const [l, sgn] of [[-3.65, 1], [3.65, -1], [-0.25, -1], [0.25, 1]]) {
-      const a = P(sF, l, NY), b = P(sF, l, 3.1), c = P(sB, l, 3.1), dd = P(sB, l, NY);
-      // winding: the face must point toward the opening (sgn * lat)
-      const q = e.line.sample(sF, {});
-      const ref = [q.nx * sgn, 0, q.nz * sgn];
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      if (nx * ref[0] + ny * ref[1] + nz * ref[2] >= 0) dq(a, b, c, dd);
-      else dq(a, dd, c, b);
-    }
-    // the dark back wall at the far end of the box (facing the facade)
-    {
-      const q = e.line.sample(sF, {});
-      const a = P(sB, -3.65, NY), b = P(sB, -3.65, 3.1), c = P(sB, 3.65, 3.1), dd = P(sB, 3.65, NY);
-      const ref = [-Math.sin(q.h), 0, -Math.cos(q.h)];
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      if (nx * ref[0] + ny * ref[1] + nz * ref[2] >= 0) dq(a, b, c, dd);
-      else dq(a, dd, c, b);
-    }
+    const g3 = new THREE.Group();
+    g3.rotation.y = g.hOut;
+    gatehousePieces(g.gateEnd ? -12 : 0, g.seed >>> 0).build(g3, this.sc.M);
+    for (const m of g3.children) if (m.material === this.sc.M.hillPane) m.renderOrder = 3;
+    part.group.add(g3);
     return this.finish(part);
   }
 }

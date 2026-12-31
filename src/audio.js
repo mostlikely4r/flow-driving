@@ -345,9 +345,12 @@ export class AudioEngine {
     const tube = st.tube || 0; // F-48: 1 inside a tunnel
     this.wet.gain.setTargetAtTime(tube * 0.9, t, 0.05);
     this.rain.g.gain.setTargetAtTime(st.rain ? (inside ? 0.014 : 0.008) : 0, t, 0.04);
-    this.road.g.gain.setTargetAtTime((inside ? 0.16 : 0.22) * Math.min(1.4, v) * (1 + 0.5 * tube), t, 0.1);
+    const ride = st.ride || 0, tyres = 1 - 0.75 * ride; // F-89 E.5: 1 on the guideway: the tyres fall back, a hum comes up
+    if (!this.rideHum && ride > 0) this.rideHum = this.makeRideHum();
+    if (this.rideHum) this.rideHum.gain.setTargetAtTime((inside ? 0.02 : 0.014) * ride * Math.min(1, v), t, 0.25);
+    this.road.g.gain.setTargetAtTime((inside ? 0.16 : 0.22) * Math.min(1.4, v) * (1 + 0.5 * tube) * tyres, t, 0.1);
     this.road.f.frequency.setTargetAtTime(300 + sp * 6, t, 0.1);
-    this.road2.g.gain.setTargetAtTime((inside ? 0.012 : 0.03) * Math.min(1.4, v * v), t, 0.1);
+    this.road2.g.gain.setTargetAtTime((inside ? 0.012 : 0.03) * Math.min(1.4, v * v) * tyres, t, 0.1);
     this.wind.g.gain.setTargetAtTime((inside ? 0.025 : 0.06) * Math.min(2, v * v) * (1 - 0.6 * tube), t, 0.1);
     this.wind.f.frequency.setTargetAtTime(700 + sp * 18, t, 0.2);
     this.scrape.g.gain.setTargetAtTime(st.scrape ? 0.18 : 0, t, 0.03);
@@ -397,6 +400,21 @@ export class AudioEngine {
         vc.pan.positionZ.setTargetAtTime(n.z, t, 0.03);
       } else vc.pan.setPosition(n.x, 0, n.z);
     }
+  }
+
+  /** F-89 E.5: the guideway's hum: 90 Hz and its fifth, both sines. */
+  makeRideHum() {
+    const out = this.ctx.createGain();
+    out.gain.value = 0;
+    for (const [hz, k] of [[90, 1], [135, 0.5]]) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.frequency.value = hz;
+      g.gain.value = k;
+      o.connect(g).connect(out);
+      o.start();
+    }
+    out.connect(this.master);
+    return out;
   }
 
   /** Car horn while held: two detuned square tones through a horn-ish bandpass. */
