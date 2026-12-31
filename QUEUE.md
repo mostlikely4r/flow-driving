@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-90 · The far land's skies and hills, build B: the skies · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-89
 - backlog: F-48
