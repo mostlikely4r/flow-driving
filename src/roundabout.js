@@ -199,9 +199,10 @@ export class Ring {
     return this.list.filter((a) => a.out && a.key !== from);
   }
 
-  /** Roll a destination arm (once per car, never the one it came from). */
-  rollExit(from) {
-    const cand = this.exits(from);
+  /** Roll a destination arm (once per car, never the one it came from; a lorry takes no pass while there is another way). */
+  rollExit(from, car = null) {
+    let cand = this.exits(from);
+    if (car && car.type === 'truck' && cand.some((a) => a.pass) && cand.some((a) => !a.pass)) cand = cand.filter((a) => !a.pass);
     const tot = cand.reduce((s, a) => s + a.w, 0);
     let r = this.rng() * tot;
     for (const a of cand) {
@@ -299,7 +300,7 @@ export class Ring {
     car.brake = false;
     const base = (car.type === 'truck' ? cfg().ringTruckKmh : cfg().ringKmh) * KMH;
     car.ringV0 = base * (0.9 + 0.2 * (((car.seed ?? 1) % 1000) / 1000));
-    this.setExit(car, car.exitArm || this.rollExit(key));
+    this.setExit(car, car.exitArm || this.rollExit(key, car));
     arm.lastEntry = t;
     this.cars.push(car);
   }
@@ -312,6 +313,8 @@ export class Ring {
       return { a, d };
     }).sort((p, q) => p.d - q.d);
     let i = key == null ? 0 : order.findIndex((o) => o.a.key === key);
+    // (sent on past a full arm: the next one, for a lorry the next that is no pass)
+    if (key == null && car.type === 'truck') i = order.findIndex((o) => !o.a.pass);
     if (i < 0) i = 0;
     car.exit = order[i].a;
     car.dExit = order[i].d;
@@ -414,7 +417,7 @@ export class Ring {
     car.leg = 'in';
     car.arm = this.arms[key];
     car.e = e;
-    car.exitArm = this.rollExit(key);
+    car.exitArm = this.rollExit(key, car);
     this.inCars.push(car);
   }
 

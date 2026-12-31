@@ -225,6 +225,7 @@ export class NEdge {
     this.L = plan.L;
     this.bends = plan.bends || [];
     this.line = new NLine(from.x, from.z, h, plan.queue);
+    this.pass = !!(fixed && fixed.pass); // F-48: a mountain pass: no lorries
     this.village = fixed ? fixed.village ?? null : VILLAGES[Math.floor(rng() * VILLAGES.length)];
     this.line.ensure(this.L + 20);
     const e = this.line.sample(this.L, {});
@@ -895,7 +896,7 @@ class LiveEdge {
         if (!(rate[k] > 1)) continue;
         tr.due[k] = Math.min(3, tr.due[k] + rate[k] * perM * dt * this.net.topUp);
         if (tr.due[k] < tr.wait[k]) continue;
-        const [type, variant] = tr.randomTypeVariant(CONFIG.nroadTruckShare);
+        const [type, variant] = tr.randomTypeVariant(this.edge.pass ? 0 : CONFIG.nroadTruckShare);
         const veh = tr.insertAt(k ? hi - 1 : lo + 1, 0, type, variant);
         if (!veh) continue;
         tr.due[k] -= tr.wait[k];
@@ -916,7 +917,7 @@ class LiveEdge {
       const lo = Math.max(a, dir < 0 ? 170 : 30), hi = Math.min(b, dir > 0 ? this.edge.L - 170 : this.edge.L - 30);
       for (let s = lo - Math.log(1 - tr.rng()) * mean * 0.8; s < hi; s += 25 - Math.log(1 - tr.rng()) * Math.max(10, mean - 25)) {
         if (p && Math.abs(s - this.proxy.dir * p.u) < 60) continue;
-        const [type, variant] = tr.randomTypeVariant(CONFIG.nroadTruckShare);
+        const [type, variant] = tr.randomTypeVariant(this.edge.pass ? 0 : CONFIG.nroadTruckShare);
         tr.insertAt(s, 0, type, variant);
       }
     }
@@ -951,7 +952,7 @@ class LiveNode {
       this.ring = new Ring({
         x: node.x, z: node.z, y: NY, rng: this.rng,
         arms: this.links.map((k) => ({
-          key: armKey(k.arm), h: k.arm.h, off: k.off, inn: true, out: true, link: k,
+          key: armKey(k.arm), h: k.arm.h, off: k.off, inn: true, out: true, link: k, pass: !!k.edge.pass,
           w: k.arm.role === 'from' ? (k.edge.cls === 'N-minor' ? 0.15 : 0.6) : w[k.arm.role],
         })),
         onLeave: (car, arm) => arm.link.take(car),
@@ -968,7 +969,7 @@ class LiveNode {
     const k = this.linkOf(live, tr);
     if (!k) return Infinity;
     if (this.tee) return this.tee.approach(k, veh, d, this.net.time);
-    veh.exitArm ||= this.ring.rollExit(k.ringArm.key);
+    veh.exitArm ||= this.ring.rollExit(k.ringArm.key, veh);
     return this.ring.approach(k.ringArm, veh, k.ringArm.arc.D - d, this.net.time);
   }
 

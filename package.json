@@ -51,7 +51,8 @@
     "hilltest": "node tools/hilltest.js",
     "hillstest": "node tools/hillstest.js",
     "landmap": "node tools/landmap.js",
-    "maptest": "node tools/maptest.js"
+    "maptest": "node tools/maptest.js",
+    "slopetest": "node tools/slopetest.js"
   },
   "dependencies": {
     "three": "^0.170.0"

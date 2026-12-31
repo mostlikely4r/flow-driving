@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-94 · The high land, build B: cars that feel a slope · build
-- state: in progress
-- who: strong
-- backlog: F-48
-- plan: docs/specs/F-48-high-land.md
-- added: 2026-12-31
-
-Strong: the user's choice (the tests cover it). You, the traffic and the bot; needs no map.
-
 ## Q-95 · The high land, build C: the N-roads on the map · build
 - state: queued
 - who: strong
@@ -281,6 +272,18 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-94 · The high land, build B: cars that feel a slope · build
+- state: done
+- who: strong
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+- done: 2026-12-31
+
+Strong: the user's choice (the tests cover it). You, the traffic and the bot; needs no map.
+
+Built: you, the traffic and the bot feel a road's slope (`src/slope.js`), checked by `npm run slopetest` ([plan](docs/specs/F-48-high-land.md), build B). No road in the game has one until build C.
 
 ## Q-93 · The high land, build A: one map of the far land · build
 - state: done

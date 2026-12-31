@@ -22,6 +22,7 @@ import { VARIANTS, TYPE_VARIANTS } from './variants.js';
 import { pickPersona, applyPersona, wetHabits } from './archetypes.js';
 import { SPLIT, extraLanes } from './route.js';
 import { limit, newWander, resetWander, startWander, stepWander } from './wander.js';
+import { TOP_LOOK, climbAcc, easeForTop, gradeOf, roomDown } from './slope.js';
 
 const TYPE_PARAMS = {
   car: { a: 1.5, b: 2.1, s0: 2.0, Tmean: 1.25, Tsd: 0.3 },
@@ -2455,6 +2456,7 @@ export class Traffic {
   step(dt, sPlayer, player) {
     this.time += dt;
     this.buildLanes(player);
+    const slopes = !!(this.road && this.road.gradeAt); // (F-48: this road goes up and down)
     for (const veh of this.vehicles) {
       // F-48 slice 3: in the far land a place has its own limit; a driver notices when it changes
       if (this.places) {
@@ -2472,6 +2474,9 @@ export class Traffic {
         const rl = leaderIn(this.lanes[veh.lane - 1], veh);
         if (rl && !rl.isPlayer && rl.v < veh.v0 && gapBetween(rl, veh) < 60 && gapBetween(rl, veh) > -rl.len - 30) veh.v0 += (CONFIG.passBoostKmh ?? 0) * KMH;
       }
+      // F-48: a slope, up or down the way it drives: off the throttle a little before a top it cannot see over
+      const grade = slopes ? this.dir * gradeOf(this.road, this.dir * veh.u) : 0;
+      if (grade > 0) veh.v0 -= easeForTop(grade, this.dir * gradeOf(this.road, this.dir * (veh.u + TOP_LOOK)), 0.4 + 0.6 * ((veh.seed % 1000) / 1000));
       // Pressure: closing up on a slow car while waiting to pull out left.
       if (veh.Tbase == null) veh.Tbase = veh.T;
       const pushing = veh.intent > veh.lane || (veh.state === 'signal' && veh.targetLane > veh.lane);
@@ -2487,6 +2492,7 @@ export class Traffic {
         }
       }
       if (this.wet) tT = this.sprayTarget(veh, tT, pushing, dt);
+      if (grade < 0) tT *= roomDown(grade);
       veh.T += (tT - veh.T) * Math.min(1, dt * 0.4);
       veh.acc = this.reactLate(veh, this.computeAcc(veh));
       // F-24: blinded in a lorry's spray, a driver lifts off and lets the lorry
@@ -2508,6 +2514,7 @@ export class Traffic {
         if (veh.beReached && this.time < (veh.beHoldUntil ??= this.time + (be.hold ?? 3))) veh.acc = Math.min(veh.acc, (vT - veh.v) * 2);
       }
       if (this.control) veh.acc = Math.min(veh.acc, this.control(veh, dt)); // (F-31)
+      if (grade > 0) veh.acc = Math.min(veh.acc, climbAcc(veh.type, veh.v, grade)); // (what the engine has left)
       // startled by a horn: a short tap of the brakes
       if (veh.startleT > 0) {
         veh.startleT -= dt;

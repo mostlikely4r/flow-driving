@@ -1,6 +1,6 @@
 # F-48: the high land, one map for the far land (spec)
 
-Date: 2026-12-31. Status: building; A built (Q-93), B to F to come (Q-94 to Q-98), all `strong` (the user's choice). Backlog: F-48.
+Date: 2026-12-31. Status: building; A and B built (Q-93, Q-94), C to F to come (Q-95 to Q-98), all `strong` (the user's choice). Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces build D (Q-92) of
 [F-48-far-skies-and-hills.md](F-48-far-skies-and-hills.md) and these decisions in it: "roads stay on level ground", "hills of 30 to 60 m" and look-outs of 5 to 8 m.
 Later items on the same map: F-92 (guideway stations) and F-93 (the guideway along the motorway).
@@ -128,7 +128,7 @@ over the land, the line at most 177 m high and 130 m over the land. 17 buildings
 
 ---
 
-## Build B: cars that feel a slope (Q-94)
+## Build B: cars that feel a slope (Q-94) · *built 2026-12-31*
 
 `src/player.js`, `src/traffic.js`, `src/botDriver.js`, `src/botNroad.js`, `tools/slopetest.js` (`npm run slopetest`). No map needed: the tool gives a road a made-up height.
 
@@ -146,6 +146,16 @@ over the land, the line at most 177 m high and 130 m over the land. 17 buildings
 | B2 | You climb | full throttle up 8% from 80: no less than 80; hands off down 6%: the speed grows; standing on 12%: still |
 | B3 | Traffic climbs | 20 minutes over a hill of 150 m at 7 and 12 cars a minute, 3 seeds: 0 collisions, no standstill, cars within 6 km/h of their speed on the level |
 | B4 | The bot | drives it with 0 touches |
+
+**As built** (steps 1 to 5 *built*; `src/slope.js` holds the numbers, `slopetest` takes about a minute):
+
+- **`gradeAt(s)` (1)** is asked of the road's *line* (`player.road`, `Traffic.road`), along s; `MapLine` of build A has it already, so C only has to make it the edge's `line`. The height you are drawn at stays `roadY`.
+- **A blind top (3):** up to 3.5 km/h off, not 5: at 5 a free car came up to 7.4 under its own speed on the level, where B3 allows 6.
+- **Lorries (3)** have 15.9 W/kg (700 kW for 44 tonnes): 90 km/h up 6.5%, 73 up 8%. The four numbers per kind of car are engine power only, without air or rolling.
+- **Passes (3):** `fixed.pass` on an `NEdge`: no lorry starts there, and at a roundabout none turns onto it while there is another way out. **For C:** hub 44 of the map has only a pass and one other road, so its lorries still go over; keep them off that other road or let them turn back there.
+- **The cruise (2)** brakes on the way down only for what the engine and the air don't hold back; the brake lights show it.
+- **The bot (4)** needed nothing: its pedals follow the speed it wants, and it knows the bends' advisory speeds.
+- **Sound (5)** was not listened to: nothing in the game has a slope until C.
 
 ---
 

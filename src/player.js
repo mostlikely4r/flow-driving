@@ -11,6 +11,7 @@ import { leaderIn, gapBetween, idm } from './traffic.js';
 import { junctionDriveAt } from './junctionDrive.js';
 import { junctionsNear, mirrorS, railGaps } from './junctions.js';
 import { innerLatAt, railLatAt } from './tunnel.js';
+import { G, gradeOf } from './slope.js';
 
 const MASS = 1480;
 const POWER = 115e3; // W
@@ -23,8 +24,9 @@ export const REAR_AXLE = 1.62; // m, how far the rear axle sits behind the car's
 const GEARS = [3.6, 2.15, 1.45, 1.1, 0.88, 0.72];
 const FINAL = 3.4;
 const WHEEL_R = 0.32;
-const G = 9.81;
 const REV_MAX = 6; // m/s backwards (about 22 km/h)
+const ENGINE_BRAKE = 280; // N, off the throttle
+const HOLD = 0.15; // the steepest road the car holds itself on, standing still (F-48)
 const TRACK = 1.56; // m between the wheels across
 // F-88: how the car turns
 const MU = 9.3; // m/s², what the tyres hold on dry asphalt
@@ -434,6 +436,10 @@ export class Player {
     const fRes = 0.5 * 1.2 * CDA * v * v + CRR * MASS * 9.81;
     // leader in our lane (for ACC and stats)
     this.findLeader(traffic);
+    // the slope under the car (from last step's place): the ground's off the road, a road's own on it (F-48)
+    const off = this.surface !== 'asphalt';
+    const slope = this.grade * G;
+    const hill = off ? 0 : slope;
     if (this.cc.on) {
       const target = this.cc.set * KMH;
       const e = target - v;
@@ -447,17 +453,20 @@ export class Player {
           this.cc.integ = Math.min(this.cc.integ, 0);
         }
       }
-      const ccThr = clamp((MASS * aDes + fRes) / fAvail, 0, 1);
+      const ccThr = clamp((MASS * aDes + fRes + MASS * hill) / fAvail, 0, 1);
       this.cc.out += clamp(ccThr - this.cc.out, -1.2 * dt, 0.6 * dt);
       thr = Math.max(thr, this.cc.out);
-      if (CONFIG.adaptiveCruise && aDes < -0.6) brk = Math.max(brk, (-aDes - 0.4) / BRAKE);
+      if (CONFIG.adaptiveCruise && aDes < -0.6) brk = Math.max(brk, (-aDes - 0.4 - Math.min(hill, 0)) / BRAKE);
+      // (down a slope the cruise brakes, for what the engine and the air don't hold back)
+      const push = -(MASS * (aDes + hill) + fRes + ENGINE_BRAKE);
+      if (hill < 0 && push > 0) brk = Math.max(brk, Math.min(push / MASS, -hill) / BRAKE);
     } else {
       this.cc.out = 0;
     }
     // the ground: grass and water drag, hills push (from last step's surface)
-    const off = this.surface !== 'asphalt';
     const drag = this.surface === 'water' ? 1.6 + 0.3 * Math.abs(this.v) : off ? 0.9 + 0.1 * Math.abs(this.v) : 0;
-    const slope = off ? this.grade * G : 0;
+    // standing on a road's slope with no pedal down, the car holds itself
+    const holds = !off && Math.abs(this.v) < 0.1 && Math.abs(this.grade) <= HOLD;
     if (this.reversing) {
       // the pedals swap: brake drives you back, throttle brakes
       const pRev = brk, pBrk = thr;
@@ -465,19 +474,23 @@ export class Player {
       this.brake = pBrk;
       const vb = Math.max(0, -this.v);
       const fRev = vb < REV_MAX ? Math.min(3800, 40e3 / Math.max(vb, 1)) : 0;
-      const fResB = 0.5 * 1.2 * CDA * vb * vb + CRR * MASS * G + (pRev < 0.02 ? 280 : 0);
+      const fResB = 0.5 * 1.2 * CDA * vb * vb + CRR * MASS * G + (pRev < 0.02 ? ENGINE_BRAKE : 0);
       // (aB is the acceleration backwards; a slope that climbs ahead helps it)
       const aB = Math.min((pRev * fRev - fResB) / MASS, off ? 3 : 3.5) - pBrk * BRAKE - drag + slope;
-      this.v = -Math.max(0, vb + aB * dt);
-      this.acc = -aB;
+      const held = holds && slope > 0 && pRev < 0.02;
+      this.v = held ? 0 : -Math.max(0, vb + aB * dt);
+      this.acc = held ? 0 : -aB;
     } else {
       this.throttle = thr;
       this.brake = brk;
-      const fEngineBrake = thr < 0.02 ? 280 : 0;
+      const fEngineBrake = thr < 0.02 ? ENGINE_BRAKE : 0;
       let a = (thr * fAvail - fRes - fEngineBrake) / MASS - brk * BRAKE;
       a = Math.min(a, off ? 3.2 : 4.2);
       if (off) a -= drag + slope;
-      this.v = Math.max(0, this.v + a * dt);
+      else a -= slope;
+      const held = holds && slope < 0 && thr < 0.02;
+      if (held) a = 0;
+      this.v = held ? 0 : Math.max(0, this.v + a * dt);
       this.acc = a;
     }
 
@@ -610,6 +623,12 @@ export class Player {
     } else {
       this.grade = 0;
       this.cross = 0;
+    }
+    // a road that climbs (F-48): along the way you point, and across it when you stand askew
+    const g = gradeOf(this.road, this.s) * this.dir;
+    if (g) {
+      this.grade += g * Math.cos(errNow);
+      this.cross += g * Math.sin(errNow);
     }
     this.surface = surface;
     if (clamped) {
@@ -791,6 +810,9 @@ export class Player {
       // (+roll lifts the left side, model +x: ground lower on the right rolls it that way)
       tr += -Math.atan(this.cross) - (right - left) / TRACK;
       th = (front + rear + left + right) / 4;
+    } else if (this.grade || this.cross) {
+      tp -= Math.atan(this.grade);
+      tr -= Math.atan(this.cross);
     }
     const k = off ? 220 : 140, c = off ? 13 : 16;
     const n = Math.max(1, Math.ceil(dt / 0.01));

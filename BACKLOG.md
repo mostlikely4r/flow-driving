@@ -1039,6 +1039,9 @@ Q-92. On the same map later: stations (F-92) and the guideway along the motorway
 Built 2026-12-31, the high land, build A (Q-93): the map itself, only numbers yet. 40 by 40 km with 64 roundabouts, 621 km of N-road over and round the hills, three mountain passes, two guideway loops of 50 and 57 km with seven
 stops, and places for 17 large buildings. `npm run landmap` makes and draws it, `npm run maptest` checks it.
 
+Built 2026-12-31, the high land, build B (Q-94): cars feel a slope. Yours climbs, runs on downhill, holds itself standing still, and the cruise keeps its speed both ways; drivers ease off before a top they can't see
+over and leave more room going down; lorries lose speed above 6.5% and stay off the passes. No road has a slope until the next build. `npm run slopetest` checks it.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1
