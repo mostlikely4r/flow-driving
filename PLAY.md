@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-41 · The guideway as a pause screen
 - from: Q-84
 - plan: docs/specs/F-89-guideway.md
 - added: 2026-12-31
 - demo: guideway-look
+- passed: 2026-12-31
 
 `npm run dev`, menu, "Start on the guideway". Ten minutes as a pause screen, hands off, then the way off to the hill, and through it. Does the gatehouse fit your photo, is the hum pleasant, and does the wandering gaze feel calm? (Menu: "Look around on the guideway".)
-
-## Passed
 
 ## P-42 · The skies of the far land
 - from: Q-90
@@ -98,12 +99,3 @@ Do the planters make the road feel narrow, or calm? Can you read the lines, the 
 
 `npm run dev`, menu, "Start before the tunnel": look for a white camper with two bicycles on the back (about 1 in 100
 vehicles). Follow it through: is it the same one on the other side? Passing one in the far land, do you see who it is?
-
-## P-33 · The exit in the far land
-- from: Q-76
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-- demo: nroad-exit
-- passed: 2026-12-30
-
-`npm run dev -- --open "/?tunnel=exit"`, take the exit, drive to the first roundabout and back. The N-road still looks like today's (B changes that); its cars, the roundabout's and the exit's are the future's, and with F9 turned round they are today's. Does the exit read well at a glance, and does the guideway passing under the bridge look right?

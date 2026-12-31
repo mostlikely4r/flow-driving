@@ -4,6 +4,15 @@
 
 ## Passed
 
+## P-33 · The exit in the far land
+- from: Q-76
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+- demo: nroad-exit
+- passed: 2026-12-30
+
+`npm run dev -- --open "/?tunnel=exit"`, take the exit, drive to the first roundabout and back. The N-road still looks like today's (B changes that); its cars, the roundabout's and the exit's are the future's, and with F9 turned round they are today's. Does the exit read well at a glance, and does the guideway passing under the bridge look right?
+
 ## P-32 · A car that turns on its wheels
 - from: Q-75
 - added: 2026-12-30
