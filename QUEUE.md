@@ -70,6 +70,17 @@ Strong: judged by eye, and what it costs per frame is still unknown.
 
 Split off Q-63 by the user. Taxi, six-wheelers, racer, service car, crane truck, covered motorbikes: the plan, 2.0b. How rare each one is, is still open.
 
+## Q-54 · Crash, the story after: the phases you come across · spec
+- state: queued
+- who: pair
+- backlog: F-74
+- added: 2026-12-28
+
+Step 1 of F-74 only: the fixed phases, by a low chance or a scenario, on top of the closures. Look up how Rijkswaterstaat and the
+emergency services do it first.
+
+Tier pair: which moments to show, and how much, is the user's choice.
+
 ## Q-66 · A car train through the tunnel · spec
 - state: queued
 - who: pair
@@ -195,17 +206,6 @@ Tier pair: an agent cannot hear them.
 Slice 1, then stop for the user to try.
 
 Tier strong: mixing by measurement only, without being able to listen.
-
-## Q-54 · Crash, the story after: the phases you come across · spec
-- state: queued
-- who: pair
-- backlog: F-74
-- added: 2026-12-28
-
-Step 1 of F-74 only: the fixed phases, by a low chance or a scenario, on top of the closures. Look up how Rijkswaterstaat and the
-emergency services do it first.
-
-Tier pair: which moments to show, and how much, is the user's choice.
 
 ## Q-37 · A drive with a beginning and an end · spec
 - state: queued
