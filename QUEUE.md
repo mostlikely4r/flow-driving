@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-94 · The high land, build B: cars that feel a slope · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: F-48
 - plan: docs/specs/F-48-high-land.md
