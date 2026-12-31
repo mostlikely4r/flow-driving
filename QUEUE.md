@@ -12,6 +12,16 @@
 
 Cheap: formulas, limits and what to try in which order are written out, and a new `npm run hilltest` measures them.
 
+## Q-84 · Riding the guideway, build E: look, sound and what you see · build
+- state: queued
+- who: strong
+- after: Q-83, Q-79
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Strong: judged by eye and ear.
+
 ## Q-79 · The future off the motorway, build D: the hill you drive through · build
 - state: queued
 - who: strong
@@ -51,16 +61,6 @@ Cheap: a mockup has every screen state and size. Ends with a stop: its play item
 - added: 2026-12-30
 
 Cheap: the following rule is written out and was tried in a script; `guidetest` measures gaps and calm.
-
-## Q-84 · Riding the guideway, build E: look, sound and what you see · build
-- state: queued
-- who: strong
-- after: Q-83, Q-79
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Strong: judged by eye and ear.
 
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
