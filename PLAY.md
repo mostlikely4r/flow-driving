@@ -7,6 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-83
 - plan: docs/specs/F-89-guideway.md
 - added: 2026-12-31
+- demo: guideway-chains
 
 `npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go and stay on through three joins. Closing up should feel gentle, and a metre should feel close.
 
