@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-89 · The far land's skies and hills, build A: your hour and weather come along · build
-- state: in progress
-- who: cheap
-- backlog: F-48
-- plan: docs/specs/F-48-far-skies-and-hills.md
-- added: 2026-12-31
-
-Cheap: exact steps in the plan, and `tunnelshots --carry` proves it. With "Start in the far land" in the menu.
-
 ## Q-90 · The far land's skies and hills, build B: the skies · build
 - state: queued
 - who: strong
@@ -271,6 +262,18 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-89 · The far land's skies and hills, build A: your hour and weather come along · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- backlog: F-48
+- plan: docs/specs/F-48-far-skies-and-hills.md
+- added: 2026-12-31
+
+Cheap: exact steps in the plan, and `tunnelshots --carry` proves it. With "Start in the far land" in the menu.
+
+Built: your hour and rain come with you through both tunnels (`lookRain`, `applyTime`), N and the menu's rain work in the far land, and the menu has "Start in the far land" (`?tunnel=far`) ([plan](docs/specs/F-48-far-skies-and-hills.md), build A). `tunnelshots --carry` checks it.
 
 ## Q-88 · The tunnel to the future: every hour and all weather there · spec
 - state: done

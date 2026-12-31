@@ -142,19 +142,22 @@ if (!REPLAY && !SCENARIO) CONFIG.junctionDrive = true;
 if (!REPLAY && !SCENARIO) CONFIG.nroads = true;
 // F-48: ...and the tunnel to the future lies 7 km down the road you start on
 if (!REPLAY && !SCENARIO) CONFIG.tunnels = true;
-// The menu's "Start before the tunnel" leaves a note for the reload; ?tunnel=1 does the same,
+// The menu's "Start before the tunnel" and "Start in the far land" leave a note for the reload;
+// ?tunnel=1 does the same, ?tunnel=far starts in the far land just past the opening,
 // ?tunnel=back starts in the far land, before the tunnel home, and ?tunnel=exit 700 m before
 // the far land's junction's exit lane opens (F-48 nroad and hill).
 const TUNNEL_START = (() => {
   if (!CONFIG.tunnels) return null;
   let asked = PARAMS.get('tunnel');
   try {
-    if (sessionStorage.getItem('flow.tunnel')) asked = '1';
+    const note = sessionStorage.getItem('flow.tunnel');
+    if (note) asked = note;
     sessionStorage.removeItem('flow.tunnel');
   } catch {
     /* no storage, no note */
   }
   return asked == null || asked === '0' ? null
+    : asked === 'far' ? TUNNEL.b + 100
     : asked === 'back' ? TUNNEL.c - 1200
     : asked === 'exit' ? junction(2).exitStart - 700
     : TUNNEL.clearA;
@@ -700,11 +703,12 @@ const TIME_TOAST = {
   night: 'Night · limit 130',
 };
 
-// F-48: in the far land it is always a dry day in the other world, whatever you chose at home;
-// your own choices stay in CONFIG and are back when you are.
+// F-48: the other world has the same hours and weather as this one, and they come with you through
+// the tunnel (F-48 far skies, build A). `inFar` is which land; `lookWorld` is the world the view draws,
+// the one on the other side of the tunnel, and `lookRain` is your own rain on both sides.
 const inFar = () => !!(tunnelView && tunnelView.far);
 const lookWorld = () => (inFar() ? otherWorld(CONFIG.world) : CONFIG.world);
-const lookRain = () => CONFIG.rain && !inFar();
+const lookRain = () => CONFIG.rain;
 let homeMode = null;
 
 /** F-48: your own car and its seat, and the bodies of the others, as the land you are in has them. */
@@ -722,11 +726,11 @@ function wearWorld() {
 
 function applyTime(home = homeMode) {
   homeMode = home;
-  const m = (mode = inFar() ? 'day' : home);
-  sim.hour = inFar() ? m : null;
+  const m = (mode = home);
+  sim.hour = null; // (the sim reads CONFIG.timeOfDay, as it always did at home)
   env.setMode(m, lookWorld(), lookRain());
   // (F-48: the light past the next opening is made ready now, not in the frame you come out)
-  if (CONFIG.tunnels) inFar() ? env.envFor(home, CONFIG.world, !!CONFIG.rain) : env.envFor('day', otherWorld(CONFIG.world), false);
+  if (CONFIG.tunnels) env.envFor(m, otherWorld(lookWorld()), !!CONFIG.rain);
   scenery.setNight(m);
   applyTimeSim(sim, m);
   // the other carriageway: visuals only here, it never touches your lane
@@ -830,10 +834,8 @@ if (CONFIG.tunnels) {
 hud.buildMenu((key, v) => {
   if (key === 'timeOfDay') {
     applyTime(v);
-    if (inFar()) hud.toast(`Back home: ${TIME_TOAST[v]}`);
   } else if (key === 'rain') {
     applyWeather(v);
-    if (inFar()) hud.toast(`Back home: ${v ? 'rain' : 'dry'}`);
   }
   else if (key === 'world') swapWorld(v);
   else if (key === 'trafficDensity') traffic.density = v;
@@ -901,26 +903,19 @@ function startDrive() {
 }
 document.getElementById('btnresume').onclick = () => setPaused(false);
 if (CONFIG.tunnels) {
-  const b = document.getElementById('btntunnel');
-  b.classList.remove('hidden');
-  b.onclick = () => {
-    try {
-      sessionStorage.setItem('flow.tunnel', '1');
-    } catch {
-      /* then it is a plain restart */
-    }
-    location.reload();
-  };
-  const bg = document.getElementById('btnguide');
-  bg.classList.remove('hidden');
-  bg.onclick = () => {
-    try {
-      sessionStorage.setItem('flow.guide', '1');
-    } catch {
-      /* then it is a plain restart */
-    }
-    location.reload();
-  };
+  // (a note for the reload; F-48 far skies: "Start in the far land" is the same kind of button)
+  for (const [id, key, note] of [['btntunnel', 'flow.tunnel', '1'], ['btnfar', 'flow.tunnel', 'far'], ['btnguide', 'flow.guide', '1']]) {
+    const b = document.getElementById(id);
+    b.classList.remove('hidden');
+    b.onclick = () => {
+      try {
+        sessionStorage.setItem(key, note);
+      } catch {
+        /* then it is a plain restart */
+      }
+      location.reload();
+    };
+  }
 }
 document.getElementById('btnend').onclick = () => openDebrief();
 document.getElementById('btnsavejournal').onclick = () => saveDrive(false);
@@ -1176,7 +1171,7 @@ function handlePresses(pad) {
         const next = order[(order.indexOf(homeMode) + 1) % order.length];
         saveSetting('timeOfDay', next);
         applyTime(next);
-        hud.toast(inFar() ? `Back home: ${TIME_TOAST[next]}` : TIME_TOAST[next]);
+        hud.toast(TIME_TOAST[next]);
         break;
       }
       case 'F9':
@@ -2010,7 +2005,7 @@ window.__game = {
   get airliner() {
     return airliner;
   },
-  player, playerVis, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap,
+  player, playerVis, traffic, oncoming, sim, road, scene, renderer, CONFIG, scenery, laneMap, env, // (env: Q-89's carry check)
   hud, guidewayView, nroads, // F-89 C.8, C.2, E.3
   topAt, bankAt, // F-89 C.3 (the deck's height and bank at s)
   /** F-89 C.1: show one state of the ride bar until released (null: hide). */

@@ -87,6 +87,20 @@ No new colours: `PROMISED` and `WET` already give the far land a plain version o
 **Leave alone:** every colour, `src/environment.js`, `src/session.js`, `farLimit`. **Stop and ask** if A5 changes, or if a hitch in A4 is not there on the main branch too.
 **Look at:** the terrace hill at night, whose lit windows (Q-79) show for the first time. If they are missing or glaring, write it down here for B. No play item: B's covers it.
 
+### A as built (2026-12-31, *built*: 1 to 7)
+
+- **Checked:** `npm run tunnelshots -- --carry` (5.7 min) over the six lights: A1, A2 and A3 ok for each, and A6 ok for both `?tunnel=far`
+  and the menu's button (in the first drawn frame `tunnelView.far` is true, `env.mode` `dusk`, `env.rain` and `sim.rain` true, at s 7,700).
+  `--drive --light=day,dusk-rain,night` (4.3 min): `ups` is 1 on all six passages, the worst frames 58 ms (day), 61 ms (dusk-rain)
+  and 98 ms (night, at the mouth of tunnel 1); one shader was made on the way, a `MeshDepthMaterial` at 6,890 m by day, as before. A5: `tunneltest` 1.5 min and `worldtest` 9 s ok. Full check: build, `simtest` 11 s, `personas` 1 s, `moments` 1 s, `bottest` 17 s, `worldtest`, `junction` 38 s, all ok.
+- **The terrace hill at night** (far N-road, stills at 300, 140 and 40 m): its lit windows show, a scattered few dozen warm windows over both terraces, the
+  café's lights and the walkway lamps at 140 m, and from 300 m only dots on a dark slope. None glares; nothing to add for B.
+- **As planned** otherwise: `src/main.js` (the hour and rain on both sides, `envFor` for the other land with the same hour and rain, no "Back home: …"
+  toasts, `btnfar`, the `far` note in `TUNNEL_START`), `src/tunnelView.js` (`wants(now)` is `now`), `index.html`, `README.md`, `F-48-tunnel.md` 1.5.
+- **Changed from the plan:** the three start buttons (`btntunnel`, `btnfar`, `btnguide`) are one loop of the same kind, so `flow.guide` is still `'1'`.
+  `--carry` also clicks the menu's "Start in the far land" out of an ordinary drive (it leaves the note and reloads), and reads the light through a
+  `requestAnimationFrame` hook right after the first frame is drawn, not later. `window.__game` has `env`.
+
 ---
 
 ## Build B: the skies (Q-90, `strong`)

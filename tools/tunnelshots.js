@@ -6,6 +6,8 @@
 //   --turn=<px>  your head turned, as dragged with the mouse: left below 0 (150 px is about 35 degrees)
 //   --seed=<n>  another road;  --world=promised  that one at home;  --set='{"lanes":2}'  any other setting
 //   --drive  no stills: drive through both tunnels at 100 and report the frames, draw calls and triangles
+//   --carry  no stills either: your own hour and weather through both tunnels, and N and the menu's rain in
+//            the far land, asserted (F-48 far skies, build A);  --light=day,grey,dusk,night,dusk-rain,day-rain
 //   --pass[=later]  no stills either: come out of the hill at 100 and take the airliner every 2 s (later: as on a trip after the first);
 //            --from=<s> --every=<s> --shots=<n> other moments;  --look=up|back  with your head up, or over your shoulder
 // Builds the working tree in a temp folder first. Needs Edge or Chrome.
@@ -30,7 +32,7 @@ const SHOTS = [
   ['16-home-150', T.d - 150, T.b - 1], ['17-home-60', T.d - 60, T.b - 1], ['18-home-10', T.d - 10, T.b - 1], ['19-home-out-50', T.d + 50, T.d - 1], ['20-home-out-500', T.d + 500, T.d - 1],
 ].filter(([n]) => !flags.only || String(flags.only).split(',').some((o) => n.includes(o)));
 if (flags.at) SHOTS.splice(0, 99, ...String(flags.at).split(',').map((s) => [`at-${s}`, +s, +s > T.b && +s < T.d ? T.b - 1 : null]));
-const LIGHTS = String(flags.light || 'day,dusk-rain,night').split(',');
+const LIGHTS = String(flags.light || (flags.carry ? 'day,grey,dusk,night,dusk-rain,day-rain' : 'day,dusk-rain,night')).split(',');
 
 const temp = mkdtempSync(join(tmpdir(), 'flow-tunnel-'));
 let server, browser, failed = 0;
@@ -58,9 +60,10 @@ try {
     await page.mouse.click(640, 360);
     await sleep(500);
     if (flags.drive) await drive(page, light);
+    if (flags.carry) failed += (await carry(page, light)) ? 1 : 0;
     if (flags.view || flags.pass) await page.evaluate((v) => window.__game.setView(v), flags.view || 'cockpit');
     if (flags.pass) await pass(page, light);
-    if (!flags.drive && !flags.pass) for (const [name, s, from] of SHOTS) {
+    if (!flags.drive && !flags.carry && !flags.pass) for (const [name, s, from] of SHOTS) {
       await page.evaluate((x, from, T) => {
         const g = window.__game;
         // (the look is that of the land you last came out in)
@@ -92,6 +95,7 @@ try {
     failed += errors.length ? 1 : 0;
     await ctx.close();
   }
+  if (flags.carry) failed += await carryStart(browser, url);
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise((r) => server.httpServer.close(r));
@@ -135,6 +139,123 @@ function hold(page, on) {
   if (on) { p.v = 0; p.cc.on = false; } else { p.v = window.__held.v; p.cc.on = true; p.cc.set = window.__held.set; }
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   }, on);
+}
+
+/** A6: "Start in the far land" with dusk and rain saved: `?tunnel=far`, and the menu's button, both from the first frame. */
+async function carryStart(browser, url) {
+  const saved = { seed: 7, overlay: 'off', timeOfDay: 'dusk', rain: true };
+  const ctx = await browser.createBrowserContext();
+  let bad = 0;
+  try {
+    const check = async (name, go) => {
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+      await page.evaluateOnNewDocument((c) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(c)), saved);
+      // (what the light was right after the first frame was drawn)
+      await page.evaluateOnNewDocument(() => {
+        const raf = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (cb) => raf((t) => {
+          cb(t);
+          const g = window.__game;
+          if (!window.__first && g && g.renderer && g.renderer.info.render.frame > 0)
+            window.__first = { far: g.tunnelView?.far, mode: g.env?.mode, rain: g.env?.rain, simRain: g.sim.rain, s: Math.round(g.player.s) };
+        });
+      });
+      await go(page);
+      await page.waitForFunction(() => window.__first, { timeout: 60000 });
+      const s = await page.evaluate(() => window.__first);
+      const pass = s.far === true && s.mode === 'dusk' && s.rain === true && s.simRain === true && !errors.length;
+      if (!pass) bad++;
+      console.log('start'.padEnd(10), name.padEnd(20), pass ? 'ok' : 'FAILED', JSON.stringify({ ...s, errors }));
+      await page.close();
+    };
+    // the URL: there from the first frame the game has drawn
+    await check('A6 ?tunnel=far', async (page) => {
+      await page.goto(`${url}?dev&tunnel=far`, { waitUntil: 'load', timeout: 60000 });
+    });
+    // the menu's button, out of an ordinary drive at home: it leaves the note and reloads
+    await check('A6 menu far land', async (page) => {
+      await page.goto(`${url}?dev`, { waitUntil: 'load', timeout: 60000 });
+      await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
+      await page.mouse.click(640, 360);
+      await frames(page, 2);
+      await page.keyboard.press('Escape');
+      await frames(page, 2);
+      const shown = await page.evaluate(() => !document.getElementById('btnfar').classList.contains('hidden'));
+      if (!shown) throw new Error('btnfar is hidden');
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 60000 }), page.click('#btnfar')]);
+    });
+  } finally {
+    await ctx.close();
+  }
+  return bad;
+}
+
+/** Q-89 (F-48 far skies, build A): your own hour and weather come through both tunnels, and N and the menu's
+ *  rain work in the far land. Asserts A1 to A3 of the plan; true when something failed. */
+async function carry(page, light) {
+  const hour = light.split('-')[0], rain = light.includes('rain');
+  const NEXT = { day: 'grey', grey: 'dusk', dusk: 'night', night: 'day' };
+  let bad = 0;
+  const say = (name, pass, info) => {
+    if (!pass) bad++;
+    console.log(light.padEnd(10), name.padEnd(20), pass ? 'ok' : 'FAILED', JSON.stringify(info));
+  };
+  // A1: out of the first tube in the hour and weather you set, and so all the way past the portal
+  const a = await carryRun(page, T.b - 150, T.b + 250, { mode: hour, rain, past: T.b });
+  say('A1 far land', a.far && a.mode === hour && a.rain === rain && a.simRain === rain && a.world === 'promised' && !a.wrong.length, a);
+  // A2: N in the far land, then the menu's rain, both at once
+  const next = NEXT[hour], wet = !rain;
+  await page.keyboard.press('KeyN');
+  await frames(page, 2);
+  const n = await page.evaluate(() => { const g = window.__game; return { mode: g.env.mode, rain: g.env.rain, simRain: g.sim.rain, far: g.tunnelView.far }; });
+  say('A2 N there', n.mode === next && n.rain === rain && n.simRain === rain && n.far, n);
+  await page.evaluate((on) => {
+    const row = [...document.querySelectorAll('#menuitems .mrow')].find((r) => r.querySelector('span')?.textContent === 'Rain');
+    const box = row?.querySelector('input');
+    if (box && box.checked !== on) box.click();
+  }, wet);
+  await frames(page, 2);
+  const w = await page.evaluate(() => { const g = window.__game; return { mode: g.env.mode, rain: g.env.rain, simRain: g.sim.rain, far: g.tunnelView.far }; });
+  say('A2 menu rain', w.mode === next && w.rain === wet && w.simRain === wet && w.far, w);
+  // A3: home through the second tube, and it is still the hour and weather you last chose
+  const b = await carryRun(page, T.c - 150, T.d + 250, { mode: next, rain: wet, past: -1e9 });
+  say('A3 there and back', !b.far && b.mode === next && b.rain === wet && b.simRain === wet && b.world === 'now' && !b.wrong.length, b);
+  return bad > 0;
+}
+
+/** Drive at 100 from `from` to `to`; `want` says what the light must be past `past` on the way. */
+async function carryRun(page, from, to, want) {
+  return page.evaluate(async (from, to, want) => {
+    const g = window.__game, p = g.player;
+    if (Math.abs(p.s - from) > 400) g.teleport(from);
+    p.placeInLane(1, 100);
+    const wrong = [];
+    const look = () => {
+      const { mode, rain } = g.env, simRain = g.sim.rain;
+      if (p.s > want.past && (mode !== want.mode || rain !== want.rain || simRain !== want.rain) && wrong.length < 5) wrong.push({ s: Math.round(p.s), mode, rain, simRain });
+    };
+    await new Promise((done) => {
+      let n = 0;
+      const tick = () => {
+        look();
+        if (p.s < to && n++ < 9000) requestAnimationFrame(tick);
+        else done();
+      };
+      requestAnimationFrame(tick);
+    });
+    const { mode, rain, world } = g.env;
+    return { s: Math.round(p.s), far: g.tunnelView.far, mode, rain, world, simRain: g.sim.rain, wrong };
+  }, from, to, want);
+}
+
+/** Wait some drawn frames. */
+function frames(page, n) {
+  return page.evaluate((n) => new Promise((r) => {
+    const step = () => (--n <= 0 ? r() : requestAnimationFrame(step));
+    requestAnimationFrame(step);
+  }), n);
 }
 
 /** Both tunnels at 100, the far land skipped: the longest frames and where, the most calls and triangles. */

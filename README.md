@@ -105,9 +105,9 @@ Everything below is how the simulation works, what to tune, and the tools that c
   listen to: no traffic, sign or tool knows about it. `?rail=1` in dev starts you 1.5 km before one, at dusk
   (`?rail=night`, `?rail=day`; `?rail=freight`: at night, before one with a freight train).
 - **The tunnel to the future** (F-48): 7 km down the road you start on it goes in under a river and comes out of a hill people live on,
-  in the other world, always on a dry sunny day; 5 km on a second tunnel brings you back to your own hour and weather. A swell of
-  light covers the change, laid behind the cars so you never lose the one ahead. **Start before the tunnel** in the menu takes you there
-  (in dev also `?tunnel=1`, and `?tunnel=back` for the way home). Where it is: `src/tunnel.js`; its light and what you can see:
+  in the other world, at your own hour and in your own weather; 5 km on a second tunnel brings you back. A swell of
+  light covers the change, laid behind the cars so you never lose the one ahead. **Start before the tunnel** and **Start in the far land** in the menu take you there
+  (in dev also `?tunnel=1`, `?tunnel=far`, and `?tunnel=back` for the way home). Where it is: `src/tunnel.js`; its light and what you can see:
   `src/tunnelView.js`; the tubes, dyke, ship and hill: `src/tunnelScenery.js`. `CONFIG.tunnels` is on in free play only.
   When you come out an airliner takes off over you, its shadow first (`src/farAirliner.js`, `src/farAirlinerView.js`): always from the menu's button and
   the first time, after that on about one trip in six. A church and a canal's gables stayed old (`relicsNear` in `src/landmarks.js`).

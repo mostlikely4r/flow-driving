@@ -132,7 +132,9 @@ One crossing in this build, on the road you start on (salt 0), before its first 
 - It follows your distance, not a timer. Stand still in it and it stands still too. Reverse, and it goes back. If you turn round inside the
   tube, nothing changes until you come out of an end.
 
-### 1.5 Hour and weather *built*
+### 1.5 Hour and weather *built, replaced by [F-48-far-skies-and-hills.md](F-48-far-skies-and-hills.md) A*
+
+(In the far land the hour is now your own and so is the rain, and both come through the tunnel with you; what follows is what this slice did.)
 
 - In the far land the hour is `day` and it is dry. Your own choice stays in `CONFIG` and comes back when you leave.
 - Use what is *effective* now, not what is saved: `applyTime` and `applyWeather` must not save the far land's day as your setting.

@@ -359,9 +359,9 @@ export class TunnelView {
     group.visible = was;
     this.group.visible = up;
   }
-  /** Will the sun throw shadows in the land you are not in? */
+  /** Will the sun throw shadows in the land you are not in? Both lands have the same hour (F-48 far skies, build A). */
   wants(now) {
-    return this.far ? now : true;
+    return now;
   }
   /**
    * Behind the start screen: everything there is, also what this hour and weather hide, with and without the

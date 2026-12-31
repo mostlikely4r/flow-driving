@@ -1019,6 +1019,9 @@ Specced 2026-12-31 ([docs/specs/F-48-far-skies-and-hills.md](docs/specs/F-48-far
 the tunnel (Q-89); dreamier skies, with a red sun in haze, beams and a rainbow in the rain, a glowing crescent and twinkling stars (Q-90); cloud shadows and soft hills of 30 to
 60 m in the distance, then the user tries it (Q-91); the guideway rising to look-outs, with woods, valley mist and lit windows (Q-92). Roads stay level.
 
+Built 2026-12-31, every hour and all weather there, build A (Q-89): your own hour and rain come with you through both tunnels, N and the menu's rain work in the
+far land, and the menu has "Start in the far land" (`?tunnel=far`). `npm run tunnelshots -- --carry` checks it.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1
