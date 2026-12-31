@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-93 · The high land, build A: one map of the far land · build
-- state: in progress
-- who: strong
-- backlog: F-48
-- plan: docs/specs/F-48-high-land.md
-- added: 2026-12-31
-
-Strong: the user's choice; planning a whole country of roads is partly finding out. Numbers and a tool, nothing in the game yet. Show the user the map picture.
-
 ## Q-94 · The high land, build B: cars that feel a slope · build
 - state: queued
 - who: strong
@@ -290,6 +281,18 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-93 · The high land, build A: one map of the far land · build
+- state: done
+- who: strong
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+- done: 2026-12-31
+
+Strong: the user's choice; planning a whole country of roads is partly finding out. Numbers and a tool, nothing in the game yet. Show the user the map picture.
+
+Built: the far land as one fixed map (`src/farMap.json`, `src/farMap.js`, `src/farLand.js`), made by `npm run landmap` and checked by `npm run maptest` ([plan](docs/specs/F-48-high-land.md), build A). Nothing in the game changes yet.
 
 ## Q-92 · The far land's skies and hills, build D: the guideway over the land · build
 - state: done

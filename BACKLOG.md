@@ -1036,6 +1036,9 @@ Specced 2026-12-31 ([docs/specs/F-48-high-land.md](docs/specs/F-48-high-land.md)
 of it, then the user tries it (Q-96), the guideway in loops round the hills, then the user tries it (Q-97), and large buildings that roads head for, with valley mist and lit windows (Q-98). It replaces
 Q-92. On the same map later: stations (F-92) and the guideway along the motorway (F-93).
 
+Built 2026-12-31, the high land, build A (Q-93): the map itself, only numbers yet. 40 by 40 km with 64 roundabouts, 621 km of N-road over and round the hills, three mountain passes, two guideway loops of 50 and 57 km with seven
+stops, and places for 17 large buildings. `npm run landmap` makes and draws it, `npm run maptest` checks it.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

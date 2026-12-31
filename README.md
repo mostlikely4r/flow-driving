@@ -216,6 +216,9 @@ the airliner clear of the hill, its shadow on you, in view for 15 s and heard af
 `npm run skyshots -- <dir>` takes stills of the far land's skies (`src/farSky.js`): every hour, dry and wet, on the motorway, an N-road and the guideway. `--bow` checks
 that the rainbow stands opposite the sun, `--same=<dist>` that today's world is as in another build, `--cost=<dist>` what a frame costs beside it, `--budget` its draw calls and triangles in dense traffic; `--view=left,right,high` looks at the hills.
 `npm run hillstest` checks the far land's hills (`src/hills.js`): 15 minutes of guideway and N-road at a time over five seeds, no land that visibly moves, and every road and sight on level ground.
+`npm run landmap` plans the far land's one map (F-48, the high land) and saves it as `src/farMap.json`, about a minute; it also draws it into `runs/landmap/`. The game never plans, it only reads
+the file (`src/farMap.js`; the land itself is `src/farLand.js`); nothing in the game uses it yet. Never edit the file by hand. `-- --salt=<n> --out=<file>` tries another country, `-- --same` checks that the file is what the tool makes, `-- --picture` only draws.
+`npm run maptest` checks the map in seconds: everything joins, nothing is too steep or too sharp, the guideway stays 3 m out of the land, roads keep apart, the loops close, and buildings and roads keep clear.
 
 `npm run tunnelshots -- <dir>` takes stills of the way through and back, with a braking car 25 m ahead, by day, at dusk in rain and at night
 (`--only=`, `--light=`, `--view=`, `--at=<m>`, `--turn=<px>`, `--seed=`); with `--pass` it takes the airliner every 2 s; with `--drive` it drives through both tunnels at 100 instead and reports the longest

@@ -49,7 +49,9 @@
     "guidetest": "node tools/guidetest.js",
     "guideshots": "node tools/guideshots.js",
     "hilltest": "node tools/hilltest.js",
-    "hillstest": "node tools/hillstest.js"
+    "hillstest": "node tools/hillstest.js",
+    "landmap": "node tools/landmap.js",
+    "maptest": "node tools/maptest.js"
   },
   "dependencies": {
     "three": "^0.170.0"

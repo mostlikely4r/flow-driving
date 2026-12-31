@@ -1,6 +1,6 @@
 # F-48: the high land, one map for the far land (spec)
 
-Date: 2026-12-31. Status: specced; six builds, A to F (Q-93 to Q-98), all `strong` (the user's choice). Backlog: F-48.
+Date: 2026-12-31. Status: building; A built (Q-93), B to F to come (Q-94 to Q-98), all `strong` (the user's choice). Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces build D (Q-92) of
 [F-48-far-skies-and-hills.md](F-48-far-skies-and-hills.md) and these decisions in it: "roads stay on level ground", "hills of 30 to 60 m" and look-outs of 5 to 8 m.
 Later items on the same map: F-92 (guideway stations) and F-93 (the guideway along the motorway).
@@ -73,7 +73,7 @@ wheel for speed). Its planner is `mockups/F-48-high-land-plan.js`, its drawing `
 
 ---
 
-## Build A: the map (Q-93)
+## Build A: the map (Q-93) · *built 2026-12-31*
 
 New: `tools/landmap.js` (`npm run landmap`), `tools/lib/roadPlanner.js`, `src/farLand.js`, `src/farMap.js`, `src/farMap.json`, `tools/maptest.js` (`npm run maptest`). Nothing in the game changes.
 
@@ -111,6 +111,20 @@ New: `tools/landmap.js` (`npm run landmap`), `tools/lib/roadPlanner.js`, `src/fa
 | A8 | It is the same each time | running the tool twice gives the same file |
 
 **Show the user the map picture** when it is accepted; do not wait for an answer.
+
+**As built** (steps 1 to 11 *built*; salt 7): 64 hubs, 89 links, 621 km of N-road, 22 of them N-minor, 3 passes, all over a rare hill, one of those 5 km from the junction. Loops of 50.0 and 56.7 km, 7 stops at most 7.6 m
+over the land, the line at most 177 m high and 130 m over the land. 17 buildings. `landmap` takes about a minute, `maptest` 1.5 s. What differs from the steps above:
+
+- **Order (8):** the guideway goes before the hubs. It can only hang low where the land falls away both ways, so it picks its stops on shoulders and the hub of that cell comes to stand beside each. The buildings that only stand far off come last.
+- **Links and the guideway (8):** a link goes under where there is room, else over it on a bridge: 6 of the 27 crossings. **C must build those bridges**, not only the ones over "the guideway's foot".
+- **Loops (7)** are 50 and 57 km, 15 and 17 minutes, not 45: what came out once the bends, the climbs and the stops kept their rules on this land.
+- **The valley (2)** has 460 m more level room round the junction, for its rings and the first 340 m of the two roots.
+- **The file (10)** holds the control points of a smooth curve (a uniform cubic B-spline) about 20 m apart, in millimetres: with places in centimetres the slope and the bends came out rough. Read it only through `lineOf` in `src/farMap.js`.
+- **Viewpoints** are an empty list: D.4 fills it. `tracks[].follows` is there for F-93, always null.
+- **The junction's ramps:** a root link lies level at 0.1 m from the ring on. In C the junction's own ramp (`roadY`, down from the ring's 6 m) goes over its first metres; `maptest` checks that the link is straight and level there.
+- **Beyond the tunnels** the map is all high land: links cross the line that the motorway follows at home. They stay clear of the far motorway, both tunnels and their dykes, but C must see that home is never drawn there with them.
+- **`worldtest`** lets no sim module import `src/far*`. C needs an exception for `farLand.js` and `farMap.js`, which hold numbers only.
+- Some links run beside the stretch the loops share, for a kilometre or more: look at it in D.
 
 ---
 
