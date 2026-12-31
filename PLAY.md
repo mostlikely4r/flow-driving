@@ -8,6 +8,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - plan: docs/specs/F-89-guideway.md
 - added: 2026-12-31
 - blocks: yes
+- demo: guideway-ride
 
 `npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go. Stay on for at least five minutes, then press E and get off; once let the count run out without touching anything. Is it calm or dull? Is the take-over clear? Is 200 right?
 

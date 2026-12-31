@@ -6,6 +6,7 @@
 //   --tod=day|grey|dusk|night, --rain, --density=<n>, --at=<metres>  the light, the weather, the traffic, where it starts
 //   --nroad=<m> with the scenario nroad: start that far along the N-road, at 80 (nobody steers: stop before the ring)
 //   --far with --nroad: the N-road of the far land, past the tunnel (F-48)
+//   --guide with drive: start on the arm to the far land's guideway gatehouse (F-89)
 //   --turn with --nroad: turn round in the road with the arrow keys, traffic and all (F-72)
 // overlay 'map' shows the lane map with the time-space diagram instead.
 // Builds the working tree in a temp folder first, so it never shows an old dist/. A page error fails
@@ -25,7 +26,7 @@ const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const [name = 'elephant', secs = '25', view = 'chase', overlay = 'off', outArg] = args.filter((a) => !a.startsWith('--'));
 const quit = (msg) => { console.error(msg); process.exit(2); };
-const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn', 'far'].includes(k));
+const unknown = Object.keys(flags).find((k) => !['reel', 'tod', 'rain', 'density', 'at', 'nroad', 'turn', 'far', 'guide'].includes(k));
 if (unknown) quit(`unknown flag --${unknown}`);
 if (name !== 'drive' && !SCENARIOS[name]) quit(`no scenario "${name}": drive, ${Object.keys(SCENARIOS).join(', ')}`);
 if (!(+secs > 0)) quit('seconds must be a number');
@@ -36,6 +37,7 @@ if (flags.nroad && (name !== 'nroad' || !(+flags.nroad > 0))) quit('--nroad=<met
 
 if (flags.far && !flags.nroad) quit('--far goes with --nroad=<metres>');
 if (flags.turn && !flags.nroad) quit('--turn goes with --nroad=<metres>');
+if (flags.guide && name !== 'drive') quit('--guide goes with drive');
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 const out = flags.reel ? join(dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')), 'runs', 'reel', `${flags.reel}.mp4`) : outArg ?? `shots/${name.replace(/:/g, '-')}.mp4`;
@@ -70,7 +72,7 @@ try {
     ...(flags.density && { trafficDensity: +flags.density }),
   };
   await page.evaluateOnNewDocument((s) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(s)), settings);
-  await page.goto(`${url}?dev${flags.far ? '&tunnel=exit' : name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(`${url}?dev${flags.guide ? '&guide=1' : flags.far ? '&tunnel=exit' : name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.__game, { timeout: 30000 });
   await sleep(2000);
   await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
@@ -79,7 +81,7 @@ try {
   if (flags.at) await page.evaluate((s) => window.__game.teleport(s), +flags.at);
   if (flags.nroad) await page.evaluate((s) => { const g = window.__game; g.nroad({ s }); g.player.cc.set = 80; }, +flags.nroad);
   // nobody has a foot on the pedal: cruise at the limit, in the lane it starts in
-  if (name === 'drive') await page.evaluate((kmh) => { const { player } = window.__game; player.placeInLane(player.lane, kmh); }, ['dusk', 'night'].includes(flags.tod) ? 120 : 100);
+  if (name === 'drive' && !flags.guide) await page.evaluate((kmh) => { const { player } = window.__game; player.placeInLane(player.lane, kmh); }, ['dusk', 'night'].includes(flags.tod) ? 120 : 100);
   const presses = { cockpit: 0, bonnet: 1, chase: 2 }[view] ?? 2;
   for (let i = 0; i < presses; i++) await page.keyboard.press('KeyV');
   if (name === 'drive') await sleep(1500);
