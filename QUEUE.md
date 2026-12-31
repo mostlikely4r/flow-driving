@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-89 · The far land's skies and hills, build A: your hour and weather come along · build
-- state: queued
+- state: in progress
 - who: cheap
 - backlog: F-48
 - plan: docs/specs/F-48-far-skies-and-hills.md
