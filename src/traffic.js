@@ -102,6 +102,9 @@ export function idm(me, lead, Tmul = 1, gapOverride = null) {
 }
 
 let NEXT_ID = 1;
+// F-48 nroad C: the hill's zip (no block in lane 1: lane 0 makes room and the zip is judged by IDM)
+const HILL_PASS_KMH = 14; // a car is only overtaken when its cruise is this much slower
+const HILL_LEAD_A = 3.5; // and the car coming over must not need to brake harder than this
 
 /** F-30 step 2: a split's counts (the `splits` tool reads them). */
 export function splitStats(n) {
@@ -175,6 +178,21 @@ export class Traffic {
     // F-48 slice 3: this traffic drives on the road that has places with their own limit (the
     // start road's far land). Off on branches and N-roads; set by main.js and session.js.
     this.places = false;
+    // F-48 nroad C: the hill's two lanes each way. `latOf(lane, s)` is where a lane's middle is
+    // (null: laneLat); closures reach back to the cross `enterM` m before it (or all of the
+    // closure's length); `zipAll` makes every driver zip at `sX`; `keepRight` keeps lorries in
+    // lane 0; lane 1 is barred before `hillFrom` (u) and the lane ends at `hillEnd` (u).
+    this.latOf = null;
+    this.enterM = 700;
+    this.zipAll = false;
+    this.keepRight = false;
+    this.hillFrom = null;
+    this.hillEnd = null;
+  }
+
+  /** Where lane `lane` sits in the travel frame at road position s. */
+  laneLatAt(lane, s) {
+    return this.latOf ? this.latOf(lane, s) : laneLat(lane, this.N);
   }
 
   /**
@@ -183,6 +201,9 @@ export class Traffic {
    * stopped vehicle and must merge out before it.
    */
   addClosure(lane, s0, s1) {
+    // F-48 nroad C: a closure's s0, s1 and sX are places in u (this.dir * s), the travel direction
+    const u0 = this.dir * s0, u1 = this.dir * s1;
+    const lo = Math.min(u0, u1), hi = Math.max(u0, u1);
     const obs = {
       id: -1000 - this.closures.length,
       isObstacle: true,
@@ -190,10 +211,10 @@ export class Traffic {
       lane,
       targetLane: lane,
       state: 'none',
-      u: this.dir * (s0 + s1) / 2,
-      len: s1 - s0,
+      u: (lo + hi) / 2,
+      len: hi - lo,
       width: 2.6,
-      latLocal: laneLat(lane, this.N),
+      latLocal: this.laneLatAt(lane, this.dir * ((lo + hi) / 2)),
       v: 0, v0: 0, acc: 0, a: 1, b: 2, T: 1, s0: 2,
       brake: true,
       signalLane: -1,
@@ -202,14 +223,14 @@ export class Traffic {
     // the red cross goes up at the last gantry before the closure: you must be
     // out of the lane by then (stragglers zip in at the end)
     const sX = gantryS(gantryIndexAt(s0 - 60));
-    const c = { lane, s0, s1, sX, obs };
+    const c = { lane, s0: lo, s1: hi, sX: this.dir * sX, obs };
     this.closures.push(c);
     // nobody can be inside the closed stretch or about to run into it
     // (normally a closure is set up out of sight)
+    const ex0 = Math.min(this.dir * (s0 - 250), this.dir * (s1 + 5)), ex1 = Math.max(this.dir * (s0 - 250), this.dir * (s1 + 5));
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const v = this.vehicles[i];
-      const s = this.dir * v.u;
-      if ((v.lane === lane || v.targetLane === lane) && s > s0 - 250 && s < s1 + 5) {
+      if ((v.lane === lane || v.targetLane === lane) && v.u > ex0 && v.u < ex1) {
         this.vehicles.splice(i, 1);
         this.onRemove(v);
       }
@@ -323,10 +344,11 @@ export class Traffic {
 
   /** Metres from s to the red cross over `lane` (0 once past it, inside the closure too), or Infinity. */
   crossAhead(lane, s, within = 1500) {
+    const su = this.dir * s;
     let d = Infinity;
     for (const c of this.closures) {
-      if (c.lane !== lane || c.s1 < s) continue;
-      const x = Math.max(0, c.sX - s);
+      if (c.lane !== lane || c.s1 < su) continue;
+      const x = Math.max(0, c.sX - su);
       if (x < within && x < d) d = x;
     }
     return d;
@@ -347,9 +369,10 @@ export class Traffic {
       }
       return d;
     }
+    const su = this.dir * s;
     for (const c of this.closures) {
-      if (c.lane !== lane || c.s1 < s) continue;
-      const x = Math.max(0, c.s0 - s);
+      if (c.lane !== lane || c.s1 < su) continue;
+      const x = Math.max(0, c.s0 - su);
       if (x < within && x < d) d = x;
     }
     return d;
@@ -358,10 +381,11 @@ export class Traffic {
   /**
    * The rolling zip (F-22): where a driver in a closing lane zips in. At an MSI
    * closure most drivers aim for the red cross; patsers and the like (mergeEarly
-   * under 0.3) ride on under it to the block.
+   * under 0.3) ride on under it to the block. F-48 nroad C: on a short stretch
+   * (`zipAll`) everyone zips at the cross.
    */
   zipPoint(veh, c) {
-    return (veh.mergeEarly ?? 0.5) >= 0.3 ? c.sX : c.s0;
+    return this.zipAll || (veh.mergeEarly ?? 0.5) >= 0.3 ? c.sX : c.s0;
   }
 
   /**
@@ -375,10 +399,11 @@ export class Traffic {
       return d < within ? d : Infinity;
     }
     if (lane === -1) return this.closedAhead(-1, s, within);
+    const su = this.dir * s;
     let d = Infinity;
     for (const c of this.closures) {
-      if (c.lane !== lane || c.s1 < s) continue;
-      const x = Math.max(0, this.zipPoint(veh, c) - s);
+      if (c.lane !== lane || c.s1 < su) continue;
+      const x = Math.max(0, this.zipPoint(veh, c) - su);
       if (x < within && x < d) d = x;
     }
     return d;
@@ -663,6 +688,7 @@ export class Traffic {
   }
 
   maxLaneFor(veh) {
+    if (veh.type === 'truck' && this.keepRight) return 0; // (F-48 nroad C: lorries keep right there)
     if (veh.type === 'truck' || veh.type === 'caravan') return Math.min(1, this.N - 1);
     return this.N - 1;
   }
@@ -717,8 +743,8 @@ export class Traffic {
         for (const li of player.lanesOcc) if (li < 0 && !this.laneList(li).includes(player)) this.laneList(li).push(player);
       }
     }
-    if (this.phantoms) this.lanes[0].push(...this.phantoms);
-    for (const c of this.closures) if (c.lane < N) this.lanes[c.lane].push(c.obs);
+    if (this.phantoms) for (const ph of this.phantoms) this.lanes[Math.min(N - 1, Math.max(0, ph.lane | 0))].push(ph);
+    for (const c of this.closures) if (c.lane < N && c.obs) this.lanes[c.lane].push(c.obs);
     if (this.wrecks) for (const o of this.wrecks) {
       for (const li of o.lanesOcc) this.lanes[li].push(o);
       const s = this.dir * o.u;
@@ -886,7 +912,7 @@ export class Traffic {
       const nl = tl ? leaderIn(tl, veh) : null;
       if (nl && !nl.isPlayer && nl.v < veh.v + 2) {
         const g = gapBetween(nl, veh);
-        if (g < 25) a = Math.min(a, Math.max(idm(veh, nl, 0.5), -1.2));
+        if (g < 25 && !this.zipAll) a = Math.min(a, Math.max(idm(veh, nl, 0.5), -1.2));
       }
       const nf = followerIn(tl, veh);
       if (nf && nf !== veh && nf.v > veh.v + 1) {
@@ -918,7 +944,7 @@ export class Traffic {
     if (!this.closures.length || veh.isPlayer || veh.lane < 0) return a;
     const own = this.laneList(veh.lane);
     const ld = leaderIn(own, veh);
-    if (ld && ld.letBy === veh.id && gapBetween(ld, veh) < 40) return a;
+    if (ld && ld.letBy === veh.id && gapBetween(ld, veh) < (this.zipAll ? 120 : 40)) return a;
     for (const side of [-1, 1]) {
       const ln = veh.lane + side;
       if (ln < 0 || ln >= this.N) continue;
@@ -926,13 +952,13 @@ export class Traffic {
       for (let i = firstAbove(list, veh.u); i < list.length; i++) {
         const e = list[i];
         const g = gapBetween(e, veh);
-        if (g > 30) break;
+        if (g > (this.zipAll ? 140 : 30)) break;
         if (e.isPlayer || e.isObstacle || e.signalLane !== veh.lane || e.state !== 'signal') continue;
         const se = this.dir * e.u;
         // at the end of its lane, or (the rolling zip, F-22) anywhere in the zip
         // zone of a queue while it is moving or standing close to its zip point
         const dE = this.zipLeft(e, e.lane, se, 200);
-        if (dE >= 40 + e.v * 2) {
+        if (dE >= 40 + e.v * 2 && !this.zipAll) {
           const z = this.zipZone(e, veh.lane);
           if (z == null || (e.v < 1 && z > 30)) continue;
           // (one who aims for the cross goes from the second half of the zone:
@@ -945,8 +971,12 @@ export class Traffic {
         if (g < (veh.s0 || 2) + 1) continue;
         if (followerIn(own, e) !== veh) continue; // someone closer behind it lets it in
         e.letBy = veh.id;
+        // F-48 nroad C: at the hill's short stretch (no block: the lane ends at speed) the driver
+        // behind keeps to the signalling zipper as if it were in front, a little over its own
+        // headway, so the zip gap is there when it comes over; from 140 m back
+        if (this.zipAll) a = Math.min(a, Math.max(idm(veh, e, 1.3), -2.2));
         // stop about two car lengths short of it, not at the bare minimum
-        a = Math.min(a, Math.max(idm(veh, e, 0.45, Math.max(0.3, g - 5)), -2));
+        else a = Math.min(a, Math.max(idm(veh, e, 0.45, Math.max(0.3, g - 5)), -2));
       }
     }
     return a;
@@ -1105,7 +1135,7 @@ export class Traffic {
   /** MOBIL evaluation of moving veh into lane t. */
   evaluate(veh, t) {
     // never into a lane with a red cross coming up (or a closure in it)
-    if (this.closures.length && this.crossAhead(t, this.dir * veh.u, 700) < 700) return { safe: false, inc: -9, wants: false, margin: -9 };
+    if (this.closures.length && this.crossAhead(t, this.dir * veh.u, this.enterM) < this.enterM) return { safe: false, inc: -9, wants: false, margin: -9 };
     const cur = this.laneList(veh.lane);
     const tgt = this.laneList(t);
     const nl = leaderIn(tgt, veh);
@@ -1124,7 +1154,7 @@ export class Traffic {
     // queue the zip test holds through the zip zone (from its second half for
     // drivers who aim for the cross, so the pairs form at the zip point).
     let zip = false;
-    if (t !== veh.lane && this.closedAhead(t, this.dir * veh.u, 700) >= 700) {
+    if (t !== veh.lane && this.closedAhead(t, this.dir * veh.u, this.enterM) >= this.enterM) {
       const dE = this.zipLeft(veh, veh.lane, this.dir * veh.u, 200);
       zip = dE < 40 + veh.v * 2;
       // (F-30 step 3: a join's lane end is a lane drop: the zip gap from 600 m out)
@@ -1138,14 +1168,19 @@ export class Traffic {
     }
     if (zip) {
       // room to finish the move before the block? otherwise slow down first
-      if (veh.v > 2 && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 6 + veh.v * 2.4) safe = false;
+      // (F-48 nroad C: the hill's lane 1 has no block: the zip is made at speed, the open lane yields)
+      if (veh.v > 2 && !this.zipAll && this.closedAhead(veh.lane, this.dir * veh.u, 200) < 6 + veh.v * 2.4) safe = false;
       if (nl && gapBetween(nl, veh) < 1.5 + veh.v * 0.2 + Math.max(0, veh.v - nl.v) * 0.8) safe = false;
+      // (F-48 nroad C: at the hill the zip is calm for the car coming over too)
+      if (this.zipAll && nl && idm(veh, nl) < -HILL_LEAD_A) safe = false;
       if (nf && !invoegen) {
         const g = gapBetween(veh, nf);
         // the driver behind needs their reaction time too; in a queue the zip
         // is one car each, and a car length and a bit is the gap (F-22)
         const gNeed = nf.v < CONFIG.zipQueueKmh * KMH ? (nf.s0 || 2) + nf.v * 0.8 : 2 + nf.v * (0.45 + (nf.react ?? 0.8) * 0.6);
-        if (g < gNeed || idm(nf, veh) < -(nf.isPlayer ? 1.8 : 2.2)) safe = false;
+        // (F-48 nroad C: at the hill the follower keeps a bumper gap of 1 m and is judged by IDM
+        // alone: a zipper that is faster than the car behind may come over in a smaller gap)
+        if ((this.zipAll ? g < 1 : g < gNeed) || idm(nf, veh) < -(nf.isPlayer ? 1.8 : 2.2)) safe = false;
       }
     } else if (nl) {
       if (!this.leaderSafe(veh, nl, gapBetween(nl, veh))) safe = false;
@@ -1290,17 +1325,32 @@ export class Traffic {
         need += (CONFIG.queueSwapGain ?? 0) * (1.4 - 0.8 * (veh.antic ?? 0.5));
       }
       if (this.closures.length) {
-        const s = this.dir * veh.u;
+        const u = veh.u;
         for (const c of this.closures) {
           if (Math.abs(c.lane - veh.lane) > 1 && Math.abs(c.lane - t) > 1) continue;
-          if (s > c.s0 - 50 && s < c.s1 + 150) { calmed = true; break; }
+          if (u > c.s0 - 50 && u < c.s1 + 150) { calmed = true; break; }
         }
+      }
+    }
+    // F-48 nroad C: on the hill's short lane 1 a driver only pulls out to overtake when the
+    // car in front has 60 m free ahead of it, so there is a place to come back to
+    let noRoom = false;
+    if (left && this.zipAll) {
+      const ld = leaderIn(cur, veh);
+      if (ld && ld.u !== veh.u) {
+        const l2 = leaderIn(cur, ld);
+        if (l2 && gapBetween(l2, ld) < 60) noRoom = true;
+        // (only a clearly slower car, and only when the pass and the zip back fit before the lane ends)
+        if (Math.max(ld.v, ld.v0 ?? ld.v) > veh.v0 - HILL_PASS_KMH * KMH) noRoom = true;
+        const dv = Math.max(1, 0.7 * (veh.v0 - ld.v));
+        const tPass = (Math.max(0, gapBetween(ld, veh)) + ld.len + 6) / dv + 2.6;
+        if (veh.u + tPass * Math.max(5, 0.85 * veh.v0) > this.hillEnd) noRoom = true;
       }
     }
     // Nobody moves LEFT just to be nice to the car behind: politeness may hold
     // back an overtake, but the driver must gain something themselves. (Flashed
     // drivers are the exception: they're pressed to move, handled by bias.)
-    const wants = !exitNoLeft && !calmed && (exitWant || inc > need) && (!left || selfish > veh.thr * 0.5 || closure > 0);
+    const wants = !exitNoLeft && !calmed && !noRoom && (exitWant || inc > need) && (!left || selfish > veh.thr * 0.5 || closure > 0);
     // closure and zip are read by laneLogic (F-38): those moves keep the old
     // signal-and-wait behaviour, the rest may only signal for a gap.
     return { safe, inc, wants, margin: inc - need, closure, zip: !!zip, exit: exitWant };
@@ -1529,7 +1579,8 @@ export class Traffic {
   /** Progress a lane change that is already under way (also used on a ramp). */
   advanceMove(veh, dt) {
     // zipping in at the end of a closed lane: a short, decisive move
-    veh.lcT += dt / (veh.zipping ? Math.min(veh.lcDur, 2.2) : veh.lcDur);
+    // (F-48 nroad C: at the hill a zip is a short, decisive move: 1.4 s, not 2.2)
+    veh.lcT += dt / (veh.zipping ? (this.zipAll ? 1.4 : Math.min(veh.lcDur, 2.2)) : veh.lcDur);
     if (veh.lcT < 0.3) {
       // abort if it suddenly became dangerous: someone closing fast behind,
       // or a car merging into the same lane from the other side
@@ -1574,7 +1625,10 @@ export class Traffic {
       veh.closureSig = false;
       veh.signalLane = -1;
       veh.indOffT = 0.3 + this.rng() * 0.8;
-      veh.cooldown = 2.5 + this.rng() * 5;
+      const cool = 2.5 + this.rng() * 5;
+      // (F-48 nroad C: on the hill's short lane 1 a car that has just pulled out may want to come
+      // back at once: no long cooldown to weave through there)
+      veh.cooldown = this.zipAll ? Math.min(cool, 0.3) : cool;
     }
   }
 
@@ -1896,7 +1950,7 @@ export class Traffic {
     }
     veh.v = v;
     startWander(veh, this);
-    veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
+    veh.latLocal = this.laneLatAt(lane, s) + this.sway(veh);
     this.vehicles.push(veh);
     // keep lane list consistent for subsequent inserts this frame
     const idx = firstAbove(list, veh.u);
@@ -1918,7 +1972,7 @@ export class Traffic {
     veh.u = this.dir * s;
     veh.zoneKmh = this.places ? farLimit(this.dir * s, this.dir) : null; // F-48 slice 3
     resetWander(veh);
-    veh.latLocal = laneLat(lane, this.N) + this.sway(veh);
+    veh.latLocal = this.laneLatAt(lane, s) + this.sway(veh);
     this.applyLimit(veh);
     veh.v0 = veh.v0base;
     this.vehicles.push(veh);
@@ -2112,6 +2166,8 @@ export class Traffic {
    */
   laneRange(veh) {
     const hi = this.N - 1;
+    // (F-48 nroad C: on the hill's short stretch lane 1 is not there yet before m - 226)
+    if (this.hillFrom != null && veh.u < this.hillFrom) return [0, 0];
     // (step 3: on a join's lanes, one lane left at a time once off the bridge)
     if (veh.conn && veh.lane < 0) return this.dir * (veh.conn.sB - this.dir * veh.u) > 0 ? [veh.lane, veh.lane] : [veh.lane, veh.lane + 1];
     if (!this.splitNodes || !this.splitNodes.length) return [0, hi];
@@ -2486,7 +2542,8 @@ export class Traffic {
         // while signalling. Often the first thing you notice.
         const want = veh.state === 'signal' ? veh.targetLane : veh.intent;
         if (want >= 0 && want !== veh.lane) {
-          const dir = Math.sign(laneLat(want, this.N) - laneLat(veh.lane, this.N));
+          const sWant = this.dir * veh.u;
+          const dir = Math.sign(this.laneLatAt(want, sWant) - this.laneLatAt(veh.lane, sWant));
           const frac = veh.state === 'signal' ? 1 : veh.pressureT > 0 ? 0 : 0.5;
           if (frac > 0) {
             target = dir * dMax * frac;
@@ -2516,12 +2573,14 @@ export class Traffic {
       veh.drift = (veh.drift || 0) + veh.driftV * clamp(veh.v / (30 * KMH), 0, 1) * dt; // (nobody slides sideways standing still)
       stepWander(veh, this, dt, veh.state !== 'none' || (veh.intent !== -1 && veh.intent !== veh.lane));
       let lat;
+      const sLat = this.dir * veh.u;
       if (moving) {
         // the drift built up before the move blends out as the car crosses
         const p = lcProfile(veh.lcT);
-        lat = laneLat(veh.lane, this.N) + (laneLat(veh.targetLane, this.N) - laneLat(veh.lane, this.N)) * p + veh.drift * (1 - p);
+        const a = this.laneLatAt(veh.lane, sLat), b = this.laneLatAt(veh.targetLane, sLat);
+        lat = a + (b - a) * p + veh.drift * (1 - p);
       } else {
-        lat = laneLat(veh.lane, this.N) + veh.drift;
+        lat = this.laneLatAt(veh.lane, sLat) + veh.drift;
       }
       // F-30: a split's lanes draw away with the branch before the nose
       if (this.splitNodes && this.splitNodes.length && (veh.lane < 0 || veh.targetLane < 0)) {

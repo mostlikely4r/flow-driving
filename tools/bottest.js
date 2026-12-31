@@ -205,7 +205,7 @@ checkModule('perception.js', ['./config.js', './util.js', './layout.js', './msi.
 checkModule('botDriver.js', ['./config.js', './util.js', './layout.js', './msi.js', './perception.js', './botNroad.js']);
 // F-31: the N-road's half of both. They read where roads lie; of the traffic only what `seeWay` hands over
 const noNode = { banned: BANNED.filter((b) => b !== 'node:') }; // (they have a field called `node`; the import list keeps Node's own modules out)
-checkModule('perceptionWay.js', ['./junctions.js', './layout.js'], noNode);
+checkModule('perceptionWay.js', ['./junctions.js', './layout.js', './futureRoad.js'], noNode);
 checkModule('botNroad.js', ['./util.js', './layout.js', './steerKeys.js', './roundabout.js', './junctionDrive.js', './nroad.js'], noNode);
 checkModule('steerKeys.js', ['./util.js', './player.js']);
 {

@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-37 · Two lanes and the zip at the hill
+- from: Q-78
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-31
+- blocks: yes
+
+`npm run dev -- --open "/?tunnel=exit"`, take the exit, pass the first roundabout and drive on to the hill: your lane splits away from the oncoming one into two red lanes with a rail, you may pass and then the two lanes zip back into one. Drive to the split, pass a lorry, zip back. Is the second lane long enough to make a pass and come back without hurrying, or does it feel too short? (The answer sets whether the two lanes grow 200 m either side of the hill's middle before the hill itself is built on it.)
+
 ## Passed
 
 ## P-35 · The shared new speed in the far land

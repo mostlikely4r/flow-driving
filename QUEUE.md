@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
-- state: in progress
-- who: cheap
-- after: Q-77
-- backlog: F-48
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-
-Cheap: formulas, limits and what to try in which order are written out, and a new `npm run hilltest` measures them.
-
 ## Q-84 · Riding the guideway, build E: look, sound and what you see · build
 - state: queued
 - who: strong
@@ -292,6 +282,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-77
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: two lanes each way over the hill's stretch, red with a charge rail, overtaking and a zip back to one lane; `npm run hilltest` measures the shape, the overtakes, contacts, braking and standing ([plan](docs/specs/F-48-nroad-and-hill.md), build C). To try: P-37.
 
 ## Q-77 · The future off the motorway, build B: how its N-road looks · build
 - state: done

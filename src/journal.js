@@ -267,7 +267,7 @@ export class Journal {
     };
     for (const veh of traffic.vehicles || []) scan(veh);
     for (const veh of traffic.taken || []) scan(veh); // (F-70: cars in a crash are still there)
-    for (const c of traffic.closures || []) scan(c.obs);
+    for (const c of traffic.closures || []) if (c.obs) scan(c.obs);
     for (const id of this.brakeState.keys()) if (!seen.has(id)) this.brakeState.delete(id);
   }
 
@@ -332,6 +332,7 @@ export class Journal {
     const obstacles = [];
     for (const c of traffic.closures || []) {
       const o = c.obs;
+      if (!o) continue; // (F-48 nroad C: the hill's lane 1 closes without a board)
       const dl = o.u - o.len / 2 - player.s;
       if (dl < -BACK_M || dl > CLOSURE_M) continue;
       if (!d.meta[o.id]) d.meta[o.id] = { type: 'obstacle', variant: 'obstacle', len: 2, width: r1(o.width) };

@@ -12,6 +12,8 @@ import { drawRing, armPoint, armAsphalt, teeth } from './ringScenery.js';
 import { speedSignTexture } from './textures.js';
 import { otherWorld } from './tunnel.js';
 import { FAR_ROAD, PLANTER, SEEN, buildPlanter, diamond, plantIsland, roundKind, segText, segWidth, slabUV, BUSHES, bushAt, waterQuad } from './futureNroad.js';
+import { HILL, HILL_RAIL, hillOf, hillRails, roadAt } from './futureRoad.js';
+import { RED, CHARGE } from './futureScenery.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
 import { LAYER_TRAFFIC } from './vehicleInstances.js';
 
@@ -166,6 +168,43 @@ const farHectoTex = (num, km) => canvasTex(128, 160, (g, w, h) => {
   }
 }, true);
 
+/** F-48 nroad C: the board before the zip, "2 → 1" (diamond-ended in the future's look, as its other boards). */
+const mergeTex = (far) => cachedTex(`merge|${far ? 'far' : 'now'}`, 512, 400, (g, W, H) => {
+  if (far) {
+    diamond(g, W, H, 56);
+    g.fillStyle = '#fff';
+    g.fill();
+    diamond(g, W, H, 56, 12);
+    g.fillStyle = '#0a4d8f';
+    g.fill();
+  } else {
+    g.fillStyle = '#0a4d8f';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 14;
+    g.strokeRect(12, 12, W - 24, H - 24);
+  }
+  const h = 160, y = H / 2;
+  g.fillStyle = g.strokeStyle = '#fff';
+  const w2 = segWidth(g, '2', h), w1 = segWidth(g, '1', h);
+  segText(g, '2', W * 0.26 - w2 / 2, y, h);
+  segText(g, '1', W * 0.76 - w1 / 2, y, h);
+  // the arrow between them
+  const a0 = W * 0.26 + w2 / 2 + 16, a1 = W * 0.76 - w1 / 2 - 16;
+  g.lineWidth = Math.max(10, h * 0.13);
+  g.lineCap = 'butt';
+  g.beginPath();
+  g.moveTo(a0, y);
+  g.lineTo(a1 - 28, y);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(a1, y);
+  g.lineTo(a1 - 44, y - 38);
+  g.lineTo(a1 - 44, y + 38);
+  g.closePath();
+  g.fill();
+});
+
 const adviceTex = (kmh) => cachedTex(`advice|${kmh}`, 192, 192, (g, w) => {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, w, w);
@@ -290,6 +329,7 @@ export const fieldLimit = (edge, s, side) => armLimit(edge, s, side, N_FIELD_OUT
 const fieldFar = (e) => (e.root && e.root.end ? 330 : 0);
 
 const TONES = [[0.98, 1, 0.94], [0.88, 0.95, 0.8], [1.06, 1.04, 0.9], [0.8, 0.9, 0.74], [1.0, 0.94, 0.72]];
+const GREEN_MID = [0.86, 1.0, 0.8]; // (F-48 nroad C: the planted middle between the hill's two roads)
 
 export class NroadScenery {
   constructor(scene, scenery) {
@@ -452,12 +492,13 @@ export class NroadScenery {
     const part = this.begin(key, o.x, o.z);
     const { bucket, ox, oz } = part;
     const C = e.C, big = e.cls === 'N-80', future = this.future(e);
+    const hill = big ? hillOf(e) : null; // (F-48 nroad C: the hill's stretch, in either look)
     const signLat = (d) => Math.min(C.strip + d, C.ditch[0] - 0.25); // (never in the far land's water)
     const rng = mulberry32((e.seed ^ Math.imul(i + 3, 0x5bd1e995)) >>> 0);
     const rows = [];
     for (let s = s0; ; s = Math.min(s1, s + 5)) {
       const q = e.line.sample(s, {});
-      rows.push({ s, q, y: e.roadY(s), k: e.ditchK(s), lim: { 1: fieldLimit(e, s, 1), [-1]: fieldLimit(e, s, -1) } });
+      rows.push({ s, q, y: e.roadY(s), k: e.ditchK(s), rd: hill ? roadAt(e, s) : null, lim: { 1: fieldLimit(e, s, 1), [-1]: fieldLimit(e, s, -1) } });
       if (s >= s1) break;
     }
     const at = (R, l, y) => [R.q.x - ox + R.q.nx * l, y, R.q.z - oz + R.q.nz * l];
@@ -473,12 +514,15 @@ export class NroadScenery {
     for (let r = 0; r + 1 < rows.length; r++) {
       const A = rows[r], B = rows[r + 1];
       const u = (l) => (L0 + l + C.half + E) / (2 * E);
-      if (future) groundQuad(asph, at(A, -C.strip, A.y), at(A, C.strip, A.y), at(B, C.strip, B.y), at(B, -C.strip, B.y), [slabUV(-C.strip, A.s), slabUV(C.strip, A.s), slabUV(C.strip, B.s), slabUV(-C.strip, B.s)]);
-      else groundQuad(asph, at(A, -C.half, A.y), at(A, C.half, A.y), at(B, C.half, B.y), at(B, -C.half, B.y),
-        [[u(-C.half), A.s / 16], [u(C.half), A.s / 16], [u(C.half), B.s / 16], [u(-C.half), B.s / 16]]);
-      if (big) {
-        for (const l of [-0.35, 0.35]) strip(mk, A, B, l - 0.05, l + 0.05, 0.012);
-        strip(green, A, B, -0.3, 0.3, 0.006);
+      const split = hill && (A.rd.k > 0 || B.rd.k > 0); // (the hill draws its own road in hillRoad)
+      if (!split) {
+        if (future) groundQuad(asph, at(A, -C.strip, A.y), at(A, C.strip, A.y), at(B, C.strip, B.y), at(B, -C.strip, B.y), [slabUV(-C.strip, A.s), slabUV(C.strip, A.s), slabUV(C.strip, B.s), slabUV(-C.strip, B.s)]);
+        else groundQuad(asph, at(A, -C.half, A.y), at(A, C.half, A.y), at(B, C.half, B.y), at(B, -C.half, B.y),
+          [[u(-C.half), A.s / 16], [u(C.half), A.s / 16], [u(C.half), B.s / 16], [u(-C.half), B.s / 16]]);
+        if (big) {
+          for (const l of [-0.35, 0.35]) strip(mk, A, B, l - 0.05, l + 0.05, 0.012);
+          strip(green, A, B, -0.3, 0.3, 0.006);
+        }
       }
       for (const sg of [1, -1]) {
         if (block) strip(block, A, B, sg * C.half, sg * C.strip, -0.008);
@@ -512,17 +556,20 @@ export class NroadScenery {
     // dashes: the edge lines of an N-80, the middle of a small road
     const dash = (l, w, len, period) => {
       for (let s = Math.ceil(s0 / period) * period; s < s1; s += period) {
+        if (hill && Math.abs(s + len / 2 - hill.c) < HILL.wide) continue; // (the hill has its own)
         const a = { s, q: e.line.sample(s, {}), y: e.roadY(s) }, t = Math.min(s1, s + len);
         strip(mk, a, { s: t, q: e.line.sample(t, {}), y: e.roadY(t) }, l - w / 2, l + w / 2, 0.012);
       }
     };
     if (big) for (const sg of [1, -1]) dash(sg * 3.44, 0.12, 3, 6);
     else dash(0, 0.1, 3, 12);
+    if (hill) this.hillRoad(part, e, hill, rows, s0, s1, future, asph);
 
     // reflector posts every 50 m, hectometre posts with the road's number
     // (F-48: the future's stand in every fourth gap between two planters)
     const white = bucket('turbine'), refl = bucket('reflector'), every = future ? 4 * PLANTER.every : 50;
     for (let s = Math.ceil(s0 / every) * every; s < s1; s += every) {
+      if (hill && Math.abs(s - hill.c) < HILL.wide) continue; // (no posts on the hill's split road)
       const q = e.line.sample(s, {});
       for (const sg of [1, -1]) {
         const l = sg * (e.far && big ? NCLASS[e.cls].strip + 0.55 : C.strip + 0.55), g = e.groundY(s, l);
@@ -557,6 +604,17 @@ export class NroadScenery {
         this.sign(part, e, s, -dir, -x, chevronTex(1), 0.7, 0.7, 1.0, { post: false });
       }
     }
+    // F-48 nroad C: the boards before the zip, 400 m and 150 m before it, on the right of each way
+    if (hill) {
+      const tex = mergeTex(future);
+      for (const dir of [1, -1]) for (const back of [400, 150]) {
+        const s = dir * (dir * hill.c + 20 - back);
+        if (!has(s)) continue;
+        const x = Math.abs(s - hill.c);
+        const lat = x >= HILL.wide ? signLat(1.3) : hillRails(x, N_FIELD_OUT)[1] + 0.9;
+        this.sign(part, e, s, dir, lat, tex, 1.35, 1.1, 2.2, { posts: 2 });
+      }
+    }
     // the limit, once you are on this road
     for (const [s, dir, node] of [[70, 1, e.a], [e.L - 70, -1, e.b]]) {
       if (has(s) && node.type !== 'aansluiting') this.sign(part, e, s, dir, signLat(1.3), future ? farLimitTex(C.limit) : speedSignTexture(C.limit, ''), 0.75, 1.12, 2.2);
@@ -580,9 +638,105 @@ export class NroadScenery {
     return this.finish(part);
   }
 
+  /**
+   * F-48 nroad C: the road at the hill. Where k > 0 the two directions stand apart as two roads
+   * of their own: pale concrete (asphalt in today's look) where they widen, the planted middle
+   * between them, red lanes with their charge rail down the middle of each lane from x 200
+   * inward (the future's look), the broken line between the lanes, the guardrails where you
+   * are held (inner to x 250, outer to x 330), and the arrows on lane 1 after the middle.
+   */
+  hillRoad(part, e, hill, rows, s0, s1, future, asph) {
+    const { bucket, ox, oz } = part;
+    const c = hill.c, _q = {}, Z = [0, 0];
+    const at = (R, l, y) => [R.q.x - ox + R.q.nx * l, y, R.q.z - oz + R.q.nz * l];
+    const P = (R, l, dy = 0) => at(R, l, R.y + dy);
+    const W = (s, l, dy) => {
+      const q = e.line.sample(s, _q);
+      return [q.x - ox + q.nx * l, e.roadY(s) + dy, q.z - oz + q.nz * l];
+    };
+    const flat = (b, P0, Q, R, S, uv, col) => {
+      const ux = Q[0] - P0[0], uz = Q[2] - P0[2], vx = R[0] - P0[0], vz = R[2] - P0[2];
+      if (uz * vx - ux * vz >= 0) b.quad(P0, Q, R, S, uv[0], uv[1], uv[2], uv[3], col);
+      else b.quad(P0, S, R, Q, uv[0], uv[3], uv[2], uv[1], col);
+    };
+    const land = bucket('land', true), mk = bucket('marking'), steel = bucket('steel'), posts = bucket('post');
+    const deck = future ? bucket('futDeckTop', true) : null;
+    const uvG = (p) => [(p[0] + ox) / 7, -(p[2] + oz) / 7];
+    const uvOf = (R, l) => (future ? slabUV(l - Math.sign(l) * R.rd.off * R.rd.k, R.s) : Z);
+    const outer = (R) => R.rd.off + R.rd.w + 0.18, inner = (R) => R.rd.off - R.rd.w - 0.18;
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const A = rows[r], B = rows[r + 1];
+      if (A.rd.k === 0 && B.rd.k === 0) continue;
+      for (const sg of [1, -1]) {
+        const a0 = sg * outer(A), a1 = sg * inner(A), b0 = sg * outer(B), b1 = sg * inner(B);
+        flat(asph, P(A, a0), P(A, a1), P(B, b1), P(B, b0), [uvOf(A, a0), uvOf(A, a1), uvOf(B, b1), uvOf(B, b0)]);
+      }
+      const ia = inner(A), ib = inner(B);
+      if ((A.rd.k + B.rd.k) / 2 < 0.1) {
+        flat(asph, P(A, ia), P(A, -ia), P(B, -ib), P(B, ib), [uvOf(A, ia), uvOf(A, -ia), uvOf(B, -ib), uvOf(B, ib)]);
+      } else {
+        const q = [P(A, ia), P(A, -ia), P(B, -ib), P(B, ib)];
+        const up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) >= 0;
+        const w = up ? q : [q[1], q[0], q[3], q[2]];
+        land.quad(w[0], w[1], w[2], w[3], ...w.map(uvG), GREEN_MID);
+      }
+      if (deck && Math.max(Math.abs(A.s - c), Math.abs(B.s - c)) <= HILL.flat + 1e-6) {
+        for (const sg of [1, -1]) for (const ln of [0, 1]) {
+          const a = sg * (ln === 0 ? A.rd.lane0 : A.rd.lane1), b = sg * (ln === 0 ? B.rd.lane0 : B.rd.lane1), h = HILL.laneW / 2;
+          flat(deck, P(A, a + sg * h, 0.008), P(A, a - sg * h, 0.008), P(B, b - sg * h, 0.008), P(B, b + sg * h, 0.008), [Z, Z, Z, Z], RED);
+          flat(deck, P(A, a + 0.15, 0.02), P(A, a - 0.15, 0.02), P(B, b - 0.15, 0.02), P(B, b + 0.15, 0.02), [Z, Z, Z, Z], CHARGE);
+        }
+      }
+    }
+    // the broken line between the two lanes, where they stand apart
+    for (const sg of [1, -1]) {
+      const a = Math.max(s0, c - HILL.wide), b = Math.min(s1, c + HILL.wide);
+      for (let d = Math.ceil(a / 6) * 6; d + 3 <= b; d += 6) {
+        const ra = roadAt(e, d), rb = roadAt(e, d + 3);
+        if (Math.min(ra.k, rb.k) < 0.85) continue;
+        const l0 = sg * ra.off, l1 = sg * rb.off;
+        flat(mk, W(d, l0 - sg * 0.06, 0.014), W(d, l0 + sg * 0.06, 0.014), W(d + 3, l1 + sg * 0.06, 0.014), W(d + 3, l1 - sg * 0.06, 0.014), [Z, Z, Z, Z]);
+      }
+    }
+    // the guardrails (where C.3 holds you) and their posts
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const A = rows[r], B = rows[r + 1];
+      const xA = Math.abs(A.s - c), xB = Math.abs(B.s - c);
+      for (const [i, end] of [[0, HILL_RAIL.innerEnd], [1, HILL.wide]]) {
+        if (xA > end || xB > end) continue;
+        for (const sg of [1, -1]) {
+          const la = sg * hillRails(xA, N_FIELD_OUT)[i], lb = sg * hillRails(xB, N_FIELD_OUT)[i];
+          flat(steel, P(A, la, 0.45), P(A, la, 0.76), P(B, lb, 0.76), P(B, lb, 0.45), [Z, Z, Z, Z]);
+        }
+      }
+    }
+    for (let s = Math.ceil(s0 / 8) * 8; s < s1; s += 8) {
+      const x = Math.abs(s - c);
+      if (x > HILL.wide) continue;
+      const q = e.line.sample(s, {}), [inn, out] = hillRails(x, N_FIELD_OUT), y = e.roadY(s);
+      for (const sg of [1, -1]) for (const [l, end] of [[inn, HILL_RAIL.innerEnd], [out, HILL.wide]]) {
+        if (x > end) continue;
+        posts.addGeo(new THREE.BoxGeometry(0.08, 0.8, 0.1), mat(q.x - ox + q.nx * sg * l, y + 0.38, q.z - oz + q.nz * sg * l, q.h));
+      }
+    }
+    // the arrows on lane 1, from x 20 on after the middle (pointing to the zip)
+    const arrow = (s, dir, l1) => {
+      const a = 0.6, cs = Math.cos(a), sn = Math.sin(a);
+      const A = (u, v) => W(s + dir * (u * cs - v * sn), l1 + dir * (u * sn + v * cs), 0.022);
+      flat(mk, A(-1.5, -0.09), A(-1.5, 0.09), A(0.5, 0.09), A(0.5, -0.09), [Z, Z, Z, Z]);
+      flat(mk, A(0.4, -0.36), A(0.4, 0.36), A(1.8, -0.01), A(1.8, 0.01), [Z, Z, Z, Z]);
+    };
+    for (const dir of [1, -1]) for (let x = 20; x <= 195; x += 25) {
+      const s = c + dir * x;
+      if (s < s0 || s >= s1) continue;
+      arrow(s, dir, dir * roadAt(e, s).lane1);
+    }
+  }
+
   /** F-48: the future's planters between the road and the water, every 15 m; none where the ditch gives out before a node. */
   planters(part, e, s0, s1) {
     const { bucket, ox, oz, trees } = part, lat = e.C.strip, { every, len, w, h } = PLANTER;
+    const hill = hillOf(e);
     const at = (s, l, up) => {
       const q = e.line.sample(s, _p);
       return [q.x - ox + q.nx * l, e.roadY(s) + up, q.z - oz + q.nz * l];
@@ -591,6 +745,8 @@ export class NroadScenery {
       const s = k * every + (every - len) / 2;
       if (s >= s1) break;
       if (Math.min(e.ditchK(s), e.ditchK(s + len)) < 0.6) continue;
+      // (F-48 nroad C: at the hill they stand only in the planted middle between the two roads)
+      if (hill && (Math.abs(s - hill.c) > 244 || Math.abs(s + len - hill.c) > 244)) continue;
       for (const sg of [1, -1]) {
         if (Math.min(fieldLimit(e, s, sg), fieldLimit(e, s + len, sg)) < lat + w) continue;
         const seed = (e.seed ^ Math.imul(k * 2 + (sg > 0 ? 1 : 0) + 5, 0x9e3779b1)) >>> 0;

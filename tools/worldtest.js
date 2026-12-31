@@ -85,7 +85,9 @@ while (queue.length) {
     const spec = m[1];
     if (!spec.startsWith('.')) continue;
     const target = rel(resolve(ROOT, dirname(file), spec));
-    if (/^src\/(future|far)/.test(target)) {
+    // (F-48 nroad C: futureRoad.js looks like the future's files by its name, but it is the road's
+    // own rules: no Three.js, no world, nothing in CONFIG.future)
+    if (/^src\/(future|far)/.test(target) && target !== 'src/futureRoad.js') {
       fail(`${file} imports ${target}`);
       continue;
     }

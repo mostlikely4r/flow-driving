@@ -17,6 +17,7 @@ import { Perception } from '../src/perception.js';
 import { BotDriver } from '../src/botDriver.js';
 import { RING_R, bodyBoxes, wrap } from '../src/roundabout.js';
 import { mulberry32 } from '../src/util.js';
+import { hillOf } from '../src/futureRoad.js';
 import { touch } from './lib/boxes.js';
 
 const argv = process.argv.slice(2);
@@ -138,9 +139,11 @@ function look(dt) {
       if (flags.v && s > 20 && s - dt <= 20) console.log(`  ${sim.time.toFixed(1)} s: a queue of ${n} at ${roleOf(arm)} (${id}) has not moved for 20 s, ${Math.hypot(ring.c.x - p.x, ring.c.z - p.z).toFixed(0)} m from you; first ${what(front.car)} ${front.d.toFixed(1)} m from its line; on the ring: ${ring.cars.map(what).join(', ')}${ring.player ? ', you' : ''}`);
     }
   }
-  // nobody passes anybody on an N-road
+  // nobody passes anybody on an N-road (F-48 nroad C: at a hill, cars overtake between m - 226 and m + 247;
+  // the cars in that stretch are skipped)
   for (const l of net.live.values()) for (const tr of Object.values(l.tr)) {
-    const now = [...tr.vehicles].sort((a, b) => a.u - b.u), was = order.get(tr);
+    const h = hillOf(l.edge), m = h ? tr.dir * h.c : null;
+    const now = tr.vehicles.filter((c) => m == null || c.u < m - 226 || c.u > m + 247).sort((a, b) => a.u - b.u), was = order.get(tr);
     if (was) {
       const at = new Map(now.map((c, i) => [c, i]));
       let last = -1;

@@ -943,6 +943,7 @@ export class Player {
     };
     // lane closures: the arrow-board truck at the start is solid (ours only)
     for (const c of dir > 0 ? traffic.closures || [] : []) {
+      if (!c.obs) continue; // (F-48 nroad C: the hill's lane 1 closes without a board)
       const hit = meet(c.s0 + 3.25, c.obs.latLocal, 6.5, c.obs.width);
       if (!hit) continue;
       if (this.onHit && this.onHit({ board: c })) return true;
