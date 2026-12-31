@@ -1004,6 +1004,11 @@ cars, roundabouts and exit wear the future's bodies, there is no parallel road, 
 Built 2026-12-30, the future off the motorway, build B (Q-77): its N-road looks like the future. Pale concrete with a joint every 5 m, planters with flowers and
 water behind them, round trees, planted roundabouts, and signs on pointed boards with segment digits. Traffic is the same. F9 turns it round: then today's N-roads look like this.
 
+Built 2026-12-31, the future off the motorway, build C (Q-78): the hill's stretch of that N-road is two lanes each way. Each direction's road stands apart in pale
+concrete, with red lanes and a charge rail from 200 m before the hill's middle inward, a planted middle, guardrails, "2 → 1" boards and merge arrows; traffic may
+overtake there and zips back into one lane by 247 m after the middle, without a stopped block (lane 0 makes room for a signalling zipper). `npm run hilltest` measures
+the shape, overtakes (13 at 7 cars a minute over 3 seeds), contacts (none), braking and standing. To try: P-37.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

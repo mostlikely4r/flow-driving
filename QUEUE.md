@@ -2,15 +2,15 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
-- state: in progress
-- who: cheap
-- after: Q-77
-- backlog: F-48
-- plan: docs/specs/F-48-nroad-and-hill.md
+## Q-84 · Riding the guideway, build E: look, sound and what you see · build
+- state: queued
+- who: strong
+- after: Q-83, Q-79
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
 - added: 2026-12-30
 
-Cheap: formulas, limits and what to try in which order are written out, and a new `npm run hilltest` measures them.
+Strong: judged by eye and ear.
 
 ## Q-79 · The future off the motorway, build D: the hill you drive through · build
 - state: queued
@@ -51,16 +51,6 @@ Cheap: a mockup has every screen state and size. Ends with a stop: its play item
 - added: 2026-12-30
 
 Cheap: the following rule is written out and was tried in a script; `guidetest` measures gaps and calm.
-
-## Q-84 · Riding the guideway, build E: look, sound and what you see · build
-- state: queued
-- who: strong
-- after: Q-83, Q-79
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Strong: judged by eye and ear.
 
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
@@ -292,6 +282,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-78 · The future off the motorway, build C: two lanes each way and the zip · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-77
+- backlog: F-48
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+
+Built: two lanes each way over the hill's stretch, red with a charge rail, overtaking and a zip back to one lane; `npm run hilltest` measures the shape, the overtakes, contacts, braking and standing ([plan](docs/specs/F-48-nroad-and-hill.md), build C). To try: P-37.
 
 ## Q-77 · The future off the motorway, build B: how its N-road looks · build
 - state: done

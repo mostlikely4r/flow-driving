@@ -19,6 +19,7 @@ import { build, preview } from 'vite';
 import { browserPath } from './lib/browser.js';
 import { SCENARIOS } from '../src/scenarios.js';
 import { turnKeys } from './lib/turn.js';
+import { roadAt } from '../src/futureRoad.js';
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
@@ -129,7 +130,8 @@ function driveTurn(source) {
       const d = -p.dir * p.s - v.u;
       if (d > -8 && d / Math.max(5, v.v) < 5) free = false;
     }
-    const w = E.line.toWorld(p.s - dir * Math.min(26, 8 + p.v * 0.7), -dir * E.C.off, {});
+    const wAt = p.s - dir * Math.min(26, 8 + p.v * 0.7);
+    const w = E.line.toWorld(wAt, -dir * roadAt(E, wAt).lane0, {});
     const a = wrap(Math.atan2(w.x - p.x, w.z - p.z) - p.yaw);
     const want = (-2 * Math.sin(a)) / Math.max(8, p.v), tol = 0.5 / Math.max(25, p.v * p.v);
     const keys = turnKeys(way, p, {

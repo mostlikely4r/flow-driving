@@ -9,6 +9,7 @@
 // World coordinates, as nroad.js: heading h points along (sin h, cos h).
 import { junctionsNear, exitPath, rampPath, rampProfile, junction, RAMP_TOP_LAT } from './junctions.js';
 import { laneLat } from './layout.js';
+import { roadAt } from './futureRoad.js';
 
 const SEE = 130; // m of your own lane
 const BOARD = 300; // m: the blue board stands here
@@ -91,7 +92,8 @@ export function seeWay(p, { net, rings, traffic }) {
     way.on = p.drive && p.drive.ring ? 'ring' : 'nroad';
     way.limitKmh = E.C.limit;
     for (let q = STEP; q < SEE && q < d - 8; q += STEP) {
-      const w = E.line.toWorld(p.s + dir * q, dir * E.C.off, {});
+      const s = p.s + dir * q;
+      const w = E.line.toWorld(s, dir * roadAt(E, s).lane0, {});
       line(w.x, w.z);
     }
     for (const b of E.bends) {

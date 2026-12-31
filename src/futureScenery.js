@@ -204,8 +204,8 @@ const linear = (hex) => {
   const c = new THREE.Color(hex);
   return [c.r, c.g, c.b];
 };
-const RED = linear(0x9e3b2f);
-const CHARGE = linear(0xd9786a);
+export const RED = linear(0x9e3b2f);
+export const CHARGE = linear(0xd9786a);
 
 const flip = (pts, sg) => (sg > 0 ? pts : pts.map(([l, y]) => [-l, y]).reverse());
 

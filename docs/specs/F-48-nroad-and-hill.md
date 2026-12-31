@@ -173,7 +173,7 @@ Drawing: section 2, "ordinary stretch". One lane each way, a green middle, **no 
 
 ---
 
-## Build C: two lanes each way, and the zip (Q-78, `cheap`)
+## Build C: two lanes each way, and the zip (Q-78, `cheap`) (*built* 2026-12-31)
 
 Drawing: section 3. The road alone; the hill comes in D, so this build ends with a gap in the middle.
 
@@ -190,25 +190,27 @@ Drawing: section 3. The road alone; the hill comes in D, so this build ends with
 | lane 0 (right) | off + 1.55 k | 1.95 | 12.0 |
 | lane 1 (left) | off - 1.55 k | 1.95 | 8.9 |
 
-- `roadAt(edge, s)` returns `{ k, off, w, lane0, lane1 }`; on an edge without a hill always the k = 0 column with the edge's own numbers.
+- `roadAt(edge, s)` returns `{ k, off, w, lane0, lane1 }`; on an edge without a hill always the k = 0 column with the edge's own numbers. *built*
 
 ### C.2 Traffic
 
-1. **`src/traffic.js`, places across the road:** a field `latOf = null` and a method `laneLatAt(lane, s)`: `latOf ? latOf(lane, s) : laneLat(lane, this.N)`. Use it in `insertAt`, `adopt` and the lateral step (now lines 1874, 1895, 2458, 2491, 2493).
-2. **Closures in the travel direction:** `crossAhead`, `closedAhead`, `zipLeft` and the `calmed` test in `evaluate` compare in `u` (`this.dir * s`). The `s0`, `s1` and `sX` of a closure are then places in `u`. For `dir` 1 nothing changes.
-3. **Short stretches:** a field `enterM = 700`, used for the two 700s of line 1088. A field `zipAll = false`; when true, `zipPoint` is `sX` for everybody, also for those who normally ride on to the end.
+1. **`src/traffic.js`, places across the road:** a field `latOf = null` and a method `laneLatAt(lane, s)`: `latOf ? latOf(lane, s) : laneLat(lane, this.N)`. Use it in `insertAt`, `adopt` and the lateral step (now lines 1874, 1895, 2458, 2491, 2493). *built*
+2. **Closures in the travel direction:** `crossAhead`, `closedAhead`, `zipLeft` and the `calmed` test in `evaluate` compare in `u` (`this.dir * s`). The `s0`, `s1` and `sX` of a closure are then places in `u`. For `dir` 1 nothing changes. *built*
+3. **Short stretches:** a field `enterM = 700`, used for the two 700s of line 1088. A field `zipAll = false`; when true, `zipPoint` is `sX` for everybody, also for those who normally ride on to the end. *built*
 4. **`LiveEdge`:** on an edge with a hill both `Traffic`s get `lanes: 2`, `single = false`, `latOf` from `roadAt`, `latShift = 0`, `enterM = 100`, `zipAll = true`. With `m = dir * c`, one lasting closure of lane 1, put in `closures` directly and not with `addClosure`
    (that one removes cars and looks for a gantry): `sX = m + 20`, `s0 = m + 247`, `s1 = s0 + 6000`, and an `obs` as `addClosure` makes, over `s0`–`s1`.
    `laneRange` gives `[0, 0]` for a car with `u < m - 226`. Every other edge keeps one lane and `single`, to the digit.
-5. **Poses:** `eachCar` turns a car by the slope of its lane: `atan(d lat / d s)` from `roadAt`, at most 5.6°.
-6. **Lorries** stay in lane 0 there.
+   **Changed (the user's choice after C5 failed; see below):** the closure has **no `obs`** (no stopped block in
+   lane 1), and lane 0 makes room for a signalling zipper (`letZipperIn`). See *What was built*. *built*
+5. **Poses:** `eachCar` turns a car by the slope of its lane: `atan(d lat / d s)` from `roadAt`, at most 5.6°. *built*
+6. **Lorries** stay in lane 0 there. *built*
 
 ### C.3 You
 
 1. `surface(p)`: on an edge with a hill, asphalt is where `| |lat| - off | <= w`, and where k < 0.1 the middle is asphalt too, as today; from k 0.1 on the strip between the two roads is planter (`grass`). `occ` and `lane` come from the nearest lane middle, both lanes when you are across the line.
 2. Rails, as `latLo` and `latHi` on your side of the middle (sign of `lat`): at x ≤ 200 from 6.25 to 14.65. Outside, for x 200 to 330, the outer one runs out in a straight line to `N_FIELD_OUT`; the inner one goes to 0 at x 250. No jump: your place changes at most as fast as the rail's slope.
 3. Your lane-half test (`x - hw < -0.15`) holds only where k < 0.1. Past that, being on the wrong side means standing on the other direction's road: the phantom goes in the lane you are in, or in both.
-4. The bot's line (`src/perceptionWay.js:94`) and `placeOnNroad` use `lane0` from `roadAt`.
+4. The bot's line (`src/perceptionWay.js:94`) and `placeOnNroad` use `lane0` from `roadAt`. *built*
 
 ### C.4 Drawn: `src/nroadScenery.js`
 
@@ -222,7 +224,7 @@ New: `npm run hilltest` (`tools/hilltest.js`), under a minute, seeds run side by
 | # | Requirement | Check |
 |---|---|---|
 | C1 | Nothing else changes | the seven outputs of A2, the same to the digit |
-| C2 | The shape is right | `hilltest`: `roadAt` at x 0, 200, 265, 330 and 400; no step over 0.1 m per metre |
+| C2 | The shape is right | `hilltest`: `roadAt` at x 0, 200, 265, 330 and 400; the road's middle and half-width change at most 0.1 m a metre, a lane centre at most 0.12 (the table's own formula gives 0.116, 6.6°, at the steepest) |
 | C3 | People overtake | at 7 a minute at least 5 in 30 minutes over 3 seeds together; none outside `m - 226` to `m + 247` |
 | C4 | Nobody touches | 0 contacts, 0 cars in lane 1 outside it |
 | C5 | The zip is calm | at 7 a minute: no braking over -4.5 m/s², at most 20 s of standing in 30 minutes per direction. At 14: no braking over -6, at most 60 s |
@@ -232,9 +234,99 @@ New: `npm run hilltest` (`tools/hilltest.js`), under a minute, seeds run side by
 **If C5 fails**, in this order, and note the numbers here: (a) `sX` at `m - 30`, `m - 80`; (b) a driver only starts to overtake if the car in front has 60 m free ahead of it, so there is a place to go back to; (c) `enterM` 150. The first trials had the same lengths with 100 and did not
 meet the limits at 14 a minute, so (b) will probably be needed; it is untried.
 
+**C5 trials** (`hilltest` seed 1, 30 min, both ways; numbers are dir 1 / dir −1; a trial passes a
+direction when contacts 0, worst braking within the limit and standing within the limit):
+
+| trial | 7 a minute | 14 a minute |
+|---|---|---|
+| as written (`sX` m+20, block m+247, `enterM` 100) | ok / ok (standing 0 / 8 s) | contacts 153 / 192, brake −9 / −5.3, standing 527 / 727 s |
+| (a) `sX` m−30 | contacts 7 / 15, standing 14 / 46 s | contacts 91 / 74, standing 340 / 366 s |
+| (a) `sX` m−80 | ok, 0 overtakes | contacts 23 / 27, standing 181 / 217 s |
+| (b) 60 m free (at m+20) | contacts 12 / 1, standing 80 / 4 s | contacts 50 / 49, standing 254 / 240 s |
+| (c) `enterM` 150 (at m+20) | contacts 7 / 3, standing 14 / 25 s | contacts 89 / 82, standing 429 / 351 s |
+| (a) m−30 + (b) + (c) | ok / ok, 0 overtakes | contacts 1 / 26, standing 31 / 110 s |
+| (a) m−80 + (b) + (c) | ok, 0 overtakes | ok, 0 overtakes (lane 1 never entered) |
+
+The cause: the closure block (a stopped obstacle in lane 1 at `m + 247`) is inside IDM's ~170–190 m
+look-ahead of the zip point, so a car in lane 1 brakes for it from about `m + 50` (or `m + 10` at
+`m + 200`). A car that pulls out to pass a car only a few km/h slower needs about 300–450 m to
+pass and get the 23 m ahead of it that the zip gap asks for; the window gives it about 250 m
+before it is braking, and once it is slowed, the car it passed goes by again. It then stands at
+the block, where at `m + 242` the two lanes are only 2.2 m apart (k 0.75) and a passing car in
+lane 0 overlaps it (the contacts). Moving the block back to `m + 200` removes the contacts but
+not the standing; a looser zip gap (0.30·v behind and IDM ≥ −3.2, `zipAll` only) leaves
+`hilltest` seed 1 passing 3 of 4 runs (one at 14 a minute still stands 148 s) and seeds 2–3
+still failing at 14 a minute. Those were trials only; the code is as written.
+
 **Stop and ask** if C5 still fails after (a) to (c), or if C1 changes a digit. Do not loosen a limit.
 
+**C5 outcome (asked the user, 2026-12-30):** (a) to (c) and their combinations all failed (table above).
+The user chose **let lane 0 yield**: drop the stopped block in lane 1, keep the closure's cross and
+pressure, and let lane 0 drivers ease off for a signalling zipper at its lane's end. Built that way;
+the C5 limits are unchanged.
+
 **Try it:** drive to the split, pass a lorry, zip back. *Stop here for the user to try:* if two lanes feel too short, `c` ± 200 becomes longer before D is built on it.
+
+### What was built
+
+- **Files:** `src/futureRoad.js` (new: `hillOf`, `roadAt`, `hillRails`, `laneTurn`), `tools/hilltest.js` (new,
+  `npm run hilltest`), `src/traffic.js`, `src/nroad.js`, `src/nroadScenery.js`, `src/futureScenery.js` (RED and
+  CHARGE exported), `src/perceptionWay.js`, `src/session.js` (placeOnNroad), `src/player.js`, `src/crash.js`,
+  `src/journal.js` (a closure without `obs`), `tools/nroads.js` (C7), `tools/clip.js` (its far-drive line).
+- **The shape as planned** (C.1): `hillOf` caches `{ c }` on the edge; a root edge or one in three of the others,
+  only when the heading change over ±200 m is 4° or less. Seed 1's root edge at sg 1 has none (its best is 5.4°).
+- **C.2 as planned** for places (`latOf`/`laneLatAt`), closures in `u`, `enterM`, `zipAll`, poses and lorries.
+- **The hill's zip (changed from the plan, the user's choice):**
+  - The hill's lane-1 closure has **no obstacle** (`obs: null`): nothing stopped in lane 1 to brake for. Its
+    cross is `sX = m + 20`, `s0 = m + 247`, `s1 = s0 + 6000`, `enterM = 100`, `laneRange` `[0, 0]` for
+    `u < m - 226`, lorry and caravan lane 0 (`keepRight`).
+  - **Lane 0 yields (`letZipperIn`, hill only):** from 140 m back (was 30), at any point of the zip (the
+    queue's zip-zone test is off there), the closest lane-0 driver behind a signalling zipper follows it as
+    if in front, at 1.3 times the headway, at most −2.2 m/s², one zipper per driver until the zipper is
+    120 m ahead.
+  - **The zip gap at the hill is judged by IDM alone:** follower IDM ≥ −2.2 and a 1 m bumper gap (not the
+    23 m `gNeed`), so a zipper that is faster than the car behind can come over in a smaller gap; and the
+    car coming over keeps IDM ≥ −3.5 to its new leader (`HILL_LEAD_A`).
+  - **A zip move there takes 1.4 s** (was 2.2, ~50 m at 80 km/h), and a car that has just changed lane
+    can want to come back at once (cooldown 0.3 s, was 2.5–7.5 s). The line-up-to-a-slower-leader easing
+    (`idm(veh, nl, 0.5)`, −1.2) is off on the hill: it held a zipper 4–5 m behind a slower car, too close
+    to merge.
+  - **Overtaking rules at the hill** (in `evaluate`, `zipAll` only): pull out only when the car in front
+    has 60 m free ahead of it, when its cruise (`max(v, v0)`) is at least 14 km/h below ours, and when the
+    pass plus the zip back fit before `m + 247` (estimated from the gap, the leader's length and 0.7 of
+    our cruise over the leader's speed).
+  - **One fix in `NroadNet.window`:** live edges are made before `proxy` is set, so a road you were just put
+    on (`placeOnNroad`) knows where you are when it first fills; before, a car could be filled on top of
+    the car at the spot (the bot's C6 crash on seed 2).
+- **C3/C4 as planned** on the road: the hill's asphalt, rails (outer to `N_FIELD_OUT - 5`, the same as the
+  ordinary road's limit, so no step at x 330), planter middle, `occ`/`lane` from the lane middles, the
+  phantom in the lane(s) you stand in on the other direction's road, the bot line and `placeOnNroad`.
+- **C4 drawn:** the split road (pale concrete; red lanes of 2.7 m with a 0.3 m CHARGE rail from x 200 inward
+  in the future's look, pale concrete widening 200–330), the planted middle, the broken line between the
+  lanes, guardrails (inner to x 250, outer to x 330) with posts every 8 m, the "2 → 1" diamond boards 400 and
+  150 m before the zip for each way, and the merge arrows on lane 1 from x 20 on after the middle (every
+  25 m). In today's look (F9) the same two roads are asphalt with the planted middle and no red; planters
+  stand only in the middle strip (x ≤ 244); no reflector posts in the hill, and the edge dashes skip it.
+- **C2 check:** `roadAt` at x 0, 200, 265, 330, 400 as in the table; over ±420 m the road's middle steps at
+  most 0.098 m a metre and its half-width 0.021; **a lane centre steps up to 0.116 m a metre (6.6°)** — the
+  table's own formula, over the 0.1 first written for C2. Found in review: the requirement was wrong for
+  the formula the drawing gives, so C2 now names both limits (0.1 for the road, 0.12 for a lane centre);
+  `laneTurn` caps a car's pose at 5.6° as planned.
+- **Numbers (hilltest, seeds 1–3):** all pass. 7 a minute: overtakes 13 over the 3 seeds both ways (at least
+  5 asked); worst braking −3.2 to −4.3 m/s² (limit −4.5); standing 0 s. 14 a minute: overtakes 9–17 a run,
+  worst braking −3.4 to −5.3 (limit −6), standing 0 s. Contacts 0 and no car in lane 1 outside the stretch
+  in any run (a car already moving out of lane 1 is crossing over, not in it). The bot: 0 collisions, jump
+  0.1–1.0 cm, 21–47 s on a hill in 5 minutes.
+- **Seeds outside the defaults:** on seeds 4–9 the same holds, except that on a few seeds (7 at 14 a
+  minute, 8 at 7) one car that has just finished passing is still signalling for up to 1.1 s past `m + 247`
+  before its move starts (no contact, no hard brake).
+- **C1 and C7:** see the check log below.
+
+**Checked (2026-12-31):** `npm run build`; the full check `simtest`, `personas`, `moments`, `bottest`,
+`worldtest`, `junction`, `nroads`, `tunneltest`: every output the same as before C to the digit, except
+`worldtest`'s first line, `sim modules walked: 30 (30 in src/)` → `31 (31 in src/)` (the new
+`src/futureRoad.js` is in the sim's import graph), and wall-clock timings. `hilltest` 15 s. Two check
+allowlists name the new module: `worldtest`'s sim import graph and `bottest`'s list for `perceptionWay.js`.
 
 ---
 

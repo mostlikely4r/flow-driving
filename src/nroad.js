@@ -22,6 +22,7 @@ import { parallelOf, SideLive } from './parallelRoad.js';
 import { inFarLand } from './tunnel.js';
 import { Ring, arcFor, bodyBoxes, brakeTo, gapFor, wrap } from './roundabout.js';
 import { mulberry32, clamp, wrapAngle, smooth01, hash01, KMH } from './util.js';
+import { HILL, hillOf, roadAt, hillRails, laneTurn } from './futureRoad.js';
 
 // ------------------------------------------------------------------ classes
 /**
@@ -735,10 +736,11 @@ class LiveEdge {
     this.lo = this.hi = null; // simulated from lo to hi
     this.ends = [null, null]; // the live node at s = 0 and at s = L
     this.proxy = null; // {dir, proxy} while the player is on it
+    const hill = hillOf(edge);
     const mk = (dir) => {
       const minor = edge.cls === 'N-minor';
       const tr = new Traffic({
-        dir, lanes: 1, density: minor ? CONFIG.nroadMinorDensity : CONFIG.nroadDensity,
+        dir, lanes: hill ? 2 : 1, density: minor ? CONFIG.nroadMinorDensity : CONFIG.nroadDensity,
         ahead: LIVE.ahead, behind: LIVE.behind, limitKmh: edge.C.limit,
         seed: (edge.seed * 17 + (dir > 0 ? 3 : 5)) >>> 0, onAdd: net.onAdd, onRemove: net.onRemove,
       });
@@ -758,6 +760,26 @@ class LiveEdge {
       tr.control = (veh) => this.control(tr, veh);
       tr.due = [0, 0]; // cars that should have come in at lo and at hi, and how many make the next one
       tr.wait = [0.5 + tr.rng(), 0.5 + tr.rng()];
+      if (hill) {
+        // F-48 nroad C: two lanes each way over the hill's stretch, lane 1 closing after the
+        // middle (its closure in u, put here and not with addClosure: no gantry, and no car goes)
+        tr.single = false;
+        tr.latShift = 0;
+        tr.latOf = (lane, s) => {
+          const r = roadAt(edge, s);
+          return lane === 1 ? r.lane1 : r.lane0;
+        };
+        tr.enterM = 100;
+        tr.zipAll = true;
+        tr.keepRight = true;
+        const m = dir * hill.c;
+        tr.hillFrom = m - 226;
+        tr.hillEnd = m + 247;
+        // (no stopped block in lane 1: the lane ends by the closure's cross and its pressure, and
+        // the open lane makes room for a zipper at its end; see Traffic.letZipperIn)
+        const s0 = m + 247, s1 = s0 + 6000, sX = m + 20;
+        tr.closures.push({ lane: 1, s0, s1, sX, obs: null });
+      }
       net.dress(tr);
       return tr;
     };
@@ -1221,6 +1243,8 @@ export class NroadNet {
     const E = this.at, C = E.C;
     const lat = p.lat, s = p.s;
     const out = { latLo: -N_FIELD_OUT + 5, latHi: N_FIELD_OUT - 5, nroad: E, lane: -1, occ: [], ring: 0 };
+    const hill = hillOf(E);
+    const r = hill ? roadAt(E, s) : null;
     const node = E.nodeAt(s);
     if (node) {
       if (node.type === 'roundabout' && Math.hypot(p.x - node.x, p.z - node.z) < RING.rOuter + 0.6) out.ring = 1;
@@ -1230,17 +1254,49 @@ export class NroadNet {
         out.kind = n.kind;
       }
     }
-    if (out.kind == null) {
+    if (out.kind == null && r) {
+      // F-48 nroad C: two roads either side of a planted middle, and the rails on your side of it
+      const x = Math.abs(s - hill.c), sg = lat < 0 ? -1 : 1;
+      const [inner, outer] = hillRails(x, N_FIELD_OUT);
+      const open = inner > 0 ? inner : null;
+      if (sg > 0) {
+        if (open != null) out.latLo = open;
+        out.latHi = outer;
+      } else {
+        out.latLo = -outer;
+        if (open != null) out.latHi = -open;
+      }
+      const l = Math.abs(lat);
+      if (Math.abs(l - r.off) <= r.w || (r.k < 0.1 && l <= C.half)) {
+        out.y = E.roadY(s);
+        out.kind = 'asphalt';
+      } else if (l < r.off - r.w) {
+        out.y = E.roadY(s);
+        out.kind = 'grass'; // (the planter between the two roads)
+      } else {
+        out.y = E.groundY(s, lat);
+        out.kind = l <= C.strip ? 'apron' : l > C.ditch[1] - 0.3 && l < C.ditch[2] + 0.3 && E.ditchK(s) > 0.5 ? 'water' : 'grass';
+        if (l > C.strip) out.ground = (dl) => E.groundY(s, lat + dl);
+      }
+    } else if (out.kind == null) {
       const l = Math.abs(lat);
       out.y = E.groundY(s, lat);
       out.kind = l <= C.half ? 'asphalt' : l <= C.strip ? 'apron' : l > C.ditch[1] - 0.3 && l < C.ditch[2] + 0.3 && E.ditchK(s) > 0.5 ? 'water' : 'grass';
       if (l > C.strip) out.ground = (dl) => E.groundY(s, lat + dl);
     }
     if (!out.ring) {
-      // your half of the road is the lane; on the other half you are in the way
       const x = p.latLocal, hw = p.halfAcross;
-      if (x + hw > 0.1 && x - hw < C.half + 0.3) out.occ = [0];
-      if (x > 0 && x < C.half + 0.5) out.lane = 0;
+      if (r) {
+        // (the hill: the nearest lane's middle, and both lanes when you are across the line)
+        const occ = [], half = HILL.laneW / 2;
+        for (const [i, lc] of [[0, r.lane0], [1, r.lane1]]) if (Math.abs(x - lc) < half + hw - 0.25) occ.push(i);
+        out.occ = occ;
+        out.lane = occ.length ? (Math.abs(x - r.lane0) <= Math.abs(x - r.lane1) ? 0 : 1) : -1;
+      } else {
+        // your half of the road is the lane; on the other half you are in the way
+        if (x + hw > 0.1 && x - hw < C.half + 0.3) out.occ = [0];
+        if (x > 0 && x < C.half + 0.5) out.lane = 0;
+      }
     }
     return out;
   }
@@ -1291,10 +1347,12 @@ export class NroadNet {
       this.live.delete(e);
     }
     for (const n of wantN) if (!this.nodes.has(n)) this.nodes.set(n, new LiveNode(this, n));
+    // (the edges first, so a road you were just put on already knows where you are when it fills)
+    for (const e of range.keys()) this.liveEdge(e);
     for (const l of this.live.values()) l.proxy = l.edge === E ? { dir: p.dir, p: p.proxy } : null;
     // (a little faster than the plain rate while the window is short of cars)
     this.topUp = clamp(1 + 2 * (1 - this.count() / Math.max(1, this.target())), 0.6, 2.5);
-    for (const [e, [lo, hi]] of range) this.liveEdge(e).setRange(lo, hi, dt);
+    for (const [e, [lo, hi]] of range) this.live.get(e).setRange(lo, hi, dt);
   }
 
   count() {
@@ -1323,8 +1381,16 @@ export class NroadNet {
     if (onE && !(p.drive && p.drive.ring)) {
       // on the other half of the road you are what the oncoming cars brake for
       const x = p.latLocal, hw = p.halfAcross;
-      if (x - hw < -0.15 && x + hw > -onE.edge.C.half) {
-        onE.tr[-p.dir].phantoms.push({ u: -p.dir * p.s, v: 0, len: p.alongLen, acc: 0, isObstacle: true, lane: 0, targetLane: 0, state: 'none', v0: 0, a: 1, b: 2, T: 1, s0: 2, type: 'obstacle' });
+      const hill = hillOf(onE.edge);
+      const r = hill ? roadAt(onE.edge, p.s) : null;
+      const ghost = (lane) => ({ u: -p.dir * p.s, v: 0, len: p.alongLen, acc: 0, isObstacle: true, lane, targetLane: lane, state: 'none', v0: 0, a: 1, b: 2, T: 1, s0: 2, type: 'obstacle' });
+      if (r && r.k >= 0.1) {
+        // (F-48 nroad C: past that, the wrong side is the other direction's road: the lanes you are in)
+        for (const [lane, lc] of [[0, r.lane0], [1, r.lane1]]) {
+          if (Math.abs(x + lc) < HILL.laneW / 2 + hw - 0.25) onE.tr[-p.dir].phantoms.push(ghost(lane));
+        }
+      } else if (x - hw < -0.15 && x + hw > -onE.edge.C.half) {
+        onE.tr[-p.dir].phantoms.push(ghost(0));
       }
     }
     for (const l of this.live.values()) {
@@ -1341,13 +1407,15 @@ export class NroadNet {
     const t = {};
     for (const l of this.live.values()) {
       const e = l.edge;
+      const hill = hillOf(e);
       for (const dir of [1, -1]) {
         for (const car of l.tr[dir].vehicles) {
           fn(car, (ahead) => {
             const s = dir * (car.u + ahead);
             const q = e.line.sample(s, t);
             const lat = dir * car.latLocal;
-            return { x: q.x + q.nx * lat, z: q.z + q.nz * lat, yaw: q.h + (dir < 0 ? Math.PI : 0), y: e.roadY(s) };
+            const yaw = q.h + (dir < 0 ? Math.PI : 0) + (hill ? laneTurn(e, car.lane, s, dir) : 0);
+            return { x: q.x + q.nx * lat, z: q.z + q.nz * lat, yaw, y: e.roadY(s) };
           }, l.tr[dir], e.far);
         }
       }

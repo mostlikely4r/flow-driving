@@ -25,6 +25,7 @@ import { ownCar } from './perceptionWay.js';
 import { bendOf } from './wander.js';
 import { Crash, Watch, cushionBody } from './crash.js';
 import { farLimit } from './tunnel.js';
+import { roadAt } from './futureRoad.js';
 
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
@@ -538,7 +539,7 @@ export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 
   let e = net.rootsOf(j)[sg];
   for (const role of path) e = (e.b.arms.find((a) => a.role === role) || e.b.arms.find((a) => a.role !== 'from')).edge;
   const at = s < 0 ? e.L + s : s;
-  const w = e.line.toWorld(at, dir * e.C.off, {});
+  const w = e.line.toWorld(at, dir * roadAt(e, at).lane0, {});
   p.straighten();
   Object.assign(p, { x: w.x, z: w.z, yaw: w.h + (dir < 0 ? Math.PI : 0), v: kmh / 3.6, vLat: 0, y: e.roadY(at), onRoute: null, net });
   net.moveTo(p, e, at);

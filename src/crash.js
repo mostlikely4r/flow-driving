@@ -223,7 +223,7 @@ export class Crash {
     for (const j of junctionsNear(s - 1500, s + 1500)) this.gaps.push(...railGaps(j));
     const there = new Set(W.bodies.filter((b) => b.fixed).map((b) => b.name));
     const put = (b) => { if (!there.has(b.name)) W.add(b); };
-    for (const c of this.tr.closures) if (Math.abs(c.s0 - s) < 500) put(boardBody(c));
+    for (const c of this.tr.closures) if (c.obs && Math.abs(c.s0 - s) < 500) put(boardBody(c));
     if (this.node && !this.node.chosen) put(cushionBody(route, this.node));
   }
   gapAt(z) {
@@ -750,6 +750,7 @@ export class Crash {
 
 /** Is it `body` that stands in the way: the truck with the arrow at a closure... */
 function boardBody(c) {
+  if (!c.obs) return null; // (F-48 nroad C: the hill's lane 1 closes without a board)
   return fixed({ len: 6.5, width: c.obs.width, x: -c.obs.latLocal, z: c.s0 + 3.25, metal: 'heavy', name: `board ${Math.round(c.s0)}` });
 }
 /** ...and the cushion at a split's nose. */
