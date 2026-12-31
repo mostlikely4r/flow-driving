@@ -3,16 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-45 · The guideway round the hills
 - from: Q-97
 - plan: docs/specs/F-48-high-land.md
 - added: 2026-12-31
 - blocks: yes
 - demo: high-guideway
+- passed: 2026-12-31
 
 `npm run dev`, menu, "Start on the guideway" (the high land is on for good now: there is no try-out row any more). Hands off for one lap, about 15 minutes, once by day and a part at dusk. Does it climb as you hoped, are the high viaducts beautiful or frightening, and is one lap long enough before it repeats?
-
-## Passed
 
 ## P-44 · The high land to look at
 - from: Q-96
@@ -98,13 +99,3 @@ Menu, "Start in the far land" by day, drive to the N-road, then "Start on the gu
 - passed: 2026-12-30
 
 `npm run dev`, menu, "Start before the tunnel", cruise on (C) and touch nothing. Does the swell to 150 out of the hill feel like being carried, or like racing? Then the way back: does it come down to 100 gently, and is it over by the time you enter the tube? The signs stand on both verges, 150 after the hill and 100 before the second tunnel.
-
-## P-36 · The N-road of the future
-- from: Q-77
-- plan: docs/specs/F-48-nroad-and-hill.md
-- added: 2026-12-30
-- demo: future-nroad
-- passed: 2026-12-30
-
-`npm run dev -- --open "/?tunnel=exit"`, take the exit and drive past the first roundabout. Does it feel like the same country, later?
-Do the planters make the road feel narrow, or calm? Can you read the lines, the brake lights and the limit signs as easily as on asphalt?

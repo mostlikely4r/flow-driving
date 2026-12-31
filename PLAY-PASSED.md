@@ -4,6 +4,16 @@
 
 ## Passed
 
+## P-36 · The N-road of the future
+- from: Q-77
+- plan: docs/specs/F-48-nroad-and-hill.md
+- added: 2026-12-30
+- demo: future-nroad
+- passed: 2026-12-30
+
+`npm run dev -- --open "/?tunnel=exit"`, take the exit and drive past the first roundabout. Does it feel like the same country, later?
+Do the planters make the road feel narrow, or calm? Can you read the lines, the brake lights and the limit signs as easily as on asphalt?
+
 ## P-34 · The camper, in both worlds
 - from: Q-74
 - plan: docs/specs/F-48-freight.md
