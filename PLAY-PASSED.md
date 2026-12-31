@@ -4,6 +4,18 @@
 
 ## Passed
 
+## P-27 · The tunnel to the future
+- from: Q-62
+- plan: docs/specs/F-48-tunnel.md
+- added: 2026-12-29
+- blocks: yes
+- demo: tunnel
+- passed: 2026-12-29
+
+`npm run dev`, menu, rain on, "Start before the tunnel". Drive through at 100, look round, drive on to the second tunnel and out again. Does the
+light carry you over, or do you see a trick? Does the hill hold up? Sound on: does it close in and open up again? The cars are still today's in
+this slice, yours too: the wedges come next, and your answer decides how.
+
 ## P-26 · Cars that drift in their lane
 - from: Q-57
 - plan: docs/specs/F-53-lane-drift.md
