@@ -2,7 +2,7 @@
 // docs/specs/F-48-high-land.md. It tests the very lines the game will read, through src/farMap.js. Under a minute.
 //  A1 it joins   A2 steepness   A3 bends   A4 the guideway stays out of the land   A5 nothing meets by accident
 //  A6 it is high land   A7 loops close, and home is always to be found   and the places kept: stops, terrace hills,
-//  large buildings, passes, hubs' arms.   (A8, the same each time: npm run landmap -- --same)
+//  large buildings, passes, hubs' arms, the roads to the gatehouses, the sights along the guideway. (Its ramps: guidetest.)   (A8, the same each time: npm run landmap -- --same)
 // Usage: npm run maptest
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
@@ -246,6 +246,39 @@ const grid = new Map(), CELL = 70, near = (x, z) => { const out = [], a = Math.f
   }
   rule('F1 roads and buildings', tight >= 20 && skew < 0.6, `at least ${tight.toFixed(0)} m apart (20; ${at}); a road below one is at most ${(skew * 100).toFixed(0)} cm off its middle`);
   rule('roads bend round', round[0] >= 40 && round[1] <= 160 && heads <= 25, `${round.map((v) => v.toFixed(0)).join(' to ')} m from the wall (60 to 150 or so); before it a road points at most ${heads.toFixed(0)} degrees beside the building on average (25)`);
+}
+
+// ------------------------------------------------------------------ the gatehouses' roads (build E)
+{
+  const g = worst(), v = worst(), b = worst(), join = worst(), way = { v: 180, at: '' }, near = { v: Infinity, at: '' }, foot = worst();
+  let passes = 0;
+  for (const q of MAP.gates) {
+    // (its line runs from the gatehouse to the hub, as the game reads it)
+    const pts = unpack(q.arm.p), line = new MapLine(pts), n = hub(q.hub), A = pose(line, 0), B = pose(line, line.L), atHub = Math.hypot(A.x - n.x, A.z - n.z) < Math.hypot(B.x - n.x, B.z - n.z) ? 0 : line.L, h = atHub ? B : A, t = atHub ? A : B, name = `gate ${q.id}`;
+    more(join, Math.max(Math.hypot(h.x - n.x, h.z - n.z), Math.abs(h.y - n.y), Math.hypot(t.x - q.x, t.z - q.z), Math.abs(t.y - q.y)), name);
+    if (q.arm.pass) passes++;
+    for (let i = 0; i < line.py.length; i++) {
+      const s = i * 2 + line.sStart;
+      if (s < 0 || s > line.L) continue;
+      more(g, Math.abs(line.pg[i]) / (q.arm.pass ? 0.12 : 0.08), `${name} at ${s}`);
+      more(b, Math.abs(line.pk[i]) * (q.arm.pass ? 40 : 100), `${name} at ${s}`);
+      if (s > 10 && s < line.L - 10) more(v, Math.abs(line.pg[i + 5] - line.pg[i - 5]) / 20, `${name} at ${s}`);
+      const d = Math.abs(s - atHub), p = line.sample(s, {});
+      if (d > 300 && i % 10 === 0) for (const { line: o, name: on } of links) for (let k = 0; k < o.px.length; k += 10) { const e = Math.hypot(o.px[k] - p.x, o.pz[k] - p.z); if (e < near.v) Object.assign(near, { v: e, at: `${name} at ${s} and ${on}` }); }
+    }
+    const out = atHub ? h.h + Math.PI : h.h;
+    for (const { link, end } of armsOf(n.id)) { const l = lineOf(link), p = l.sample(end ? l.L : 0, {}), a = Math.abs(wrapAngle((end ? p.h + Math.PI : p.h) - out)) * DEG; if (a < way.v) Object.assign(way, { v: a, at: `${name} and link ${link.id}` }); }
+    // the last 20 m at the gatehouse: straight and level
+    for (let s = 0; s <= 20; s += 2) { const p = pose(line, atHub ? s : line.L - s); more(foot, Math.max(Math.abs(p.y - t.y), Math.abs(wrapAngle(p.h - t.h)) * 57.3 / 10), name); }
+  }
+  rule('gatehouses', MAP.gates.length === MAP.stops.length && join.v < 0.03 && foot.v < 0.03, `${MAP.gates.length}, one a stop; their roads end ${(join.v * 100).toFixed(1)} cm from the hub and the gatehouse at most (${join.at}), and stand straight and level there (${foot.v.toFixed(3)}, ${foot.at})`);
+  rule("the gatehouses' roads", g.v <= 1 && b.v <= 1 && v.v <= 1 / 1500, `${passes} of them a pass; at most ${(g.v * 100).toFixed(0)}% of the slope (${g.at}) and ${(b.v * 100).toFixed(0)}% of the bend (${b.at}) a link may have; tops and dips at least ${(1 / v.v).toFixed(0)} m round (${v.at})`);
+  rule("the gatehouses' roads, apart", way.v >= 50 && near.v >= 30, `at least ${way.v.toFixed(0)} degrees from the hub's other arms (${way.at}); past 300 m at least ${near.v.toFixed(0)} m from every road (${near.at})`);
+  // the sights: clear of roads and tracks
+  let clear = Infinity, at = '';
+  for (const s of MAP.sights) for (const [x, z] of s.at || [[s.x, s.z]]) for (const o of [...links, ...tracks]) for (let k = 0; k < o.line.px.length; k += 8) { const d = Math.hypot(o.line.px[k] - x, o.line.pz[k] - z); if (d < clear) { clear = d; at = `${s.kind} ${s.id} and ${o.name}`; } }
+  const kinds = ['sails', 'turbines', 'terraces'].map((k) => MAP.sights.filter((s) => s.kind === k).length);
+  rule('sights', kinds.every((k) => k >= 4) && clear >= 60, `${kinds.join(', ')} lakes, rows of turbines and terraces, at least ${clear.toFixed(0)} m from a road or a track (${at})`);
 }
 
 // ------------------------------------------------------------------ the file and the frame

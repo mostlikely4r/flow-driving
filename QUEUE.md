@@ -2,15 +2,14 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-97 · The high land, build E: the guideway round the hills · build
-- state: in progress
+## Q-99 · A gateway's two ramps must not cross · build
+- state: queued
 - who: strong
-- after: Q-96
 - backlog: F-48
 - plan: docs/specs/F-48-high-land.md
 - added: 2026-12-31
 
-Strong: judged by eye, and it takes the old far land out. Read what the user said about D first. Stops for the user to try.
+Strong: the map planner. At gates 1 and 6 the `on` and `off` ramps of the gateway cross each other at grade (about 830 m and 130 m from the gatehouse): `tools/lib/guideWays.js` lets the two ramps run beside each other near the gatehouse (`meet`, exempt for `flat + 300` m) but does not forbid one crossing to the other's side. `guideshots` E3 ("nothing in the way") flags it at gate 6. Reject a crossing over the whole pair, make the map again with `landmap`, and run `maptest`, `guidetest`, `guideshots`, `hillstest`, `tunneltest` again.
 
 ## Q-98 · The high land, build F: large buildings and valley life · build
 - state: queued
@@ -252,6 +251,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-97 · The high land, build E: the guideway round the hills · build
+- state: done
+- who: strong
+- after: Q-96
+- backlog: F-48
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+- done: 2026-12-31
+
+The guideway round the hills on the far land's map, for good: loops of 50 and 57 km, gatehouses at seven stops, viaducts and the far line to 6 km, the world no longer moving under you, the high land's switch gone ([plan](docs/specs/F-48-high-land.md), build E). To try: P-45.
 
 ## Q-96 · The high land, build D: the high land to look at · build
 - state: done

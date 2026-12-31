@@ -18,7 +18,6 @@ import { inFarLand, otherWorld } from './tunnel.js';
 import { FAR_ROAD, PLANTER, SEEN, buildPlanter, diamond, plantIsland, roundKind, segText, segWidth, slabUV, BUSHES, bushAt, waterQuad, FAR_WATER_Y } from './futureNroad.js';
 import { HILL, HILL_BODY, HILL_RAIL, hillOf, hillRails, insideHill, roadAt } from './futureRoad.js';
 import { FutureHill, hillFace, hillTakes } from './futureHill.js';
-import { SIGHT, hillPlace } from './rideSights.js';
 import { RED, CHARGE } from './futureScenery.js';
 import { BAY, BAY_HALF, bayOuter } from './ride.js';
 import { hash01, mulberry32, wrapAngle } from './util.js';
@@ -484,7 +483,7 @@ export class NroadScenery {
       let pts = lines.get(key);
       if (!pts) {
         if (!e && j.sBridge < net.road.sStart) return NONE; // (the motorway there is gone already)
-        const at = e || { ...rootLine(net.road, net.seed + net.way.salt, j, sg), cls: 'N-80', root: {}, far: !net.way.salt && inFarLand(j.sBridge) };
+        const at = e || { ...rootLine(net.road, net.seed + net.way.salt, j, sg), cls: 'N-80', root: {} };
         const { line, L } = at, back = !!e && !!e.root.end, h = hillOf(at);
         pts = { at: [], hill: h && line.sample(h.c, {}) };
         for (let d = 40; d < Math.min(2900, L); d += 20) {
@@ -534,21 +533,9 @@ export class NroadScenery {
       if (p.s + fwd > E.L && !E.rootAt(1) && !E.gateAt(1)) arms(E.b);
       if (p.s - back < 0 && !E.rootAt(0) && !E.gateAt(0)) arms(E.a);
     }
-    // F-89 E.3: from the guideway: a way off's hill from 2,400 m on (the one you drive through later), with
-    // the road it stands over; and on the way off, the road you come out on
+    // F-89 E.3: on the way off from the guideway, the road you come out on
     const ride = net.ride && !net.ride.done ? net.ride : null;
-    if (ride) {
-      const off = ride.edge.end ? null : net.wayOff(ride.edge).edge;
-      if (off) edge(off, 0, Math.max(0, VIEW.ahead - (ride.edge.L - ride.s)));
-      for (const w of ride.hills()) {
-        const at = hillPlace(w), d = Math.hypot(at.x - p.x, at.z - p.z);
-        if (d > (this.parts.has(`H${w.edge.id}`) ? SIGHT.gone : SIGHT.seen)) {
-          out.delete(`H${w.edge.id}`);
-          continue;
-        }
-        edge(w.edge, HILL.first - 300, HILL.first + 200);
-      }
-    }
+    if (ride && !ride.edge.end) edge(net.wayOff(ride.edge).edge, 0, Math.max(0, VIEW.ahead - (ride.edge.L - ride.s)));
     for (const jt of jts.values()) for (const e of Object.values(net.rootsOf(jt.j))) edge(e, e.root.end ? e.L - VIEW.arm - 200 : 0, e.root.end ? e.L : VIEW.arm + 200);
     return out;
   }
@@ -610,28 +597,6 @@ export class NroadScenery {
     for (const m of part.ownMats) {
       if (m.map && m.map.own) m.map.dispose();
       m.dispose();
-    }
-  }
-
-  /** F-89 C.9: the world moved by (dx, dz): move the groups and the trees that still stand. */
-  shift(dx, dz) {
-    for (const part of this.parts.values()) {
-      if (part.ox != null) {
-        part.ox += dx;
-        part.oz += dz;
-      }
-      part.group.position.x += dx;
-      part.group.position.z += dz;
-    }
-    const tr = this.sc.trees;
-    for (const key of this.parts.keys()) {
-      const set = tr.sets.get(key);
-      if (!set) continue;
-      for (const t of set) {
-        t.x += dx;
-        t.z += dz;
-      }
-      tr.dirty = true;
     }
   }
 
@@ -799,7 +764,6 @@ export class NroadScenery {
       const q = e.line.sample(s, {});
       for (const sg of [1, -1]) {
         let l = sg * (e.far && big ? NCLASS[e.cls].strip + 0.55 : C.strip + 0.55);
-        if (e.gateFrom && sg > 0 && s > BAY.a0 && s < BAY.a1) l = Math.max(l, bayOuter(e, s) + 0.55); // (outside the lay-by)
         if (e.mapped && (e.railAt(s, sg) != null || (e.bays && bayOuter(e, s, sg)))) continue; // (the guardrail has its own)
         const g = e.groundY(s, l);
         const x = q.x - ox + q.nx * l, z = q.z - oz + q.nz * l;
@@ -852,6 +816,7 @@ export class NroadScenery {
     // before a node: the triangle at 150 m, the blue board at 300 m
     for (const end of [0, 1]) {
       const node = end ? e.b : e.a, dir = end ? 1 : -1;
+      if (node.type === 'gate') continue; // (the gatehouse speaks for itself)
       const ring = node.type !== 'tjunction';
       const me = node.arms.find((a) => a.edge === e && a.end === end);
       if (!ring && me.role !== 'from') continue; // (the main road runs on past a T)
@@ -866,7 +831,7 @@ export class NroadScenery {
     if (e.gateFrom) this.layby(part, e, s0, s1);
     if (e.mapped) {
       this.guardrails(part, e, s0, s1);
-      for (const b of e.bays || []) this.viewpoint(part, e, b, s0, s1);
+      if (!e.gateFrom) for (const b of e.bays || []) this.viewpoint(part, e, b, s0, s1);
     }
     this.plant(part, e, i, s0, s1, rng);
     if (future) this.planters(part, e, s0, s1);

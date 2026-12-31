@@ -218,19 +218,19 @@ export function rootLine(road, netSeed, j, sg) {
  * the next (one in 2-4), and not onto the motorway you came from (`avoid`).
  */
 export class NEdge {
-  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null, far = false, fixed = null, mapped = null }) {
+  constructor({ from, h, cls, num, seed, root = null, since = 0, avoid = null, mapped = null }) {
     this.id = NEXT++;
     this.cls = cls;
-    this.C = (far ? NCLASS_FAR : NCLASS)[cls];
+    this.C = (mapped ? NCLASS_FAR : NCLASS)[cls];
     this.num = num;
     this.seed = seed >>> 0;
     this.a = from;
     this.since = since;
     this.avoid = avoid;
-    this.far = !!far; // F-48: in the far land's own N-road: the future's road, made from a far one
+    this.far = !!mapped; // F-48: a road of the far land, the future's
     // {j, sg, lat, G, way, end}: one end of it is a motorway junction's ring (end 0: it starts there)
     this.root = root;
-    this.mapped = mapped; // F-48, the high land: a link of the far land's map: { link, line, to, village, noLorries, ground }
+    this.mapped = mapped; // F-48, the high land: a road of the far land's map: { link, line, to, village, noLorries, ground, gate }
     if (mapped) {
       const { link, line } = mapped;
       this.L = line.L;
@@ -240,19 +240,18 @@ export class NEdge {
       this.village = mapped.village;
       this.hill = link.terrace ? { c: (link.terrace[0] + link.terrace[1]) / 2 } : null;
       this.b = mapped.to;
-      this.bays = mapped.bays || null; // the viewpoints' lay-bys, [{ c, sg, h }]
+      this.bays = mapped.bays || null; // the viewpoints' lay-bys, and the one by a gatehouse: [{ c, sg, h }]
+      this.gateFrom = !!mapped.gate; // F-89: it starts at a gatehouse
       this.flats = [1, -1].map(() => new Float32Array(Math.ceil(line.L / FLAT_M) + 2).fill(NaN));
       return;
     }
     const rng = mulberry32(this.seed);
-    const gate = CONFIG.nroadBack && cls === 'N-80' && !root && since > 0 && !this.far && hash01(this.seed, 501) < 1 / Math.max(1, 4 - since);
-    // F-89: a road whose shape is given (the arm to a gatehouse, the N-roads from one)
-    const plan = fixed || edgePlan(rng, cls, root, gate);
+    const gate = CONFIG.nroadBack && cls === 'N-80' && !root && since > 0 && hash01(this.seed, 501) < 1 / Math.max(1, 4 - since);
+    const plan = edgePlan(rng, cls, root, gate);
     this.L = plan.L;
     this.bends = plan.bends || [];
     this.line = new NLine(from.x, from.z, h, plan.queue);
-    this.pass = !!(fixed && fixed.pass); // F-48: a mountain pass: no lorries
-    this.village = fixed ? fixed.village ?? null : VILLAGES[Math.floor(rng() * VILLAGES.length)];
+    this.village = VILLAGES[Math.floor(rng() * VILLAGES.length)];
     this.line.ensure(this.L + 20);
     const e = this.line.sample(this.L, {});
     const node = { x: e.x, z: e.z, h: e.h, parent: this, seed: (this.seed * 31 + 7) >>> 0 };
@@ -267,11 +266,9 @@ export class NEdge {
       });
       this.root = { j, sg: 1, lat, G, way, end: 1 };
       way.roots.set(j.b, { 1: this });
-      this.b = new NNode({ type: 'aansluiting', ...node, far: this.far });
+      this.b = new NNode({ type: 'aansluiting', ...node });
       this.b._arms = [{ h: e.h + Math.PI, edge: this, end: 1, role: 'from' }];
-    } else this.b = new NNode({ type: cls === 'N-80' ? 'roundabout' : 'tjunction', ...node, far: this.far });
-    // (F-89: a fixed road has no hill unless its maker gives it one)
-    if (fixed) this.hill = null;
+    } else this.b = new NNode({ type: cls === 'N-80' ? 'roundabout' : 'tjunction', ...node });
   }
 
   /** Is this end (0: the start) a motorway junction's roundabout? */
@@ -410,10 +407,8 @@ export class NEdge {
   groundY(s, l) {
     if (this.mapped) return this.mapGroundY(s, l);
     const C = this.C, y = this.roadY(s);
-    // F-89 B.5: the lay-by of an N-road from a gatehouse (on the right of s) is asphalt too
-    const bay = l > 0 ? bayOuter(this, s) : 0;
     l = Math.abs(l);
-    if (l <= C.half || (bay > C.half && l <= bay)) return y;
+    if (l <= C.half) return y;
     // the crossing road's embankment: a 14 m top and 1:2 sides
     if (this.root && this.rootD(s) < ARM_END - 4 - this.root.lat) return Math.max(N_FIELD_Y, y - 0.02 - Math.max(0, l - 7) * 0.5);
     const [d0, d1, d2, d3] = C.ditch;
@@ -443,7 +438,7 @@ export class NNode {
     this.h = h; // the heading you arrive with
     this.parent = parent;
     this.seed = seed;
-    this.far = !!far; // F-48: every road that leaves it is a far one
+    this.far = !!far; // F-48: it stands in the far land
     this._arms = null;
   }
 
@@ -466,7 +461,7 @@ export class NNode {
       h, end: 0, role,
       edge: new NEdge({
         from: this, h, cls, num, seed: (this.seed ^ Math.imul(arms.length + 1, 0x9e3779b1)) >>> 0,
-        since: P.since + (this.type === 'roundabout' ? 1 : 0), avoid: P.avoid, far: this.far,
+        since: P.since + (this.type === 'roundabout' ? 1 : 0), avoid: P.avoid,
       }),
     });
     const other = () => {
@@ -505,22 +500,6 @@ export class NNode {
       child(this.h + sg * L + skew(), 'N-80', P.num, 'on');
       child(this.h + skew() * 0.5, 'N-minor', null, 'minor');
     }
-    // F-89 B.1: on a far roundabout one arm becomes the way to a gatehouse: the first minor
-    // arm (the first cross arm when there is none). The other arms keep their seeds and shapes.
-    if (this.far && (P.root && P.root.end === 0 || hash01(this.seed, 613) < 1 / 3)) {
-      let j = arms.findIndex((a) => a.role === 'minor');
-      if (j < 0) j = arms.findIndex((a) => a.role === 'cross');
-      if (j >= 0) {
-        const arm = arms[j];
-        const seed = (this.seed ^ Math.imul(j + 2, 0x9e3779b1)) >>> 0;
-        const e = new NEdge({
-          from: this, h: arm.h, cls: 'N-80', num: P.num, seed, since: P.since + (this.type === 'roundabout' ? 1 : 0), avoid: P.avoid, far: true,
-          fixed: { queue: [{ len: 600, k0: 0, k1: 0 }], L: 600 },
-        });
-        e.b = gateNode(e, 1);
-        arms[j] = { h: arm.h, edge: e, end: 0, role: 'gate' };
-      }
-    }
     return arms;
   }
 
@@ -537,16 +516,6 @@ export class NNode {
     if (e.rootAt(1 - arm.end)) return { num: e.root.j.route, place: e.root.j.place[0], motorway: true };
     return { num: e.num, place: e.village, minor: e.cls === 'N-minor' };
   }
-}
-
-/** F-89: a gatehouse at one end of a road: a node that never expands, with the one arm `from`. */
-function gateNode(edge, end) {
-  const q = edge.line.sample(end ? edge.L : 0, {});
-  const n = new NNode({
-    type: 'gate', x: q.x, z: q.z, h: end ? q.h : wrapAngle(q.h + Math.PI), parent: edge, seed: (edge.seed * 31 + 7) >>> 0, far: edge.far,
-  });
-  n._arms = [{ h: end ? wrapAngle(q.h + Math.PI) : q.h, edge, end, role: 'from' }];
-  return n;
 }
 
 const armKey = (a) => `${a.edge.id}:${a.end}`;
@@ -1215,7 +1184,6 @@ export class NroadNet {
     this.auto = null; // F-89 B.5: the system has the wheel after a gatehouse: { edge, bay }
     this.gateAt = -Infinity; // F-89 C.8: the net's time when you came off the track at a gatehouse
     this.inputAt = -Infinity; // the last time your hands were on the wheel or a pedal
-    this.shifted = null; // F-89 B.4: { dx, dz } the world moved by, for one frame
     // F-89 B.3.2: what the sim's traffic is while you ride: nothing, made once and never stepped
     this.quiet = new Traffic({ dir: 1, lanes: 1, density: 0, ahead: LIVE.ahead, behind: LIVE.behind, seed: 1, limitKmh: 200 });
     this.quiet.single = this.quiet.managed = true;
@@ -1247,7 +1215,7 @@ export class NroadNet {
     return this.way.roots;
   }
 
-  /** F-48: the far land's map, with `CONFIG.highLand` on and on the road it was made for; else null. */
+  /** F-48: the far land's map, on the road it was made for; else null. */
   highLand() {
     if (this.way.salt) return null;
     if (this.map === undefined) this.map = highLandOf(this);
@@ -1268,11 +1236,9 @@ export class NroadNet {
     for (const sg of [1, -1]) {
       if (r[sg]) continue;
       const o = rootSpec(this.road, this.seed + this.way.salt, j, sg);
-      // F-48: the far land's junction starts roads of the future; no other junction does
-      const far = inFarLand(j.sBridge) && !this.way.salt;
-      const node = new NNode({ type: 'aansluiting', x: o.x, z: o.z, h: 0, seed: o.seed, far });
+      const node = new NNode({ type: 'aansluiting', x: o.x, z: o.z, h: 0, seed: o.seed });
       const edge = new NEdge({
-        from: node, h: o.h, cls: 'N-80', num: o.num, seed: o.seed, avoid: j.route, far,
+        from: node, h: o.h, cls: 'N-80', num: o.num, seed: o.seed, avoid: j.route,
         root: { j, sg, lat: o.lat, G: guardrailLat(), way: this.way, end: 0, firstSign: o.firstSign },
       });
       if (came) edge.num = came.num; // (over the bridge the road is the same one)
@@ -1341,15 +1307,6 @@ export class NroadNet {
     return l ? l.tr[p.dir] : EMPTY; // (a road you were just put on is made at the next step)
   }
 
-  /** F-89 B.4: the park: 15 km out from the bridge of the junction you left the motorway by, square to it, on the side you left it. */
-  park() {
-    const h = this.home;
-    if (!h || h.sBridge == null) return null;
-    const p = h.road.sample(h.sBridge, {});
-    const sg = h.sg || 1;
-    return { x: p.x + p.nx * 15000 * sg, z: p.z + p.nz * 15000 * sg };
-  }
-
   /** F-89 B.5.4: hands on the wheel or a pedal: remembered, and the wheel is yours at once. */
   noteInput(ctl) {
     const on = Math.abs(ctl.steer || 0) > 0.06 || (ctl.throttle || 0) > 0.02 || (ctl.brake || 0) > 0.02;
@@ -1370,92 +1327,9 @@ export class NroadNet {
     p.ind = a.bay && p.s < BAY.move + 6 ? 1 : 0;
   }
 
-  /** F-89 B.4: move an N-road edge (and its two nodes) by (dx, dz). */
-  shiftEdge(e, dx, dz) {
-    const ln = e.line;
-    for (let i = 0; i < ln.px.length; i++) {
-      ln.px[i] += dx;
-      ln.pz[i] += dz;
-    }
-    ln.cx += dx;
-    ln.cz += dz;
-    for (const n of [e.a, e.b]) if (n) {
-      n.x += dx;
-      n.z += dz;
-    }
-  }
-
-  /**
-   * F-89 B.5: the far N-80 that leads on from the gatehouse at the end of an off edge, made
-   * once with its edge: kind `hill`, `home` (the way back to the motorway, B.6) or `plain`.
-   */
+  /** F-89 B.5: where the way off at a stop leads: { edge, num, place, motorway } (farRoads.js). */
   wayOff(off) {
-    if (off.wayOff) return off.wayOff;
-    const Cn = NCLASS_FAR['N-80'];
-    const q = off.line.sample(off.L, {});
-    const h0 = q.h;
-    const rest = (((off.k - 1) / 2) % 3 + 3) % 3;
-    const seed = (off.seed ^ 0x51ed270b) >>> 0;
-    const rng = mulberry32(seed);
-    // the N-road's right lane is where the track ends
-    const ax = q.x - q.nx * Cn.off, az = q.z - q.nz * Cn.off;
-    let kind, fixed, num, village, hill = null, root = null, j = null, target = null;
-    if (rest === 1) {
-      // home: the way back to the motorway (B.6): 300 m straight, one bend, 900 m straight
-      kind = 'home';
-      const sB = this.home ? this.home.sBridge : junction(2).sBridge;
-      j = junctionsNear(sB - 500, sB + 500).find((x) => Math.abs(x.sBridge - sB) < 1) || junction(2);
-      const r = rootSpec(this.road, (this.seed + (this.way.salt || 0)) >>> 0, j, 1);
-      const wanted = wrapAngle(r.h + Math.PI);
-      const turn = wrapAngle(wanted - h0);
-      const qs = [];
-      let len = 0;
-      const add = (l, k0 = 0, k1 = 0) => {
-        qs.push({ len: l, k0, k1 });
-        len += l;
-      };
-      add(300);
-      if (Math.abs(turn) >= 0.02) {
-        const a = step2(Math.max(20, 600 * Math.abs(turn) - 60));
-        const kk = turn / (a + 60);
-        add(60, 0, kk);
-        add(a, kk, kk);
-        add(60, kk, 0);
-      }
-      add(900);
-      fixed = { queue: qs, L: len, bends: [] };
-      num = j.route;
-      village = j.place[0];
-      root = { j, sg: 1, lat: r.lat, G: guardrailLat(Math.max(2, CONFIG.lanes | 0)), way: this.way, end: 1 };
-      target = { x: r.x, z: r.z };
-    } else if (rest === 0) {
-      // hill: 1,260 m straight, then as planEdge makes it: its hill stands at 1,030
-      kind = 'hill';
-      fixed = planEdge(rng, 'N-80', 2000 + rng() * 800, { lead: 1260 });
-      hill = { c: HILL.first };
-      num = `N${200 + Math.floor(rng() * 190)}`;
-      village = VILLAGES[Math.floor(rng() * VILLAGES.length)];
-    } else {
-      // plain: 400 m straight, then as planEdge makes it, no hill
-      kind = 'plain';
-      fixed = planEdge(rng, 'N-80', 2000 + rng() * 800, { lead: 400 });
-      num = `N${200 + Math.floor(rng() * 190)}`;
-      village = VILLAGES[Math.floor(rng() * VILLAGES.length)];
-    }
-    const a = new NNode({ type: 'gate', x: ax, z: az, h: wrapAngle(h0 + Math.PI), seed: (seed * 31 + 7) >>> 0, far: true });
-    const edge = new NEdge({ from: a, h: h0, cls: 'N-80', num, seed, fixed: { ...fixed, village }, far: true, root });
-    edge.gateFrom = true;
-    edge.hill = hill;
-    edge.a = a;
-    a._arms = [{ h: h0, edge, end: 0, role: 'from' }];
-    if (kind === 'home') {
-      // the aansluiting at the junction's roundabout, as the gate code in NEdge makes it
-      const end = edge.line.sample(edge.L, {});
-      edge.b = new NNode({ type: 'aansluiting', x: end.x, z: end.z, h: end.h, parent: edge, seed: (seed * 31 + 7) >>> 0, far: true });
-      edge.b._arms = [{ h: wrapAngle(end.h + Math.PI), edge, end: 1, role: 'from' }];
-    }
-    off.wayOff = { edge, kind, num, village, j, target };
-    return off.wayOff;
+    return this.map.wayOff(off.gate.id);
   }
 
   /** F-89 B.3.1: past a gatehouse, onto the track. */

@@ -56,12 +56,12 @@ export class CloudShade {
   }
 
   /** `on`: a dry day in the far land. It fades in seconds, or is there at once with `now`. Gives the sun's share at your place. */
-  update(on, dt, time, shift, p, now = false) {
+  update(on, dt, time, p, now = false) {
     const to = on ? 1 : 0;
     this.k = now ? to : this.k + Math.max(-dt / 4, Math.min(dt / 4, to - this.k));
     U.uCloudK.value = this.k;
     const d = cloudDrift(time);
-    U.uCloudAt.value.set(d.x - (shift.x % CLOUD.tile), d.z - (shift.z % CLOUD.tile));
-    return this.k ? 1 - this.k * (1 - cloudLight(this.map, p.x - shift.x, p.z - shift.z, time)) : 1;
+    U.uCloudAt.value.set(d.x, d.z);
+    return this.k ? 1 - this.k * (1 - cloudLight(this.map, p.x, p.z, time)) : 1;
   }
 }

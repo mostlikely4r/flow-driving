@@ -51,7 +51,6 @@ export class NroadPilot {
   constructor(bot, { rides = 'stay' } = {}) {
     this.bot = bot;
     this.rides = rides; // F-89: 'stay' on the guideway, or 'off' (the first way off)
-    this.wasRide = false;
     this.plan = null; // the way through the node ahead: { key, pts, ... }
     this.last = null; // the node behind you
     this.on = false;
@@ -272,7 +271,6 @@ export class NroadPilot {
     const bot = this.bot, w = p.way, me = w.me;
     this.look(p, dt);
     if (w.on === 'ride') return this.riding(dt, p, me);
-    this.wasRide = false;
     const node = w.node;
     if (this.plan && this.plan.done) this.plan = null;
     if (!this.plan && node && node.from && node.kind && node.key !== this.last && node.d < PLAN_M) this.plan = this.makePlan(p, node);
@@ -302,6 +300,8 @@ export class NroadPilot {
     if (w.bend) slowFor(w.bend.kmh + 2, w.bend.d);
     let a = clamp((v0 - me.v) * 0.9, -4, 1.8);
     let waiting = false;
+    // (held up before the line after all: look again)
+    if (plan && plan.sLine != null && plan.went && me.v < 0.5 && plan.sLine - s - me.len / 2 > -0.3) plan.went = false;
     if (plan && plan.sLine != null && !plan.went) {
       const dl = plan.sLine - s - me.len / 2;
       const clear = dl > 32 || (plan.kind === 'ring' ? this.ringClear(p, plan, me, dl) : this.teeClear(p, plan, me, dl));
@@ -368,7 +368,7 @@ export class NroadPilot {
 
   /**
    * F-89 B.3.7: the track carries you: no keys at all. `rides: 'off'` takes the first way off:
-   * one press of E as the ride starts (the first edge's node is a way off).
+   * one press of E at its first board.
    */
   riding(dt, p, me) {
     const bot = this.bot;
@@ -376,8 +376,8 @@ export class NroadPilot {
     this.merging = null;
     bot.indPending = null; // (the indicator on the track is the ride's own)
     bot.ind = p.self.ind;
-    if (this.rides === 'off' && !this.wasRide) bot.press('KeyE');
-    this.wasRide = true;
+    const b = p.way.board;
+    if (this.rides === 'off' && b && b.type === 'off' && !b.choice) bot.press('KeyE');
     bot.setState('RIDE', 'guideway');
     return { keys: bot.keys, presses: bot.presses };
   }

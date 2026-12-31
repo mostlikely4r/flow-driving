@@ -33,7 +33,7 @@ const rule = (name, ok, text) => { if (!ok) failed++; console.log(`${ok ? 'PASS'
 const worst = (v = 0) => ({ v, at: '' });
 const more = (w, v, at) => { if (v > w.v) { w.v = v; w.at = at; } };
 const less = (w, v, at) => { if (v < w.v) { w.v = v; w.at = at; } };
-CONFIG.tunnels = CONFIG.highLand = true;
+CONFIG.tunnels = true;
 const IDLE = { steer: 0, throttle: 0, brake: 0, analog: false };
 
 /** The game on its own road, with traffic of its own (`seed`), before the far land's junction. */
@@ -246,11 +246,11 @@ function c5() {
   ms.sort((a, b) => a - b);
   rule('C5 the longest link', ms[12] <= 4, `${(long[0] / 1000).toFixed(1)} km, its line and its bridges in ${ms[12].toFixed(1)} ms (the first time ${ms[24].toFixed(1)})`);
   // the picture's land over the same road, there at 80 and back at 100 km/h: every frame of it
-  const hills = Object.assign(new Hills(1), { more: woodHere }), at = { x: 0, z: 0, yaw: 0, v: 22 }, fake = { net: sim.net, player: at }, line = lineOf(long[1], map.frame), took = [];
+  const hills = Object.assign(new Hills(), { more: woodHere }), at = {}, line = lineOf(long[1], map.frame), took = [];
   for (const [dir, kmh] of [[1, 80], [-1, 100]]) for (let s = 0; s < line.L; s += (kmh * KMH) / 60) {
     line.sample(dir > 0 ? s : line.L - s, at);
     const t = performance.now();
-    hills.update(fake, { x: 0, z: 0 });
+    hills.update(map.ground, at.x, at.z);
     took.push(performance.now() - t);
   }
   const first = took.shift();

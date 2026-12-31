@@ -122,7 +122,6 @@ export class Scenery {
     this.shown = null; // F-48: the parts of the road you can see from here (tunnel.js partAt; null: all)
     this.sPlayer = 0;
     this.time = 0;
-    this.grassShift = new THREE.Vector2(0, 0); // F-89 C.9: the world shift the grass pattern keeps up with
     this.makeMaterials();
     this.trees = new TreeField(scene, renderer); // F-68: every plant of every chunk
     this.convoys = new Convoys(road);
@@ -186,11 +185,11 @@ export class Scenery {
     M.concrete = new THREE.MeshStandardMaterial({ map: conc, roughness: 0.9, side: THREE.DoubleSide });
     const grass = TX.grassTexture();
     M.grass = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0xd6d8b4, side: THREE.DoubleSide });
-    patchyGrass(M.grass, this.grassShift);
+    patchyGrass(M.grass);
     // F-68: the land beside the road, the same grass with a colour per place
     M.land = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0xd8e8c8, vertexColors: true, side: THREE.DoubleSide });
-    patchyGrass(M.land, this.grassShift);
-    M.farLand = farLandMaterial(grass, this.grassShift); // (F-48, the high land)
+    patchyGrass(M.land);
+    M.farLand = farLandMaterial(grass); // (F-48, the high land)
     this.fieldsTex = TX.fieldsTexture(); // (the far plane's, in main.js)
     M.water = new THREE.MeshStandardMaterial({ color: 0x2a3434, roughness: 0.04, metalness: 0.6, envMapIntensity: 0.7 });
     M.ditch = new THREE.MeshStandardMaterial({ color: 0x2a3434, roughness: 0.08, metalness: 0.6, envMapIntensity: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
@@ -961,7 +960,7 @@ export class Scenery {
     // F-68: a far landmark is built whole by the chunk that holds its place
     for (const m of landmarksNear(s0, s1, { road, salt, n, rails: this.rails })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40, m.s))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
     // F-48: and in the promised far land, what stayed old
-    if (world === 'promised') for (const m of relicsNear(s0, s1, { road, salt, n })) if (!CONFIG.highLand || !(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40, m.s))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
+    if (world === 'promised') for (const m of relicsNear(s0, s1, { road, salt, n })) if (!(this.keepClear && this.keepClear(road.toWorld(m.s, m.lat, {}), m.r + 40, m.s))) buildLandmark(m, { road, ox, oz, bucket, mat, group, M: this.M });
 
     // wind turbines: lines of 3-6 turbines in some 3 km blocks
     const tb = Math.floor(s0 / 3000);
@@ -1781,15 +1780,12 @@ function groundTone(d, enc, parcel, sg, salt) {
 }
 
 /** Large soft patches over the grass, so its 7 m tile does not show. */
-function patchyGrass(m, shift) {
+function patchyGrass(m) {
   m.onBeforeCompile = (sh) => {
-    // F-89 C.9: the world can move under the view (a guideway shift): the grass comes along
-    sh.uniforms.uGrassShift = { value: shift };
     // (laid on the world, not on the mesh's own uv: the embankments have none)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec2 uGrassShift;')
       .replace('#include <project_vertex>', `#include <project_vertex>
-      { vec3 gw = (modelMatrix * vec4(transformed, 1.0)).xyz; vMapUv = (gw.xz - uGrassShift + gw.y * vec2(0.8, 0.6)) / 7.0; }`); // (height counts too, or a wall would smear)
+      { vec3 gw = (modelMatrix * vec4(transformed, 1.0)).xyz; vMapUv = (gw.xz + gw.y * vec2(0.8, 0.6)) / 7.0; }`); // (height counts too, or a wall would smear)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         float gh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

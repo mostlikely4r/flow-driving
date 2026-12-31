@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-45 · The guideway round the hills
+- from: Q-97
+- plan: docs/specs/F-48-high-land.md
+- added: 2026-12-31
+- blocks: yes
+- demo: high-guideway
+
+`npm run dev`, menu, "Start on the guideway" (the high land is on for good now: there is no try-out row any more). Hands off for one lap, about 15 minutes, once by day and a part at dusk. Does it climb as you hoped, are the high viaducts beautiful or frightening, and is one lap long enough before it repeats?
+
 ## Passed
 
 ## P-44 · The high land to look at

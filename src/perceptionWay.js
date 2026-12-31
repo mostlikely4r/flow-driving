@@ -89,6 +89,8 @@ export function seeWay(p, { net, rings, traffic }) {
   if (net.ride) {
     // F-89 B.3.7: the track carries you: the bot rides along and holds no keys
     way.on = 'ride';
+    const r = net.ride, to = r.edge.end ? r.edge.L - r.s : Infinity;
+    if (to < 2000) way.board = { type: r.edge.end.type, d: to, choice: r.choice }; // (the first board before a node)
     return way;
   }
 

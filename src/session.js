@@ -173,7 +173,7 @@ export function playerLimit(sim) {
 /** One frame of physics: player ≤ 1/120, traffic ≤ 1/30, then signs, closures, journal. */
 export function stepSim(sim, dt, ctl) {
   const p = sim.player;
-  sim.shifted = null; // (F-89 B.4: the world moved, for one frame)
+
   if (sim.net && sim.net.away) return stepAway(sim, dt, ctl);
   // F-65: driving the other carriageway, its traffic is the one around you
   let near = p.dir < 0 && sim.oncoming ? sim.oncoming : sim.traffic;
@@ -355,13 +355,13 @@ export function updateJunctionRings(sim, dt) {
  * bot itself never sees anything but the percept. `laneMap` is filled the same
  * way the frame loop fills it, so the time-space diagram has history.
  */
-export function advanceDrive(sim, { bot, perception, until, dt = 1 / 60, perceptEvery = 0.1, onStep = null, laneMap = null }) {
+export function advanceDrive(sim, { bot, perception, until, dt = 1 / 60, perceptEvery = 0.1, onStep = null, laneMap = null, stop = null }) {
   let t = 0;
   const pedal = { thr: 0, brk: 0, thrHeld: 0, brkHeld: 0 };
   const look = (t) => perception.update(t, sim.player, sim.traffic, sim.msi, playerLimit(sim), sim.net ? { net: sim.net, rings: sim.rings } : null);
   let percept = look(0);
   let perceptT = 0;
-  while (t < until - 1e-9) {
+  while (t < until - 1e-9 && !(stop && stop(t))) {
     if (percept.way) percept.way.me = ownCar(sim.player);
     const out = bot.update(dt, percept);
     for (const p of out.presses) applyDrivePress(sim, p);
@@ -538,10 +538,6 @@ function stepAway(sim, dt, ctl) {
     updateJunctionRings(sim, dt);
   }
   if (net.away) sim.traffic = net.ride ? net.quiet : net.live.get(net.at).tr[p.dir];
-  if (net.shifted) {
-    sim.shifted = net.shifted;
-    net.shifted = null;
-  }
   routeEvents(sim);
   sim.journal.tick(dt, p, sim.traffic, playerLimit(sim));
   sim.time += dt;
@@ -551,14 +547,16 @@ function stepAway(sim, dt, ctl) {
  * For tools and look-dev: put the car on an N-road. `path` picks the arm at each
  * node from the junction's near roundabout on ('on', 'minor', 'cross'); `s` is the
  * place on the last road (negative: metres before its end), `dir` −1 drives back.
- * `link` puts you on that link of the far land's map instead (F-48, the high land), `dir` 1 from its start on.
+ * `link` puts you on that link of the far land's map instead (F-48, the high land), `dir` 1 from its start on;
+ * `gate` on the road from the gatehouse of that stop (F-89), `dir` 1 away from it.
  */
-export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 1, link = null } = {}) {
+export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 1, link = null, gate = null } = {}) {
   const { net, player: p } = sim;
   const j = junctionsNear(motorwayS(sim), motorwayS(sim) + 20000).find((q) => q.sBridge > motorwayS(sim) - 50);
+  net.ride = net.auto = null; // (you may be on the guideway)
   if (!net.away) net.home = { road: p.road, onRoute: p.onRoute, sBridge: j.sBridge, traffic: sim.traffic, sg };
   net.home.sBridge = j.sBridge;
-  let e = link == null ? net.rootsOf(j)[sg] : net.highLand().edge(link);
+  let e = gate != null ? net.highLand().gateEdge(gate) : link != null ? net.highLand().edge(link) : net.rootsOf(j)[sg];
   let end = 1; // (the end you drive to: a road of the far land's map may be met at either)
   for (const role of path) {
     const on = (end ? e.b : e.a).arms.filter((a) => a.edge !== e), arm = on.find((a) => a.role === role) || on[0];
@@ -576,21 +574,16 @@ export function placeOnNroad(sim, { path = [], s = 400, kmh = 80, sg = 1, dir = 
   return e;
 }
 
-/**
- * F-89 B.7: put the car on the arm to the gatehouse of the far junction's roundabout, 350 m
- * before it, at 80 km/h. `?guide=1` starts here.
- */
-export function placeAtGate(sim, { sg = 1 } = {}) {
+/** F-89 B.7: put the car on the road to the gatehouse of a stop, 350 m before it, at 80 km/h. `?guide=1` starts here. */
+export function placeAtGate(sim, { stop = 0 } = {}) {
   const p = sim.player, net = sim.net;
-  if (!net) return null;
-  const j = junctionsNear(TUNNEL.b, TUNNEL.c).find((q) => inFarLand(q.sBridge));
-  if (!j) return null;
+  if (!net || !net.highLand()) return null;
   if (!net.away) {
-    p.s = j.exitStart - 700; // (in the far land, with the junction the next one ahead)
+    p.s = junctionsNear(TUNNEL.b, TUNNEL.c).find((q) => inFarLand(q.sBridge)).exitStart - 700; // (in the far land, with the junction the next one ahead)
     p.onRoute = null;
   }
-  const e = placeOnNroad(sim, { sg, path: ['gate'], s: -350, kmh: 80 });
-  p.cc.on = false; // (a fresh start on the arm: no cruise to hold)
+  const e = placeOnNroad(sim, { gate: stop, s: 350, dir: -1, kmh: 80 });
+  Object.assign(p.cc, { on: true, set: 80, has: true, integ: 0 }); // (hands off from the start: some of these roads climb)
   return e;
 }
 

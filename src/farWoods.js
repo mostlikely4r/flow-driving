@@ -29,12 +29,11 @@ export class FarWoods {
   }
 
   /** `map`: the far land's roads (FarRoads) while you are there, else null; `p` you; `all`: finish it now. */
-  update(map, p, shift, all) {
+  update(map, p, all) {
     this.group.visible = !!map;
     if (map !== this.map) this.clear(map);
     if (!map) return;
-    this.group.position.set(shift.x, 0, shift.z);
-    const x = p.x - shift.x, z = p.z - shift.z, R = SEEN[1] + TILE * 0.71;
+    const { x, z } = p, R = SEEN[1] + TILE * 0.71;
     const a = Math.floor(x / TILE), b = Math.floor(z / TILE), n = Math.ceil(R / TILE);
     const away = (i, j) => Math.hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z);
     for (const [key, t] of this.tiles) if (away(t.i, t.j) > R + 150) this.drop(key, t);
@@ -61,7 +60,7 @@ export class FarWoods {
       if (d < NEAR) lists.push(t.plants);
       if (t.meshes) t.meshes[1].visible = d < MIRROR;
     }
-    this.trees.woods = { x: shift.x, z: shift.z, lists };
+    this.trees.woods = lists;
   }
 
   /** The next places of a tile, at most `most`: how many it looked at. */

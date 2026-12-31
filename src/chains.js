@@ -1,7 +1,7 @@
 // F-89 build D: the cars on the guideway and the chains they form. No Three.js and no world: the
 // sim never knows the world. A car is { edge or join, s, v, a, variant, color, to }: `s` is metres
-// along its edge, or on a join line the metres before the join (`join` is that line, `joinOf` its
-// edge); `to` is its choice at the next node, drawn when it enters the edge. The rule runs for every
+// along its edge, or on a join line its metres before the join (`join` is one of the edge's joins, `joinOf`
+// the edge); `to` is its choice at the next node, drawn when it enters the edge. The rule runs for every
 // car and for you at 1/30 s, from the state before the step:
 //
 //   gap  = distance to the car ahead, bumper to bumper, minus the wanted gap
@@ -15,10 +15,12 @@
 // that grows moves at most wRate (1 m/s), so no car is slammed to -1.5 m/s² and a car still closing
 // behind it can match it; it falls at once. Where `speedAt` is below the normal 200 km/h the track's
 // own profile wins (and the rule can only hold it back for a car ahead).
-import { GW, defaultArm, joinPose, speedAt, bankAt, topAt, noseS } from './guideway.js';
+// On a ramp up to a join the row is kept in time, not in metres: a car's `s` and `v` there are what they would be
+// at 200 km/h (`rowOf`, guideway.js), so cars that are still slower come in at their place in the row.
+import { GW, bankOf, joinPose, joinSpeed, metresOf, rowLeft, speedAt, bankAt, topAt, noseS } from './guideway.js';
 import { VARIANTS } from './variants.js';
 import { lookFor } from './archetypes.js';
-import { clamp, mulberry32, smooth01, wrapAngle } from './util.js';
+import { clamp, mulberry32 } from './util.js';
 
 export const CH = {
   dt: 1 / 30, // s: the rule's step
@@ -28,6 +30,8 @@ export const CH = {
   close: 4.2, kGap: 0.2, // m/s, 1/s: how much faster than the car ahead a car may want, by the gap
   wRate: 1.0, // m/s: a wanted gap grows at most this fast (it falls at once)
   gap: 1, seventh: 60, joinGap: 15, offGap: 15, leaveGap: 8, max: 6, // m, m, ...: the wanted gaps
+  stay: [100, 260], rest: [70, 110], restGap: 20, restRate: 0.4, // s, s, m, m/s: how long a car stays docked before it lets go for a while, how long that is, how far and how gently
+  partFrom: 950, partRate: 0.5, // m before a node, m/s: from where and how fast cars that part open up
   joinFrom: 1500, // m before a join where the two tracks are one row
   far: 1700, // m: a car farther than this from you is gone
   gate: 400, // m: a car that drove into the gatehouse less than this ahead of you is on the track ahead
@@ -35,7 +39,6 @@ export const CH = {
 };
 export const CHAIN_BODIES = ['hatch', 'sedan', 'estate', 'suv'];
 const PAINT = [0xf1f0ea, 0xa9c8e6, 0xd2a24c, 0xf1f0ea, 0xbfd6ea]; // (as the motorway's convoys)
-const BANK_MAX = (GW.bankMax * Math.PI) / 180;
 
 /** The node at the end of `edge`, from where the ride is: `edge.end`, or its start node when it is the previous edge. */
 function nodeAfter(edge, ride) {
@@ -55,35 +58,21 @@ function drawTo(rng, node) {
   return rng() < 0.5 ? 'left' : 'right'; // at a split half and half
 }
 
-/** The nose of an edge's join: the first d where the joining line is noseGap from the track (as the view has it). */
-export function joinNose(edge) {
-  const j = edge.join;
-  if (j._nose != null) return j._nose;
-  let nose = 300;
-  for (let d = 0; d <= j.L; d += 2) {
-    const jp = joinPose(edge, d);
-    if (Math.abs(edge.line.project(jp.x, jp.z, j.s - d, {}).lat) >= GW.noseGap) {
-      nose = d;
-      break;
-    }
-  }
-  return (j._nose = nose);
-}
-
 /** F-89 D.7: a car's pose on the track: its height, slope and bank as your car has them. */
 export function carPose(car) {
   if (car.join) {
-    const E = car.joinOf, j = E.join;
-    const p = j.line.sample(car.s, {});
-    // (the join line runs backwards from the merge: its deck's bank is the drawn one, in the driver's roll)
-    const b = clamp(Math.atan((GW.v * GW.v * p.k) / 9.81), -BANK_MAX, BANK_MAX) * smooth01((car.s - joinNose(E)) / 150);
-    return { x: p.x, z: p.z, y: GW.low, yaw: wrapAngle(p.h + Math.PI), pitch: 0, roll: b };
+    const j = car.join, d = metresOf(j, car.s), p = joinPose(j, d);
+    // (the join line runs backwards from the merge: its slope and its bank are the other way about)
+    return { x: p.x, z: p.z, y: p.y + GW.lane, yaw: p.h, pitch: Math.atan(j.line.gradeAt(d)), roll: bankOf(j.line, d, joinSpeed(j, d)) };
   }
   const E = car.edge, s = car.s;
   const p = E.line.sample(s, {});
   const slope = (topAt(E, s + 1) - topAt(E, s - 1)) / 2;
-  return { x: p.x, z: p.z, y: topAt(E, s), yaw: p.h, pitch: -Math.atan(slope), roll: -bankAt(E, s) };
+  return { x: p.x, z: p.z, y: topAt(E, s) + GW.lane, yaw: p.h, pitch: -Math.atan(slope), roll: -bankAt(E, s) };
 }
+
+/** How fast a car really goes. */
+export const carSpeed = (car) => (car.join ? (car.v * joinSpeed(car.join, metresOf(car.join, car.s))) / GW.v : car.v);
 
 /** F-89 D.7: the indicator a car shows: from decide to the nose, when it leaves the default arm. */
 export function carIndicator(c) {
@@ -107,10 +96,10 @@ export class Chains {
     this.nextId = 1;
     this.ticks = 0; // the rule's steps so far
     this.accT = CH.dt; // (the first tick is at once: the rule sets your speed from the start)
-    this.join = null;
+    this.joins = null; // what comes in at each join of the ride's edge: { E, plans: [{ j, items }] }
     this.meChain = 1; // cars in your chain, yours included (1: you are alone)
     this.myGap = Infinity; // m: bumper gap to the nearest car of your chain (ahead or behind)
-    this.planJoin();
+    this.planJoins();
     // D.5: a car that drove into the gatehouse less than 400 m ahead of you is on the track ahead, same body and colour
     const p = ride.p, dir = end ? 1 : -1;
     const live = ride.net.live.get(edge);
@@ -145,60 +134,56 @@ export class Chains {
     car.to = edge.kind === 'track' && node ? drawTo(this.rng, node) : null;
   }
 
-  /** D.5: at the join of the ride's edge, 1 to 4 cars, planned when the edge is entered. */
-  planJoin() {
-    this.join = null;
+  /** D.5: at every join of the ride's edge, 1 to 4 cars, planned when the edge is entered. */
+  planJoins() {
     const E = this.ride.edge;
-    if (!E || E.kind !== 'track' || !E.join) return;
+    this.joins = { E, plans: E.joins.map((j) => ({ j, items: this.planJoin() })) };
+  }
+
+  planJoin() {
     const n = 1 + Math.floor(this.rng() * 4);
     const items = [];
     for (let i = 0; i < n; i++) {
       const ahead = this.rng() < 0.7; // 7 in 10 come ahead of you
-      let gap = 0;
-      for (let k = 0; k < 12; k++) {
+      let gap = 0, free = false;
+      for (let k = 0; k < 12 && !free; k++) {
         gap = ahead ? 40 + this.rng() * 80 : 40 + this.rng() * 60; // (behind: up to 100 m, the far end of a 1,600 m join)
-        if (!items.some((q) => q.ahead === ahead && Math.abs(q.gap - gap) < 15)) break;
+        free = !items.some((q) => q.ahead === ahead && Math.abs(q.gap - gap) < 15);
       }
       const variant = CHAIN_BODIES[Math.floor(this.rng() * CHAIN_BODIES.length)];
       const color = PAINT[Math.floor(this.rng() * PAINT.length)];
-      items.push({ ahead, gap, variant, color, d: CH.joinFrom + (ahead ? -gap : gap), done: false });
+      if (free) items.push({ ahead, gap, variant, color, d: CH.joinFrom + (ahead ? -gap : gap), done: false });
     }
-    this.join = { E, j: E.join, items };
+    return items;
   }
 
-  /** D.5: when you are 1,500 m before the join, its cars start. */
+  /** D.5: when you are 1,500 m before a join, its cars start. */
   spawns() {
     const ride = this.ride;
-    if (!this.join) {
-      if (ride.edge && ride.edge.join) this.planJoin();
-      return;
-    }
-    if (ride.edge !== this.join.E) {
-      this.planJoin();
-      return;
-    }
-    const j = this.join.j;
-    if (ride.s >= j.s || j.s - ride.s > CH.joinFrom) return;
-    for (const it of this.join.items) {
-      if (it.done) continue;
-      it.done = true;
-      if (this.cars.length >= CH.many) continue;
-      // an ahead car starts `gap` ahead of the front of your row, so it never appears inside your chain
-      let d = it.d;
-      if (it.ahead) {
-        let cur = this.me, lead = 0;
-        while (cur.leader && cur.dist < CH.near && lead + cur.dist < CH.near) {
-          lead += cur.dist;
-          cur = cur.leader;
+    if (this.joins.E !== ride.edge) this.planJoins();
+    for (const { j, items } of this.joins.plans) {
+      if (ride.s >= j.s || rowLeft(ride.edge, j, ride.s) > CH.joinFrom) continue;
+      for (const it of items) {
+        if (it.done) continue;
+        it.done = true;
+        if (this.cars.length >= CH.many) continue;
+        // an ahead car starts `gap` ahead of the front of your row, so it never appears inside your chain
+        let d = it.d;
+        if (it.ahead) {
+          let cur = this.me, lead = 0;
+          while (cur.leader && cur.dist < CH.near && lead + cur.dist < CH.near) {
+            lead += cur.dist;
+            cur = cur.leader;
+          }
+          const rho = cur.join ? cur.s : cur.edge === ride.edge ? rowLeft(cur.edge, j, cur.s) : 0;
+          d = rho - it.gap;
+          if (d < CH.joinGap) continue; // (your row is at the join already)
         }
-        const rho = cur.join ? cur.s : j.s - cur.s;
-        d = rho - it.gap;
+        const car = this.add(null, d, GW.v, it.variant, it.color);
+        car.join = j;
+        car.joinOf = ride.edge;
+        car.s = Math.min(d, j.row);
       }
-      const car = this.add(null, d, GW.v, it.variant, it.color);
-      car.edge = null;
-      car.join = j;
-      car.joinOf = this.join.E;
-      car.s = clamp(d, 0, j.L);
     }
   }
 
@@ -217,12 +202,13 @@ export class Chains {
   aheadOf(a, b) {
     const ride = this.ride;
     if (a.edge && b.edge && a.edge === b.edge) return b.s > a.s ? b.s - a.s : Infinity;
-    if (a.join && b.join && a.joinOf === b.joinOf) return b.s < a.s ? a.s - b.s : Infinity;
+    if (a.join && b.join) return a.join === b.join && b.s < a.s ? a.s - b.s : Infinity;
     if (a.edge) {
       const E = a.edge;
-      if (b.join && b.joinOf === E && E.join) {
-        const rho = E.join.s - a.s;
-        return rho > 0 && b.s < rho ? rho - b.s : Infinity;
+      if (b.join) {
+        if (b.joinOf !== E || b.join.s <= a.s) return Infinity;
+        const rho = rowLeft(E, b.join, a.s);
+        return b.s < rho ? rho - b.s : Infinity;
       }
       if (b.edge) {
         // F-89 D.6: the arms of a node are one row (the decks are one) until the nose: the other arm too
@@ -238,11 +224,11 @@ export class Chains {
     if (a.join) {
       const E = a.joinOf;
       if (b.edge === E) {
-        const rho = E.join.s - b.s;
+        const rho = rowLeft(E, a.join, b.s);
         return rho < a.s ? a.s - rho : Infinity;
       }
       if (b.edge) {
-        const d = a.s + (E.L - E.join.s);
+        const d = a.s + (E.L - a.join.s);
         if (d <= CH.near + 10 && a.to && E.end) {
           const arm = E.end.arms[a.to];
           if (arm && b.edge === arm) return d + b.s;
@@ -258,19 +244,17 @@ export class Chains {
    * merged; then they are just two cars of the track and close up to 1 m.
    */
   joinRow(f, L) {
-    const E = f.join ? f.joinOf : f.edge && f.edge.join ? f.edge : null;
-    if (!E || !E.join) return false;
-    if (L.join ? L.joinOf !== E : L.edge !== E) return false;
-    return !!(f.join || L.join);
+    if (!f.join && !L.join) return false;
+    return (f.join ? f.joinOf : f.edge) === (L.join ? L.joinOf : L.edge);
   }
 
-  /** F-89 D.6: from decide before a node, a car going another way than the one ahead falls back to 8 m. */
+  /** F-89 D.6: from partFrom before a node (long chains: every gap that opens adds up), a car going another way than the one ahead falls back to 8 m. */
   parting(f, L) {
     if (!f.edge || !L.edge) return false;
     const E = f.edge;
     if (E.kind !== 'track') return false;
     const node = nodeAfter(E, this.ride);
-    if (!node || E.L - f.s > GW.decide) return false;
+    if (!node || E.L - f.s > CH.partFrom) return false;
     // a car leaving at a way off is leaving the track: it backs off from whatever is ahead (the off edge keeps 15 m)
     if (node.type === 'off' && f.to === 'off') return true;
     if (L.edge === E) return f.to !== L.to;
@@ -342,6 +326,11 @@ export class Chains {
     }
   }
 
+  /** Somewhere between two numbers of seconds, in ticks. */
+  draw([a, b]) {
+    return (a + this.rng() * (b - a)) / CH.dt;
+  }
+
   /** One rule step at 1/30 s, from the state before the step. */
   tick() {
     const ride = this.ride, me = this.me;
@@ -369,12 +358,22 @@ export class Chains {
     }
     // F-89 D.3/D.5: docked links (wanted gap 1 m) and the runs of six
     for (const e of ents) {
-      const g = e.leader ? this.contextGap(e, e.leader) : 0;
+      let g = e.leader ? this.contextGap(e, e.leader) : 0;
+      // (the map's stops lie minutes apart: between them a car lets go now and then, and comes back or not)
+      e.resting = false;
+      if (g === CH.gap) {
+        if (e.dockL === e.leader && this.ticks > e.dockT + e.stay) e.rest = this.ticks + this.draw(CH.rest);
+        if (this.ticks < e.rest) {
+          g = CH.restGap;
+          e.resting = true;
+        }
+      }
       e.gap0 = g;
       if (g === CH.gap) {
         if (e.dockL !== e.leader) {
           e.dockL = e.leader;
           e.dockT = this.ticks;
+          e.stay = this.draw(CH.stay);
         }
       } else {
         e.dockL = null;
@@ -391,7 +390,7 @@ export class Chains {
       const want = (e.wgap = this.wanted(e));
       if (e.wg == null) e.wg = want;
       else if (want < e.wg) e.wg = want;
-      else e.wg = Math.min(want, e.wg + CH.wRate * CH.dt);
+      else e.wg = Math.min(want, e.wg + (e.resting ? CH.restRate : want === CH.leaveGap || (e.edge && e.edge.kind === 'off') ? CH.partRate : CH.wRate) * CH.dt);
     }
     for (const e of ents) {
       const vs = e.join ? GW.v : speedAt(e.edge, e.s);
@@ -399,6 +398,8 @@ export class Chains {
       const prof = vs < GW.v || (e.edge && e.edge.kind === 'off');
       const aProf = clamp((vs - e.v) / CH.dt, -GW.acc, GW.acc);
       const L = e.leader;
+      // (beside a join your own ramp counts as the joining one does: in the row's metres)
+      const k = L && L.join && e.edge ? GW.v / vs : 1, v = e.v * k;
       let a;
       if (!L || e.dist > CH.near) {
         // nobody within 400 m: 200 km/h, or the track's own profile where it asks for less
@@ -406,7 +407,8 @@ export class Chains {
       } else {
         const gap = e.dist - (e.len + L.len) / 2 - e.wg;
         const want = Math.min(CH.vMax, L.v + (gap > 0 ? Math.min(CH.close, CH.kGap * gap) : gap));
-        const aRule = clamp(L.a + CH.gain * (want - e.v), -CH.acc, CH.acc);
+        const lv = e.join && L.edge ? GW.v / speedAt(L.edge, L.s) : 1;
+        const aRule = clamp(L.a + CH.gain * (want + L.v * (lv - 1) - v), -CH.acc, CH.acc);
         a = prof ? Math.min(aProf, aRule) : aRule;
       }
       e.aNew = a;
@@ -455,7 +457,7 @@ export class Chains {
     const onArm = (node) => node && node._arms && Object.values(node._arms).includes(c.edge);
     if (onArm(cur.end)) return cur.L - ride.s + c.s;
     if (onArm(cur.from)) return -(ride.s + c.s);
-    if (c.join && cur.from && c.joinOf === cur.from.edge) return -(ride.s + (c.joinOf.L - c.joinOf.join.s) + c.s);
+    if (c.join && cur.from && c.joinOf === cur.from.edge) return -(ride.s + (c.joinOf.L - c.join.s) + c.s);
     const q = carPose(c);
     return Math.hypot(q.x - ride.p.x, q.z - ride.p.z);
   }
@@ -464,11 +466,11 @@ export class Chains {
   move(h) {
     const ride = this.ride;
     for (const c of this.cars) {
-      c.odo += c.v * h;
+      c.odo += carSpeed(c) * h;
       if (c.join) {
         c.s -= c.v * h;
         if (c.s <= 0) {
-          const E = c.joinOf, j = E.join;
+          const E = c.joinOf, j = c.join;
           c.s = j.s - c.s;
           c.join = null;
           c.joinOf = null;

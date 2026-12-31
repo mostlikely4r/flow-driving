@@ -1,18 +1,13 @@
 // F-48 nroad, build C: the shape of the future's N-road at its hill, without Three.js and
-// without the world. `hillOf(edge)` says where the hill stands on a far N-80 edge (if it has
-// one), `roadAt(edge, s)` how its two directions stand apart at s, and `hillRails` where the
+// without the world. `hillOf(edge)` says where the hill stands on an N-80 edge of the far land (if it
+// has one), `roadAt(edge, s)` how its two directions stand apart at s, and `hillRails` where the
 // guardrails hold you. On an edge without a hill every number is the edge's own, as today.
-import { clamp, hash01, smooth01, wrapAngle } from './util.js';
+import { clamp, smooth01 } from './util.js';
 
 /** The hill's shape: how far from its middle (m) the road is fully split, and where it is one road again. */
 export const HILL = {
-  first: 1030, // the first place the middle may be, from the edge's start
-  endM: 680, // ...and at least this far from its end
-  step: 10,
   flat: 200, // x up to here: the two roads stand fully apart (the hill's own stretch)
   wide: 330, // x from here: one road again
-  turn: (4 * Math.PI) / 180, // the most a heading may change over 400 m at the chosen middle
-  share: 1 / 3, // of the non-root edges that have a hill
   out: 8.5, // how much further from the middle a direction's road moves (m)
   widen: 1.78, // ...and how much wider it is there (m)
   lane: 1.55, // how far each lane sits either side of that road's middle (m)
@@ -31,32 +26,8 @@ export function insideHill(edge, s) {
   return h ? clamp((HILL_BODY.deep - Math.abs(s - h.c)) / HILL_BODY.fadeM, 0, 1) : 0;
 }
 
-/**
- * The hill on `edge`: { c } or null, kept on the edge. Only a far N-80 edge has one: a
- * root edge always (if it fits), the others one in three. `c` is the place where the heading
- * changes least over 200 m either way.
- */
-export function hillOf(edge) {
-  if (edge.hill !== undefined) return edge.hill;
-  let hill = null;
-  if (edge.far && edge.cls === 'N-80' && (edge.root || hash01(edge.seed, 611) < HILL.share)) {
-    const c1 = edge.L - HILL.endM;
-    let best = null, least = Infinity;
-    const a = {}, b = {};
-    for (let c = HILL.first; c <= c1; c += HILL.step) {
-      edge.line.sample(c - HILL.flat, a);
-      edge.line.sample(c + HILL.flat, b);
-      const d = Math.abs(wrapAngle(b.h - a.h));
-      if (d < least) {
-        least = d;
-        best = c;
-      }
-    }
-    if (best != null && least <= HILL.turn) hill = { c: best };
-  }
-  edge.hill = hill;
-  return hill;
-}
+/** The hill on `edge`, { c: its middle }, or null: the far land's map says which of its roads have one. */
+export const hillOf = (edge) => edge.hill || null;
 
 /**
  * The road's shape at s: `k` 0 (one road) to 1 (two directions, `flat` away from the middle),

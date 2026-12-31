@@ -1,9 +1,12 @@
 // F-48, the high land, build C: the far land's N-roads from its one map (farMap.js), as the edges and nodes
 // the N-road net drives on (nroad.js). Every hub is one NNode and every link one NEdge, made when first
 // asked for and kept by id, from whichever end you come. Numbers only: no Three.js.
-import { MAP, armsOf, frameOf, landAt, lineOf, unpack } from './farMap.js';
+import { MAP, MapLine, armsOf, frameOf, landAt, lineOf, unpack } from './farMap.js';
+import { GuideMap, lowEnd } from './guideMap.js';
 import { FarGround } from './farGround.js';
 import { NEdge, NNode, VILLAGES } from './nroad.js';
+import { BAY, BAY_HALF } from './ride.js';
+import { levelFor } from './rideSights.js';
 import { junction } from './junctions.js';
 import { ringOf } from './junctionDrive.js';
 import { guardrailLat } from './layout.js';
@@ -22,9 +25,17 @@ export class FarRoads {
   constructor(net, j, frame) {
     Object.assign(this, { net, j, frame });
     const rows = (this.rows = MAP.links.map((l) => unpack(l.p)));
+    // F-89: the guideway, whose ramps come down to the gatehouses on a bank of their own
+    this.guide = new GuideMap(frame);
+    const roads = [...rows, ...MAP.gates.map((g) => unpack(g.arm.p))], tracks = [...MAP.guideway.tracks, ...MAP.hops].map((t) => unpack(t.p));
+    for (const g of MAP.gates) for (const w of ['off', 'on']) {
+      const r = unpack(g[w].p), n = lowEnd(r, w === 'on');
+      roads.push(w === 'on' ? r.slice(0, n + 1) : r.slice(-n - 1));
+      tracks.push(w === 'on' ? r.slice(n) : r.slice(0, r.length - n));
+    }
     this.ground = new FarGround({
-      land: landAt, frame, roads: rows, tracks: MAP.guideway.tracks.map((t) => unpack(t.p)),
-      hubs: MAP.hubs.filter((h) => h.type === 'hub'), valley: MAP.motorways[0].pts,
+      land: landAt, frame, roads, tracks,
+      hubs: MAP.hubs.filter((h) => h.type === 'hub'), valley: MAP.motorways[0].pts, pads: levelFor(),
     });
     // (level ground for the old places beside the motorway; one a road runs through is not there: scenery.js asks the same)
     for (const m of relicsNear(TUNNEL.b, TUNNEL.c, { road: net.road })) {
@@ -32,6 +43,7 @@ export class FarRoads {
       if (!this.ground.roadWithin(w.x, w.z, m.r + 40)) this.ground.pads.push({ ...frame.map(w.x, w.z), r: m.r + 55 });
     }
     this.edges = new Map(); // link id -> NEdge
+    this.gates = new Map(); // stop -> the NEdge from its gatehouse
     this.nodes = MAP.hubs.map((h) => {
       const w = frame.world(h.x, h.z), ring = h.type === 'ring';
       return new NNode({
@@ -132,7 +144,7 @@ export class FarRoads {
     const link = MAP.links[id], end = [link.a, link.b].findIndex((h) => MAP.hubs[h].type === 'ring');
     const seed = Math.imul(id + 1, 0x9e3779b1) >>> 0, sg = end < 0 ? 0 : MAP.hubs[end ? link.b : link.a].sg;
     e = new NEdge({
-      from: this.nodes[link.a], cls: link.cls, num: this.num[id], seed, far: true,
+      from: this.nodes[link.a], cls: link.cls, num: this.num[id], seed,
       root: end < 0 ? null : { j: this.j, sg, lat: Math.abs(ringOf(this.j, sg).lat), G: guardrailLat(), way: this.net.way, end },
       mapped: {
         link, line: lineOf(link, this.frame), to: this.nodes[link.b], ground: this.ground, map: this, noLorries: this.noLorries.has(id),
@@ -144,6 +156,38 @@ export class FarRoads {
     this.edges.set(id, e);
     if (end >= 0) this.nodes[end ? link.b : link.a]._arms = [{ h: this.heading(e, end), edge: e, end, role: end ? 'from' : 'on' }];
     return e;
+  }
+
+  /** The road from the gatehouse of stop `id` (its s 0) to its hub. */
+  gateEdge(id) {
+    let e = this.gates.get(id);
+    if (e) return e;
+    const g = MAP.gates[id], G = this.guide.gates[id], seed = Math.imul(id + 201, 0x9e3779b1) >>> 0;
+    const from = new NNode({ type: 'gate', x: G.x, z: G.z, y: G.y, h: G.h, seed: (seed * 31 + 7) >>> 0, far: true });
+    e = new NEdge({
+      from, cls: 'N-80', num: this.numAt(g.hub), seed,
+      mapped: {
+        link: { id: `gate${id}`, a: null, b: g.hub, cls: 'N-80', bends: g.arm.bends, pass: g.arm.pass }, line: new MapLine(unpack(g.arm.p).reverse(), this.frame),
+        to: this.nodes[g.hub], ground: this.ground, map: this, noLorries: true, gate: G, bays: [{ c: BAY.a0 + BAY_HALF, sg: 1, h: null }], village: G.name,
+      },
+    });
+    e._bridges = this.ground.bridgesOn(e.line);
+    from._arms = [{ h: this.heading(e, 0), edge: e, end: 0, role: 'from' }];
+    this.gates.set(id, e);
+    return e;
+  }
+
+  /** The number of the first N-road at a hub. */
+  numAt(hub) {
+    const arm = this.arms[hub].find((a) => this.num[a.link.id]);
+    return arm ? this.num[arm.link.id] : null;
+  }
+
+  /** Where stop `id` lets you off, and what its signs say: the one nearest home by road leads to the motorway. */
+  wayOff(id) {
+    const edge = this.gateEdge(id), hub = MAP.gates[id].hub;
+    if (MAP.gates.some((g) => this.homeD[g.hub] < this.homeD[hub])) return { edge, num: edge.num, place: edge.village };
+    return { edge, num: this.j.route, place: this.j.place[0], motorway: true };
   }
 
   /** The way out along an edge from one of its ends. */
@@ -159,16 +203,18 @@ export class FarRoads {
 
   /** A hub's arms, in the order the net's own nodes have them. */
   armsAt(id) {
-    return this.arms[id].map(({ link, end }) => {
+    const arms = this.arms[id].map(({ link, end }) => {
       const edge = this.edge(link.id);
       return { h: this.heading(edge, end), edge, end, role: link.cls === 'N-80' ? 'on' : 'minor' };
-    }).sort((a, b) => wrapAngle(b.h) - wrapAngle(a.h));
+    });
+    for (const g of MAP.gates) if (g.hub === id) arms.push({ h: this.heading(this.gateEdge(g.id), 1), edge: this.gateEdge(g.id), end: 1, role: 'gate' });
+    return arms.sort((a, b) => wrapAngle(b.h) - wrapAngle(a.h));
   }
 
   /** Make the next road ahead before it is needed, one a step. */
   warm(edge) {
     const { a, b } = edge.mapped.link;
-    for (const id of [a, b]) for (const { link } of this.arms[id]) if (!this.edges.has(link.id)) return void this.edge(link.id);
+    for (const id of [a, b]) if (id != null) for (const { link } of this.arms[id]) if (!this.edges.has(link.id)) return void this.edge(link.id);
   }
 
   /** Is this edge the shortest way back to the motorway from this hub? */
@@ -181,9 +227,9 @@ export class FarRoads {
   }
 }
 
-/** The map's roads for this net, or null: the switch is off, or this is not the motorway the map was made for. */
+/** The map's roads for this net, or null: this is not the motorway the map was made for. */
 export function highLandOf(net) {
-  if (!CONFIG.highLand || !CONFIG.tunnels) return null;
+  if (!CONFIG.tunnels) return null;
   const j = junction(2), { road } = net;
   if (!inFarLand(j.sBridge)) return null;
   const frame = frameOf(road, j.sBridge), pts = MAP.motorways[0].pts;
@@ -193,6 +239,6 @@ export function highLandOf(net) {
   });
   const rings = MAP.hubs.filter((h) => h.type === 'ring').every((h) => Math.abs(ringOf(j, h.sg).lat + h.x) < 0.1);
   if (!off && rings) return new FarRoads(net, j, frame);
-  console.warn('the high land: this motorway is not the one its map was made for; the far land stays as it was');
+  console.warn('the high land: this motorway is not the one its map was made for; the far land has only its junction');
   return null;
 }

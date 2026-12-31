@@ -297,13 +297,6 @@ export class AirlinerView {
   }
 
   /** F-89 C.9: the world moved by (dx, dz). */
-  shift(dx, dz) {
-    if (this.flight) for (const q of this.flight.at) {
-      q.x += dx;
-      q.z += dz;
-    }
-  }
-
   start(kind, me, sun) {
     this.flight = planFlight({ road: this.road, s: me.s, dir: me.dir, x: me.x, z: me.z, v: me.v, sun, kind });
     this.t = 0;

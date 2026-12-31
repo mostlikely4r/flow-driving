@@ -20,7 +20,7 @@ const OFF_ROAD = 22;
 export function housesOn(map) {
   const { ground, frame } = map, out = [], valley = MAP.motorways[0].pts, R = MAP.half * 0.98;
   const steep = (x, z, r = 25) => Math.hypot(ground.bare(x + r, z) - ground.bare(x - r, z), ground.bare(x, z + r) - ground.bare(x, z - r)) / (2 * r);
-  const free = (x, z, r) => !ground.around(x, z, 3).some((t) => t.d < r + (t.track ? 8 : t.flat > 16 ? 45 : 0)) && !MAP.sites.some((s) => Math.hypot(s.x - x, s.z - z) < Math.max(s.w, s.l) / 2 + 60);
+  const free = (x, z, r) => !ground.onPad(x, z, 25) && !ground.around(x, z, 3).some((t) => t.d < r + (t.track ? 8 : t.flat > 16 ? 45 : 0)) && !MAP.sites.some((s) => Math.hypot(s.x - x, s.z - z) < Math.max(s.w, s.l) / 2 + 60);
   const house = (x, z, h, rng, farm = false) => {
     if (!free(x, z, OFF_ROAD) || steep(x, z, 8) > 0.2 || out.some((o) => Math.abs(o.mx - x) < 60 && Math.hypot(o.mx - x, o.mz - z) < (o.l + 14) / 2 + 3)) return;
     const w = frame.world(x, z), y = ground.at(w.x, w.z);
@@ -73,12 +73,11 @@ export class FarPlaces {
     this.lamp = new THREE.MeshBasicMaterial({ color: 0xffc777 });
   }
 
-  update(map, p, shift, night) {
+  update(map, p, night) {
     this.group.visible = !!map;
     if (!map) return;
     if (map !== this.map) this.make(map);
-    this.group.position.set(shift.x, 0, shift.z);
-    const x = p.x - shift.x, z = p.z - shift.z;
+    const { x, z } = p;
     for (const q of this.parts) {
       const on = Math.hypot(q.x - x, q.z - z) - q.r < q.far;
       q.mesh.visible = on && (!q.lamp || night);

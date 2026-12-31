@@ -24,6 +24,7 @@ import { rideHud, rideSound } from './ride.js';
 import { Gaze, gazeFree } from './rideGaze.js';
 import { BAY_HALF } from './ride.js';
 import { topAt, bankAt } from './guideway.js';
+import { GuidewayFar } from './guidewayFar.js';
 import { Rails, RailTraffic, bindRails, heard as trainHeard, plannedKind } from './rail.js';
 import { RailView } from './railScenery.js';
 import { LAYER_TRAFFIC, LAYER_TRAFFIC_MIRROR, inMirrorRange } from './vehicleInstances.js';
@@ -118,8 +119,6 @@ if (REPLAY) {
 // F-24: ?rain=1 drives wet without saving it (like ?scenario=); a replay takes
 // it from its config instead.
 if (DEV && !REPLAY && PARAMS.has('rain')) CONFIG.rain = PARAMS.get('rain') !== '0';
-// F-48: ?high=1 has the far land's N-roads from its one map, over its hills
-if (DEV && !REPLAY && PARAMS.has('high')) CONFIG.highLand = PARAMS.get('high') !== '0';
 // F-49: ?rail=1 starts you 1.5 km before the first railway, at dusk (?rail=night: at night;
 // ?rail=freight: at night, before the first one where a freight train is planned)
 const RAIL_START = DEV && !REPLAY && !SCENARIO && PARAMS.has('rail');
@@ -218,10 +217,10 @@ function tintGround(w) {
   ground.material.color.set(w === 'promised' ? 0xc0d8a4 : 0xc6ccb0);
 }
 tintGround(CONFIG.world);
-// F-48 far skies, build C: the promised far land has hills in its place
-const hills = CONFIG.tunnels ? new Hills(CONFIG.seed) : null;
+// F-48: the promised far land has hills in its place
+const hills = CONFIG.tunnels ? new Hills() : null;
 const hillsView = hills && new HillsView({ scene, hills, map: scenery.fieldsTex, grass: scenery.M.land.map, renderer });
-let farWoods = null, farPlaces = null; // F-48, the high land
+let farWoods = null, farPlaces = null, farGuide = null; // ...with woods, roads and houses, and the guideway
 const woodsAt = { x: 0, z: 0 };
 let treesOn = -1, treesT = 0; // the hills' version the trees stand on
 
@@ -672,27 +671,28 @@ function clearNroads() {
   if (net && net !== clearOf) scenery.keepClear = NroadScenery.keepClear((clearOf = net));
 }
 /** F-48, the high land: its map while you are in it, else null. */
-const highMap = () => (hillsView && sim && sim.net && inFar() && lookWorld() === 'promised' ? sim.net.highLand() : null);
-/** The far land's hills, worked out in the tunnel on your way there. */
+// (F-48 build E: the far land is the high land in either look; F9 turns the look only: the ride goes on)
+const highMap = () => (hillsView && sim && sim.net && inFar() ? sim.net.highLand() : null);
+/** The far land's hills, worked out in the tunnel on your way there, with all that lies on them. */
 function updateHills(dt) {
   if (!hills || !sim || !tunnelView) return;
-  const on = inFar() && lookWorld() === 'promised', s = motorwayS(sim);
-  const coming = !on && otherWorld(CONFIG.world) === 'promised' && !(sim.net && sim.net.away) && tunnelAt(s);
-  if (on || coming) hills.update(sim, worldShift, dt, { unseen: !on });
-  hillsView.update(on, dt, worldShift, player);
-  // the high land: its woods, its far roads and its houses (made in the tunnel too, or as you are put down)
-  const map = CONFIG.highLand && (on || coming) && sim.net ? sim.net.highLand() : null;
+  const on = !!highMap(), coming = !on && otherWorld(CONFIG.world) === 'promised' && !(sim.net && sim.net.away) && tunnelAt(motorwayS(sim));
+  const map = (on || coming) && sim.net ? sim.net.highLand() : null;
+  if (map) hills.update(map.ground, player.x, player.z, !on);
+  hillsView.update(on, player);
   if (map && !farWoods) {
     farWoods = new FarWoods(scene, scenery.trees);
     farPlaces = new FarPlaces(scene);
+    farGuide = new GuidewayFar(scene);
   }
   if (farWoods) {
     const put = !!map && (farWoods.map !== map || Math.hypot(player.x - woodsAt.x, player.z - woodsAt.z) > 250);
     woodsAt.x = player.x;
     woodsAt.z = player.z;
-    farWoods.update(map, player, worldShift, put && on);
-    farPlaces.update(map, player, worldShift, scenery.night);
-    farWoods.group.visible = farPlaces.group.visible = !!map && on;
+    farWoods.update(map, player, put && on);
+    farPlaces.update(map, player, scenery.night);
+    farGuide.update(map, player);
+    farWoods.group.visible = farPlaces.group.visible = farGuide.group.visible = on;
   }
   ground.visible = !on;
   const { trees } = scenery;
@@ -712,7 +712,7 @@ function updateScenery(budget, dt = 1 / 60) {
   if (net && net.asleep) scenery.sleep();
   else scenery.update(sim ? motorwayS(sim) : player.s, budget);
   if (net && nroads) nroads.update(net, player, sim.rings, budget);
-  if (net && guidewayView) guidewayView.update(net, player, budget);
+  if (guidewayView) guidewayView.update(highMap(), net && net.ride, player, budget);
 }
 let calmPick = 0;
 const overlay = new Overlay(document.getElementById('overlay'));
@@ -750,7 +750,6 @@ let lastBlink = false;
 let lastRoll = 0;
 let rideBeep = ''; // F-89 C.8: the last ride bar state, for the beeps
 let rideHeld = false, rideOverride = null; // tools: show one state of the ride bar (C1)
-const worldShift = { x: 0, z: 0 }; // F-89 C.9: the sum of every shift the view has taken, for world-laid patterns
 let mode = null;
 
 // N walks these in order; 'grey' (F-64) is the dry overcast day, which is the
@@ -886,7 +885,6 @@ if (CONFIG.tunnels) {
   });
   scenery.convoys.shows = view.shows = crashView.shows = tunnelView.shows;
   if (tunnelView.place(sim && sim.net && sim.net.away ? motorwayS(sim) : player.s)) applyLook();
-  if (sim && sim.net && sim.net.highLand()) hillsView.goHigh(hills.openHigh()); // (now, so its shaders are made behind the start screen)
   if (nroads) hillLight = new HillLight({ scene, renderer, env, cabins: [cabin, farCabin.group] });
   airliner = new AirlinerView({ scene, road, always: TUNNEL_START != null, keep: !REPLAY });
 }
@@ -1418,7 +1416,7 @@ function viewFrom() {
   const E = sim.net && sim.net.at;
   if (!highMap() || !E || !E.bays || Math.abs(player.v) > 0.3) return null;
   const b = E.bays.find((q) => Math.abs(player.s - q.c) < BAY_HALF && player.lat * q.sg > E.C.half);
-  if (!b) return null;
+  if (!b || b.h == null) return null;
   const all = [0, 0.42, -0.42].map((a, i) => ({ id: `view${i}`, x: player.x + 3000 * Math.sin(b.h + a), y: player.y - 60, z: player.z + 3000 * Math.cos(b.h + a) }));
   return gaze.phase ? all : [all[gaze.n % 3]]; // (one after the other)
 }
@@ -1454,7 +1452,7 @@ function updateCamera(dt, pad) {
   // F-89 E.6: hands off on the guideway: the gaze wanders, and any key, button or mouse has it back ahead
   let gazing = false;
   if (guidewayView && sim && v === 'cockpit' && CONFIG.rideGaze && !paused) {
-    const targets = guidewayView.targets(sim.net);
+    const targets = guidewayView.targets(player);
     if (airliner && airliner.flight && airliner.group.visible) targets.push({ id: 'air', ...airliner.group.position });
     const over = viewFrom(); // (F-48: standing still in a viewpoint's lay-by, over the land)
     gazing = gaze.update(dt, { x: player.x, y: player.y + 1.2, z: player.z, yaw: player.yaw }, input.idle, !!over || gazeFree(sim.net && sim.net.ride), over || targets, over ? 1.9 : undefined);
@@ -1529,44 +1527,6 @@ function updateCamera(dt, pad) {
   camera.updateProjectionMatrix();
 }
 
-// ---------------------------------------------------------------- F-89 C.9: the world moved
-/** Move every part of the view that still stands by one shift, and what rollWheels/spray/streaks keep. */
-function shiftViews(sh) {
-  if (!sh) return;
-  const { dx, dz } = sh;
-  if (guidewayView) guidewayView.shift(dx, dz);
-  if (nroads) nroads.shift(dx, dz);
-  if (airliner) airliner.shift(dx, dz);
-  // (F-89 D: the cars on the guideway sit in s along the track's lines, which the shift moved with
-  // your car; `drawChains` poses them afresh each frame, so they need nothing here)
-  // wheels: keep their last place with the car, so no leap is read as a roll
-  const moveWheels = (vis) => {
-    if (!vis) return;
-    if (vis.wheels) {
-      vis.wheels.x += dx;
-      vis.wheels.z += dz;
-    }
-    if (vis.axle) {
-      vis.axle.x += dx;
-      vis.axle.z += dz;
-    }
-  };
-  moveWheels(playerVis);
-  moveWheels(farVis);
-  for (const tr of [traffic, oncoming, ...sim.others]) if (tr) for (const v of tr.vehicles) moveWheels(v.vis);
-  for (const jt of sim.rings.values()) for (const r of jt.rings) for (const car of r.all()) moveWheels(car.vis);
-  if (sim.net) sim.net.eachCar((car) => moveWheels(car.vis));
-  // the world-laid patterns (the grass patchwork and the far fields) move with the world too
-  worldShift.x += dx;
-  worldShift.z += dz;
-  Object.assign(env.shift, worldShift);
-  scenery.grassShift.set(worldShift.x, worldShift.z);
-  ground.material.map.offset.set(-worldShift.x / 400, worldShift.z / 400);
-  // the wet road's streaks and the spray are rebuilt every frame: nothing they keep lies behind
-  streaks.clear?.();
-  spray.clear?.();
-}
-
 // ---------------------------------------------------------------- per-frame
 let last = performance.now();
 const _t = {};
@@ -1596,7 +1556,6 @@ function frame(now) {
     time += dt;
     // physics, matrix signs, closures and the journal sample: shared with the bot
     stepSim(sim, dt, ctl);
-    if (sim.shifted) shiftViews(sim.shifted); // F-89 C.9: moved in the same frame
     // F-30: taking a split's branch hands you to that road's traffic
     traffic = sim.traffic;
     // F-48 slice 3: in the far land and at its two ends your cruise follows the limit; elsewhere it stays yours
@@ -2123,7 +2082,6 @@ window.__game = {
     const n = Math.round(seconds / dt);
     for (let i = 0; i < n; i++) {
       stepSim(sim, dt, NO);
-      if (sim.shifted) shiftViews(sim.shifted);
       updateScenery(1, dt);
     }
     return {
@@ -2166,6 +2124,19 @@ window.__game = {
     traffic = sim.traffic;
     updateScenery(999);
     return { id: e.id, num: e.num, L: e.L, cls: e.cls, node: e.b.type, arms: e.b.arms.map((a) => a.role), bends: e.bends };
+  },
+  /** F-48, the high land: on the arm to a stop's gatehouse (tools/lib/guidePage.js), and all round you built now. */
+  gate(stop) {
+    placeAtGate(sim, { stop });
+    traffic = sim.traffic;
+    updateScenery(999);
+  },
+  build: () => updateScenery(999),
+  /** Stills: the sim stands still, and what is built is built round (x, y, z). */
+  hold(at) {
+    paused = !!at;
+    if (at) Object.assign(player, at);
+    updateScenery(999);
   },
   /** Debug / look-dev: jump to distance s along the road with fresh traffic. */
   teleport(s) {

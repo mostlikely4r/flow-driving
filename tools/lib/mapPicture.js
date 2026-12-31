@@ -43,6 +43,8 @@ export async function drawMap(map, file, size = 1600) {
     if (l.terrace) { const p = q.toWorld((l.terrace[0] + l.terrace[1]) / 2, 0, {}); out.push(`<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="6" fill="#2f8f4e" stroke="#fff"/>`); }
   }
   for (const t of map.guideway.tracks) { const q = new MapLine(unpack(t.p)), pts = []; for (let s = 0; s <= q.L; s += 40) { const p = q.toWorld(s, 0, {}); pts.push([p.x, p.z]); } path(pts, 'stroke="#fff" stroke-width="5"'); path(pts, 'stroke="#7a2fc4" stroke-width="3"'); }
+  const plain = (p, style) => path(unpack(p).map(([x, , z]) => [x, z]), style);
+  for (const g of map.gates || []) { plain(g.arm.p, 'stroke="#333" stroke-width="3.4"'); plain(g.arm.p, 'stroke="#fff" stroke-width="1.8"'); plain(g.off.p, 'stroke="#7a2fc4" stroke-width="1.6"'); plain(g.on.p, 'stroke="#d14fb0" stroke-width="1.6"'); }
   for (const h of map.hubs) out.push(`<circle cx="${X(h.x)}" cy="${Z(h.z)}" r="${h.type === 'ring' ? 4 : 5}" fill="${h.type === 'ring' ? '#274b8f' : '#fff'}" stroke="#222" stroke-width="1.5"/>`);
   for (const s of map.stops) out.push(`<rect x="${X(s.x) - 5}" y="${Z(s.z) - 5}" width="10" height="10" fill="#fff" stroke="#7a2fc4" stroke-width="2.5"/>`);
   const SHAPE = { box: 'M-7,-4H7V4H-7Z', pyramid: 'M0,-8L8,6H-8Z', halfcone: 'M-8,5A8,10 0 0 1 8,5Z', cylinder: 'M-3,-8H3V7H-3Z' };

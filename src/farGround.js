@@ -28,8 +28,8 @@ const HALF = 1024, KEEP = 400000;
 export class FarGround {
   /**
    * land: (x, z) => y on the map; frame: where the map lies (farMap.js); roads and tracks: the control points
-   * [[x, y, z], ...] of each line; hubs: [{ x, y, z }]; valley: the motorway's line; pads: [{ x, z, r }] on the
-   * map, level on the far plane (what stands beside the motorway).
+   * [[x, y, z], ...] of each line; hubs: [{ x, y, z }]; valley: the motorway's line; pads: [{ x, z, r, y }] on the map, level at y
+   * (none: on the far plane, for what stands beside the motorway).
    */
   constructor({ land, frame, roads, tracks, hubs, valley, pads = [] }) {
     Object.assign(this, { land, frame, valley, pads });
@@ -83,6 +83,11 @@ export class FarGround {
       out.push(this.nearest(rows, i, x, z, e.track));
     }
     return out;
+  }
+
+  /** Is this place of the map on level ground made for something, or within m metres of it? */
+  onPad(x, z, m = 0) {
+    return this.pads.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + m);
   }
 
   /** The curve's own nearest place, from its control point i on. */
@@ -148,7 +153,7 @@ export class FarGround {
     }
     for (const p of this.pads) {
       const d = Math.hypot(p.x - x, p.z - z) - p.r;
-      if (d < CUT.reach) press.push({ e: Math.max(0, d), y: HOME.y });
+      if (d < CUT.reach) press.push({ e: Math.max(0, d), y: p.y ?? HOME.y });
     }
     // (the nearest has the last word)
     press.sort((p, q) => q.e - p.e);

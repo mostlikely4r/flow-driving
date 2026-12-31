@@ -1,7 +1,7 @@
 // F-89 build B: the ride. Taking over before a gatehouse, the car on the guideway's track, the way
-// off to a new N-road and the system's wheel after it. No Three.js and no world: the sim never
-// knows the world. `src/guideway.js` makes the track; this file drives a car along it.
-import { Guideway, GW, topAt, speedAt, bankAt, defaultArm, noseS, placeOf, splitPlaces } from './guideway.js';
+// off to an N-road and the system's wheel after it. No Three.js and no world: the sim never knows
+// the world. `src/guideway.js` has the track, from the far land's map; this file drives a car along it.
+import { Guideway, GW, topAt, speedAt, bankAt, defaultArm, noseS, nodeNames } from './guideway.js';
 import { steerCurvature, pedalsFor } from './player.js';
 import { idmAcc, brakeTo } from './roundabout.js';
 import { roadAt } from './futureRoad.js';
@@ -13,18 +13,14 @@ export const BAY = { a0: 90, a1: 310, t0: 130, t1: 270, move: 180, stop: 235, ou
 
 /**
  * The outer edge of a lay-by's asphalt at s (metres from the middle), or 0 beside no bay. `side` 1: right of s growing.
- * F-48, the high land: the same lay-by at a viewpoint, `edge.bays` [{ c: its middle, sg: its side, h }].
+ * By a gatehouse and at the high land's viewpoints: `edge.bays` [{ c: its middle, sg: its side, h: a viewpoint's gaze }].
  */
 export function bayOuter(edge, s, side = 1) {
   if (edge.bays) for (const b of edge.bays) {
     const d = BAY_HALF - Math.abs(s - b.c);
     if (b.sg === side && d > 0) return edge.C.half + (BAY.hi - edge.C.half) * Math.min(1, d / BAY.taper);
   }
-  if (!edge.gateFrom || side < 0 || s <= BAY.a0 || s >= BAY.a1) return 0;
-  const h0 = edge.C.half;
-  if (s < BAY.t0) return h0 + ((BAY.hi - h0) * (s - BAY.a0)) / BAY.taper;
-  if (s > BAY.t1) return h0 + ((BAY.hi - h0) * (BAY.a1 - s)) / BAY.taper;
-  return BAY.hi;
+  return 0;
 }
 export const BAY_HALF = (BAY.a1 - BAY.a0) / 2;
 
@@ -114,10 +110,8 @@ export function assist(net, p, ctl, k) {
 }
 
 // ------------------------------------------------------------------ the ride
-/** F-89 E.4: what the signs and the bar call a way off: its hill when it has one, else its N-road. */
-export function wayName(w) {
-  return w.kind === 'hill' ? { num: null, place: `Terrassenheuvel ${w.village}` } : { num: w.num, place: w.village };
-}
+/** What the signs and the bar call a way off: its N-road and its stop, or the motorway that is near. */
+export const wayName = (w) => ({ num: w.num, place: w.place, motorway: w.motorway });
 
 /** F-89 E.5: how far you have let go, for the sound: 0 driving, 1 carried along; back in the last 3 s of the count. */
 export function rideSound(net, p) {
@@ -129,56 +123,30 @@ export function rideSound(net, p) {
 export class Ride {
   /** p crosses the gatehouse of the N-road edge at `end`: the track starts in the middle of your lane. */
   constructor(net, p, edge, end) {
-    const C = edge.C;
     const dir = end ? 1 : -1;
-    const node = end ? edge.b : edge.a;
-    const q = edge.line.sample(end ? edge.L : 0, {});
-    const h = node.h; // the heading you arrive with, driving toward the gatehouse
-    // the track's lane (its middle) is the middle of your lane at the gatehouse
-    const x = node.x + q.nx * dir * C.off, z = node.z + q.nz * dir * C.off;
     this.net = net;
     this.p = p;
     this.rides = net.rides++;
     this.seed = (edge.seed ^ this.rides) >>> 0;
-    this.gw = new Guideway({ x, z, h, seed: this.seed });
+    this.gw = new Guideway({ map: edge.mapped.map.guide, gate: edge.mapped.gate.id, seed: this.seed });
     this.edge = this.gw.first;
     this.gw.trim(this.edge);
     // what was left of your offset and angle at the gatehouse, faded over 2 s
-    const dx = p.x - x, dz = p.z - z;
-    this.off0 = dx * -Math.cos(h) + dz * Math.sin(h);
-    this.ang0 = wrapAngle(p.yaw - h);
+    const o = this.edge.line.sample(0, {}), dx = p.x - o.x, dz = p.z - o.z;
+    this.off0 = dx * o.nx + dz * o.nz;
+    this.ang0 = wrapAngle(p.yaw - o.h);
     // along the track you are where you were on the road (the gate is its s 0)
     this.s = dir > 0 ? p.s - edge.L : -p.s;
     if (this.s > 0) this.s = 0;
     this.v = Math.max(0, p.v);
     this.t = 0;
     this.choice = null;
-    this.ways = []; // the way off at the node ahead, already made (it moves with the track)
     this.past = null; // the indicator still blinking to the nose of the node you passed
     this.ridden = 0;
-    this.fromGate = 0;
-    this.homed = false;
-    this.moved = false; // (put at the park once already)
     this.done = false;
     this.acc = 0; // m/s²: what the chains' rule gave your car last
-    this.prepare(this.edge);
     this.chains = new Chains(this, edge, end); // F-89 D: the cars on the track, and your car with them
     net.events.push({ kind: 'guideway-on', seed: this.seed, k: this.edge.k });
-  }
-
-  /** The way off at the node the edge ends at is made with it, so its signs are known. */
-  prepare(edge) {
-    this.ways = [];
-    const node = edge.end;
-    if (node && node.type === 'off') this.ways.push(this.net.wayOff(node.arms.off));
-  }
-
-  /** E.3: the ways off whose hill may be in sight: at the node ahead, down the edge you are on, or passed. */
-  hills() {
-    const E = this.edge, out = E.end ? [...this.ways] : [this.net.wayOff(E)];
-    const off = E.end && E.from && E.from.type === 'off' && E.from.arms.off;
-    if (off && off.wayOff) out.push(off.wayOff);
-    return out.filter((w) => w.kind === 'hill');
   }
 
   /** B.3.6: the next node's arm: at an off 1 is off; at a split −1 left, 1 right; the same again takes it back. */
@@ -200,21 +168,9 @@ export class Ride {
     let t = 0;
     for (let s = Math.max(0, this.s); s < E.L; s += 2) {
       const a = Math.max(0.5, speedAt(E, s)), b = Math.max(0.5, speedAt(E, Math.min(E.L, s + 2)));
-      t += 2 / ((a + b) / 2);
+      t += Math.min(2, E.L - s) / ((a + b) / 2);
     }
     return t;
-  }
-
-  /** B.4: move the track, your car and what is tied to the track by (dx, dz); the view hears of it as sim.shifted. */
-  shift(dx, dz) {
-    const p = this.p;
-    this.gw.shift(dx, dz);
-    for (const w of new Set([...this.ways, ...this.hills()])) this.net.shiftEdge(w.edge, dx, dz);
-    p.x += dx;
-    p.z += dz;
-    p.was.x += dx;
-    p.was.z += dz;
-    this.net.shifted = { dx, dz };
   }
 
   /** The indicator for the coming node (from decide to the nose, when you leave the default), or 0. */
@@ -240,18 +196,6 @@ export class Ride {
     const ds = this.v * dt;
     this.s += ds;
     this.ridden += ds;
-    this.fromGate += ds;
-
-    // B.6.3: fixed for the way home: the world moves so the end of its N-road meets the roundabout
-    if (!this.homed && E.end && E.end.type === 'off' && this.choice === 'off' && this.s >= E.L - GW.decide) {
-      const w = this.ways[0] || net.wayOff(E.end.arms.off);
-      if (w.kind === 'home') {
-        // (where the end of it lies now: the world may have moved to the park since it was made)
-        const end = w.edge.line.sample(w.edge.L, {});
-        this.homed = true;
-        this.shift(w.target.x - end.x, w.target.z - end.z);
-      }
-    }
 
     // over the end of an edge: into the chosen arm, or off at the gatehouse of an off edge
     while (!this.done && this.s >= this.edge.L) {
@@ -266,30 +210,15 @@ export class Ride {
       this.edge = arm;
       this.choice = null;
       this.past = left ? { dir: node.type === 'off' ? 1 : arm === node.arms.left ? -1 : 1, nose: noseS(node) } : null;
-      this.prepare(arm);
     }
     if (this.done) return;
 
-    // B.4: 5 km down the track, and then more than 10 km from the park: put back at the park
-    const park = net.park();
-    const e = this.edge;
-    let x, z, yaw, lat;
-    {
-      const q = e.line.sample(this.s, {});
-      const fade = 1 - smooth01(this.t / 2);
-      lat = this.off0 * fade;
-      yaw = q.h + this.ang0 * fade;
-      x = q.x + q.nx * lat;
-      z = q.z + q.nz * lat;
-    }
-    if (park && !this.homed && this.ridden >= 5000 && this.fromGate > 1600 && e.kind === 'track' && (!this.moved || Math.hypot(x - park.x, z - park.z) > 10000)) {
-      this.moved = true;
-      this.shift(park.x - x, park.z - z);
-      const q = e.line.sample(this.s, {});
-      x = q.x + q.nx * lat;
-      z = q.z + q.nz * lat;
-    }
-    const y = topAt(e, this.s);
+    const e = this.edge, q = e.line.sample(this.s, {}), fade = 1 - smooth01(this.t / 2), lat = this.off0 * fade;
+    const x = q.x + q.nx * lat, z = q.z + q.nz * lat, yaw = q.h + this.ang0 * fade;
+    // (the wheels on the red lane; at a gatehouse the deck lies at the N-road's own height, so the lane comes in over 30 m)
+    const gh = e.kind === 'off' ? e.L - this.s : e.k === 0 ? this.s : null;
+    const lane = gh == null ? GW.lane : GW.lane * smooth01(clamp(gh / 30, 0, 1));
+    const y = topAt(e, this.s) + lane;
     const slope = (topAt(e, this.s + 1) - topAt(e, this.s - 1)) / 2;
     const bank = bankAt(e, this.s);
     p.riding(dt, { road: e.line, x, z, yaw, y, s: this.s, v: this.v, acc, thr: 0, slope, bank });
@@ -309,7 +238,7 @@ export class Ride {
     p.x = q.x;
     p.z = q.z;
     p.yaw = q.h;
-    p.y = GW.gateY;
+    p.y = topAt(off, off.L);
     p.v = this.v;
 
     p.ind = 0;
@@ -317,14 +246,13 @@ export class Ride {
     p.track = { pitch: 0, roll: 0 };
     net.gateAt = net.time; // (F-89 C.8: the "You drive" state lasts 3 s after the gatehouse)
     net.moveTo(p, w.edge, 1);
-    net.events.push({ kind: 'guideway-off', k: off.k, rest: w.kind, onto: w.edge.num });
-    if (w.kind === 'home') net.way.roots.set(w.j.b, { 1: w.edge });
+    net.events.push({ kind: 'guideway-off', k: off.k, stop: w.place, onto: w.edge.num });
     // B.5.4: the wheel is yours if you touched the wheel or a pedal in the last 4 s; else the system's
     net.auto = net.time - net.inputAt < 4 ? null : { edge: w.edge, bay: false };
   }
 }
 
-const offSub = (w) => (w.kind === 'hill' ? wayName(w).place : `${w.village} · ${w.num}`);
+const offSub = (w) => [w.place, w.num].filter(Boolean).join(' · ');
 
 /** F-89 D.9: "· 4 cars" when you are in a chain (your car counted), or nothing alone. */
 function chainSub(ch) {
@@ -359,10 +287,10 @@ export function rideHud(net, p) {
           const w = net.wayOff(node.arms.off);
           return { state: 'e', frac: 1, num: '', title: 'Going off', sub: offSub(w), ways: [] };
         }
-        return { state: 'e', frac: 1, num: '', title: 'Staying on', sub: placeOf(node.arms.on.seed), ways: [] };
+        return { state: 'e', frac: 1, num: '', title: 'Staying on', sub: nodeNames(node).on, ways: [] };
       }
       const arm = r.choice || node.main;
-      return { state: 'e', frac: 1, num: '', title: arm === 'left' ? 'Going left' : 'Going right', sub: splitPlaces(node.seed)[arm === 'left' ? 0 : 1], ways: [] };
+      return { state: 'e', frac: 1, num: '', title: arm === 'left' ? 'Going left' : 'Going right', sub: nodeNames(node)[arm], ways: [] };
     }
     // still open: the circle fills up to the point where the choice is fixed
     const frac = clamp(r.s / (E.L - GW.decide), 0, 1);
@@ -371,12 +299,12 @@ export function rideHud(net, p) {
     if (node.type === 'off') {
       const w = net.wayOff(node.arms.off), off = r.choice === 'off';
       return {
-        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${wayName(w).place}`, sub: `${w.kind === 'hill' ? '' : `${w.num} · `}${km}${cars}`,
+        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${w.place || w.num}`, sub: `${w.place ? `${w.num} · ` : ''}${km}${cars}`,
         ways: [{ label: 'Stay on', on: !off }, { label: 'Off ▶', on: off }],
       };
     }
     const lit = r.choice || node.main;
-    const [pl, pr] = splitPlaces(node.seed);
+    const { left: pl, right: pr } = nodeNames(node);
     return {
       state: 'd', frac, num: '', title: 'Track splits', sub: `${km}${cars}`,
       ways: [{ label: `◀ ${pl}`, on: lit === 'left' }, { label: `${pr} ▶`, on: lit === 'right' }],

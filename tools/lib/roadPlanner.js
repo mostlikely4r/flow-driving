@@ -136,6 +136,21 @@ export function resample(pts, n, round = false) {
   return out;
 }
 export const lengthOf = (pts) => pts.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+/** The bends under 230 m of a line of the map, with what a car can take there at 2.2 m/s² of sideways push, in tens. */
+export function sharpBends(line) {
+  const out = [];
+  let run = null;
+  for (let s = 0; s <= line.L; s += 2) {
+    const q = line.pk[(s - line.sStart) / 2];
+    if (!(Math.abs(q) > 1 / 230)) continue;
+    if (run && Math.sign(q) === run.sign && s - run.s1 <= 40) {
+      run.s1 = s;
+      run.k = Math.max(run.k, Math.abs(q));
+    } else out.push((run = { s0: s, s1: s, sign: Math.sign(q), k: Math.abs(q) }));
+  }
+  return out.map((b) => ({ s0: b.s0, s1: b.s1, kmh: Math.max(30, Math.floor((Math.sqrt(2.2 / b.k) * 3.6) / 10) * 10), sign: b.sign }));
+}
+
 /** How sharply a row of places bends at each (1/m, left positive). */
 export function bendsOf(pts) {
   return pts.map((p, i) => {
@@ -221,7 +236,7 @@ export function smoothLine(pts, h0, h1, { d, reach, minR, ease, stiff = 30 }) {
  * { y, off, steps }: `off` is how far the worst rule is still broken (m, or metres of height a step).
  */
 export function profile({ want, d, max, R, lo = null, hi = null, fix = [], flat = [] }) {
-  const n = want.length, g = max * d, c = (d * d) / R, isFix = (i) => Number.isFinite(fix[i]);
+  const n = want.length, g = (i) => (max[i] ?? max) * d, c = (i) => (d * d) / (R[i] ?? R), isFix = (i) => Number.isFinite(fix[i]);
   const still = new Uint8Array(n);
   for (const [a, e] of flat) for (let i = Math.max(0, a); i < Math.min(n - 1, e); i++) still[i] = 1;
   // the rules as rows w . y <= b: [first place, its weights, b]
@@ -233,8 +248,8 @@ export function profile({ want, d, max, R, lo = null, hi = null, fix = [], flat 
   for (let i = 0; i < n; i++) {
     if (lo && lo[i] > -Infinity) rule(i, -1, 0, 0, -lo[i]);
     if (hi && hi[i] < Infinity) rule(i, 1, 0, 0, hi[i]);
-    if (i < n - 1) { const q = still[i] ? 2e-6 : g; rule(i, -1, 1, 0, q); rule(i, 1, -1, 0, q); }
-    if (i < n - 2) { rule(i, 5, -10, 5, 5 * c); rule(i, -5, 10, -5, 5 * c); }
+    if (i < n - 1) { const q = still[i] ? 2e-6 : g(i); rule(i, -1, 1, 0, q); rule(i, 1, -1, 0, q); }
+    if (i < n - 2) { const q = 5 * c(i + 1); rule(i, 5, -10, 5, q); rule(i, -5, 10, -5, q); }
   }
   // least squares under those rules, by a primal-dual interior point: a few dozen banded systems
   const m = at.length, y = Float64Array.from(want, (v, i) => (isFix(i) ? fix[i] : v));

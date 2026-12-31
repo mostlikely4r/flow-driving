@@ -44,7 +44,7 @@ async function open(url, density = 14) {
   page.on('pageerror', (e) => page.errors.push('pageerror: ' + e.message));
   page.on('console', (m) => ['error', 'warn'].includes(m.type()) && !/GPU stall|preloaded/.test(m.text()) && page.errors.push(`${m.type()}: ${m.text()}`));
   await page.evaluateOnNewDocument((c) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(c)), { overlay: 'off', laneMap: 0, trafficDensity: density, timeOfDay: 'day' });
-  await page.goto(url + '?dev&tunnel=far&high=1', { waitUntil: 'load', timeout: 60000 });
+  await page.goto(url + '?dev&tunnel=far', { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => window.__game, { timeout: 60000 });
   await sleep(2000);
   await page.waitForFunction(() => window.__game?.ready, { timeout: 120000 });

@@ -1,189 +1,162 @@
-// F-89 build A: the guideway's track, as numbers and lines only. No Three.js, no world, no
-// CONFIG: the sim never knows the world. A track is a chain of one-lane edges from a gatehouse,
-// with a way off (odd nodes) or a split (even nodes) at the end of each.
-import { Road, ROAD_STEP } from './road.js';
-import { hash01, mulberry32, clamp, smooth01, wrapAngle } from './util.js';
+// F-89 build A, and F-48 the high land, build E: the guideway as you ride it. No Three.js, no world, no CONFIG: the
+// sim never knows the world. A ride is a chain of one-lane edges from a gatehouse, each a piece of the map's lines
+// (guideMap.js) from one node to the next: a way off at a stop, or the split of the two loops. On the way the ramps
+// up from the stops and the other loop come in: an edge's `joins`.
+import { GW, WayLine, placesOf } from './guideMap.js';
+import { hash01, clamp, wrapAngle } from './util.js';
 
-export const GW = {
-  v: 200 / 3.6, vGate: 80 / 3.6, acc: 1.5, // m/s, m/s, m/s²
-  low: 1.6, gateY: 0.1, deckT: 0.5, half: 2.3, laneHalf: 1.75, // m: track top, at a gatehouse, deck, half its width
-  free: 4.6, vertR: 5000, bankMax: 7.5, // m under the deck over a road; m; degrees
-  decide: 500, noseGap: 4.6, // m before a node your choice is fixed; the two decks part where their middles are this far apart
+export { GW };
+const JOIN_L = 1600; // m of the other loop that is a join
+
+// ------------------------------------------------------------------ heights, speeds, banks
+/** The top of the deck at s. */
+export function topAt(edge, s) {
+  return edge.line.yAt(s);
+}
+
+/** The speed the track asks at s: 200 km/h, less on the ramps (their bends, and 80 at the gatehouse). */
+export function speedAt(edge, s) {
+  const v = edge.vs;
+  if (!v || s >= 2 * (v.length - 1)) return edge.kind === 'off' ? GW.vGate : GW.v;
+  const u = Math.max(0, s / 2), i = Math.floor(u);
+  return v[i] + ((v[i + 1] ?? v[i]) - v[i]) * (u - i);
+}
+
+/** The bank of a deck in a bend of `line` ridden at v (its bend taken over 20 m either side), radians: + to the left. */
+export function bankOf(line, s, v) {
+  const u = (s - line.sStart) / 2, i = Math.floor(u), f = u - i;
+  let k = 0;
+  for (let j = -10; j <= 10; j++) k += ((line.pk[i + j] || 0) * (1 - f) + (line.pk[i + j + 1] || 0) * f) / 21;
+  const max = (GW.bankMax * Math.PI) / 180;
+  return clamp(Math.atan((v * v * k) / 9.81), -max, max);
+}
+export function bankAt(edge, s) {
+  return bankOf(edge.line, s, speedAt(edge, s));
+}
+
+/** The pose d metres before a join, facing the way you go. */
+export function joinPose(join, d) {
+  const p = join.line.sample(d, {});
+  return { x: p.x, z: p.z, y: join.line.yAt(d), h: wrapAngle(p.h + Math.PI), k: -p.k };
+}
+
+/**
+ * A row before a join is kept in time: metres before the join as they would be at 200 km/h. `rowOf` a place d m
+ * before it on the line that comes in, `metresOf` the way back, `rowLeft` the same for a place on the edge itself.
+ */
+export function rowOf(join, d) {
+  const w = join.w;
+  if (!w) return d;
+  const u = clamp(d / 2, 0, w.length - 1), i = Math.min(w.length - 2, Math.floor(u));
+  return w[i] + (w[i + 1] - w[i]) * (u - i);
+}
+export function metresOf(join, r) {
+  const w = join.w;
+  if (!w) return r;
+  let lo = 0, hi = w.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (w[m] <= r) lo = m;
+    else hi = m;
+  }
+  return 2 * (lo + clamp((r - w[lo]) / (w[hi] - w[lo]), 0, 1));
+}
+export function rowLeft(edge, join, s) {
+  const own = edge.gate && edge.joins[0]; // (a ramp up ends at the edge's first join)
+  return own && s < own.s ? join.s - own.s + rowOf(rampJoin(edge.gate), own.s - s) : join.s - s;
+}
+
+/** The speed d metres before a join on the line that comes in. */
+export function joinSpeed(join, d) {
+  return join.vs ? join.vs[clamp(Math.round(d / 2), 0, join.vs.length - 1)] : GW.v;
+}
+
+// ------------------------------------------------------------------ pieces of the map's lines
+const pose = (line, s) => {
+  const p = line.sample(s, {});
+  return { x: p.x, z: p.z, h: p.h, k: p.k, y: line.yAt(s) };
+};
+/** A line's places from exactly a to exactly b. */
+function cut(line, a, b) {
+  const i = 2 * Math.ceil((a + 0.4) / 2), j = 2 * Math.floor((b - 0.4) / 2);
+  return [pose(line, a), ...(j >= i ? placesOf(line, i, j) : []), pose(line, b)];
+}
+const turned = (list) => list.reverse().map((p) => ({ ...p, h: p.h + Math.PI, k: -p.k }));
+
+/** The last metres of a line up to s, seen from there back: { line, L }. On the main line it goes on round. */
+function upstream(line, s, len, closed) {
+  const got = cut(line, Math.max(0, s - len), s);
+  const all = closed && s < len ? [...cut(line, line.L - (len - s), line.L), ...got.slice(1)] : got;
+  const w = new WayLine(turned(all));
+  return { line: w, L: w.L };
+}
+
+/** Which side of the line at s the joining line comes from, seen the way you go: 1 right, -1 left. */
+const sideOf = (line, s, j) => {
+  const p = j.line.sample(Math.min(j.L, 500), {});
+  return line.project(p.x, p.z, Math.max(0, s - 500), {}).lat >= 0 ? 1 : -1;
 };
 
-/** Made-up places for the tracks' branches: the same list the N-roads use for their villages. */
-export const PLACES = [
-  'Oudelande', 'Westerbroek', 'Lagewaard', 'Hoogveen', 'Nieuwerdijk', 'Zandkamp', 'Moerwijk', 'Elzendorp', 'Kerkwetering',
-  'Bovenmeer', 'Sluisoord', 'Weidehaven', 'Rietkerk', 'Achterdijk', 'Molenhoek', 'Broekhuizerdijk', 'Vlietzicht', 'Dorrewold',
-];
-/** F-89 C: the name of a track arm (a split's branch, or an `on` arm's sign). */
-export const placeOf = (seed) => PLACES[Math.floor(hash01(seed >>> 0, 617) * PLACES.length)];
-/** The two names of a split's branches: always two different places, by its node's seed. */
-export function splitPlaces(seed) {
-  const n = PLACES.length;
-  const a = Math.floor(hash01(seed >>> 0, 617) * n);
-  const b = (a + 1 + Math.floor(hash01(seed >>> 0, 618) * (n - 1))) % n;
-  return [PLACES[a], PLACES[b]];
-}
-
-const step2 = (x) => Math.max(ROAD_STEP, Math.round(x / ROAD_STEP) * ROAD_STEP);
-const ROAD_H = 0.1 + GW.free + GW.deckT; // the top a road below needs (5.2 m)
-const CANAL_H = 3.4; // the top a canal below needs
-const OFF_L = 1400, JOIN_L = 1600, OFF_TURN = 0.35, GATE_R = 2500;
-const riseLen = (h) => 2 * Math.sqrt(GW.vertR * h); // a rise from low to h, half sag and half crest
-
-// ------------------------------------------------------------------ the line
-/** A guideway edge's line: s = 0 in the node's centre, straight on for 400 m past both ends. */
-export class GwLine extends Road {
-  constructor(x, z, h, queue) {
-    super(1);
-    const pad = 400;
-    this.sStart = -pad;
-    this.heading = h;
-    this.cx = x - Math.sin(h) * pad;
-    this.cz = z - Math.cos(h) * pad;
-    this.px = [this.cx];
-    this.pz = [this.cz];
-    this.ph = [h];
-    this.pk = [0];
-    this.queue = [{ len: pad, k0: 0, k1: 0 }, ...queue];
+/**
+ * From s on line `id` of direction `dir` to the next node, after the ramp of `gate` when you come from there:
+ * { line, L, vs, joins, end: { type, gate, id, s } }. Made once: the next lap is the same.
+ */
+function stretch(map, dir, id, s, gate = null) {
+  map.kept ||= new Map();
+  const key = `${dir}:${id}:${s}:${gate ? gate.id : ''}`, had = map.kept.get(key);
+  if (had) return had;
+  const D = map.dirs[dir], places = [], marks = [];
+  const add = (list) => places.push(...(places.length ? list.slice(1) : list));
+  /** What comes in where the places end now. */
+  const join = (make) => marks.push({ i: places.length - 1, make });
+  if (gate) {
+    add(cut(gate.on.line, 0, gate.on.line.L));
+    join(() => ({ ...upstream(D[id], s, JOIN_L, id === 'main'), loops: false }));
   }
-
-  planMore() {
-    this.queue.push({ len: 400, k0: 0, k1: 0 });
-  }
-}
-
-/** Push a bend that eases in and out over 200 m; returns its length. */
-function addBend(q, sign, R, theta) {
-  const trans = 200, k = sign / R;
-  const arc = step2(Math.max(20, theta * R - trans));
-  q.push({ len: trans, k0: 0, k1: k }, { len: arc, k0: k, k1: k }, { len: trans, k0: k, k1: 0 });
-  return trans + arc + trans;
-}
-
-/** One or two things pass below a track edge, at least 600 m apart and forming an edge's shape. */
-function planCrossings(rng, a, b) {
-  const out = [];
-  const room = b - a;
-  const two = room >= 600 && rng() < 0.5;
-  const first = two ? a + (room - 600) * rng() : a + room * rng();
-  const push = (raw) => {
-    const s = step2(raw);
-    out.push({ s, kind: rng() < 0.6 ? 'road' : 'canal', skew: (rng() * 2 - 1) * 0.25 });
-    return s;
-  };
-  const s1 = push(first);
-  if (two) push(Math.min(b, s1 + 600 + Math.max(0, b - s1 - 600) * rng()));
-  return out;
-}
-
-/** A track edge's bends: turn away, straight to the join, bends, then the last 500 m straight. */
-function planTrack(seed, arm) {
-  const rng = mulberry32(seed);
-  const q = [];
-  let len = 0;
-  const add = (l, k0 = 0, k1 = 0) => {
-    q.push({ len: l, k0, k1 });
-    len += l;
-  };
-  // 1. the turn away from the node (none for `on` and the first edge)
-  let turnEnd = 0;
-  if (arm === 'left' || arm === 'right') {
-    len += addBend(q, arm === 'left' ? 1 : -1, 5000, 0.2);
-    turnEnd = len;
-  }
-  // 2. straight to sJoin: at least 700 m before it
-  const sJoin = step2(1900 + 300 * rng());
-  add(sJoin - len);
-  // 4. L, then 3. bends until L - 500
-  const L = step2(3800 + 1400 * rng());
-  let first = true;
-  while (true) {
-    const straight = step2(200 + 300 * rng());
-    const theta = 0.2 + 0.35 * rng();
-    const R = 2500 + 2500 * rng();
-    const arc = step2(Math.max(20, theta * R - 200));
-    const bend = 400 + arc;
-    if (len + straight + bend > L - 500) break;
-    // the first bend turns away from the sibling: left to the left, right to the right, on to the left
-    const sign = first ? (arm === 'right' ? -1 : 1) : rng() < 0.5 ? 1 : -1;
-    first = false;
-    add(straight);
-    len += addBend(q, sign, R, theta);
-  }
-  add(L - len);
-  const crossings = planCrossings(rng, sJoin + 300, L - 800);
-  return { queue: q, L, sJoin, turnEnd, crossings };
-}
-
-/** The two heights' spans merged where their rises would overlap, at the higher height. */
-function spansOf(crossings) {
-  const raw = crossings
-    .map((c) => ({ a: c.s - 15, b: c.s + 15, H: c.kind === 'road' ? ROAD_H : CANAL_H, rise: riseLen((c.kind === 'road' ? ROAD_H : CANAL_H) - GW.low) }))
-    .sort((p, q) => p.a - q.a);
-  const out = [];
-  for (const r of raw) {
-    const last = out[out.length - 1];
-    if (last && r.a - last.b < Math.max(last.rise, r.rise)) {
-      last.b = Math.max(last.b, r.b);
-      if (r.H > last.H) {
-        last.H = r.H;
-        last.rise = riseLen(r.H - GW.low);
-      }
-      continue;
+  let at = s, on = id, end = null;
+  while (!end) {
+    const line = D[on], mine = map.gates.filter((g) => g.dir === dir);
+    const nodes = mine.filter((g) => g.off.on === on && g.off.s > at + 10).map((g) => ({ type: 'off', gate: g, id: on, s: g.off.s }));
+    if (on === 'main' && D.split > at + 10) nodes.push({ type: 'split', gate: null, id: on, s: D.split });
+    nodes.sort((p, q) => p.s - q.s);
+    end = nodes[0] || null;
+    const to = end ? end.s : line.L;
+    for (const g of mine.filter((q) => q.on.on === on && q.on.s > at + 1 && q.on.s < to).sort((p, q) => p.on.s - q.on.s)) {
+      add(cut(line, at, g.on.s));
+      at = g.on.s;
+      join(() => rampJoin(g));
     }
-    out.push({ ...r });
+    add(cut(line, at, to));
+    if (end) break;
+    // (both loops end where the main line starts: the other one comes in)
+    const other = on === 'main' ? D.side : D.main;
+    join(() => ({ ...upstream(other, other.L, JOIN_L, false), loops: true }));
+    on = 'main';
+    at = 0;
   }
-  return out;
+  // (what lies before and after, so the line runs on: a bank looks 20 m either way)
+  const pre = gate ? [] : cut(D[id], s - 100, s).slice(0, -1), post = cut(D[on], end.s, end.s + 100).slice(1);
+  const line = new WayLine([...pre, ...places, ...post], pre.length, pre.length + places.length - 1);
+  const far = [0];
+  for (let i = 1; i < places.length; i++) far.push(far[i - 1] + Math.hypot(places[i].x - places[i - 1].x, places[i].z - places[i - 1].z));
+  const scale = line.L / far[far.length - 1];
+  const joins = marks.map(({ i, make }) => {
+    const j = make();
+    return { vs: null, w: null, row: j.L, ...j, s: far[i] * scale, side: sideOf(line, far[i] * scale, j) };
+  });
+  const got = { line, L: line.L, vs: gate ? gate.on.vs : null, joins, end };
+  map.kept.set(key, got);
+  return got;
 }
 
-/** Metres above `low` at d metres outside a span whose height above low is h. */
-function fallAbove(h, d) {
-  if (d <= 0) return h;
-  const L = riseLen(h);
-  if (d >= L) return 0;
-  return d < L / 2 ? h - (d * d) / (2 * GW.vertR) : ((L - d) * (L - d)) / (2 * GW.vertR);
-}
-
-/** The top of the deck at s: `low`, risen over what passes below, and to `gateY` at a gatehouse. */
-export function topAt(edge, s) {
-  let y = GW.low;
-  const gateD = edge.kind === 'off' ? edge.L - s : edge.kind === 'track' && edge.k === 0 ? s : null;
-  if (gateD != null) y = Math.min(y, GW.low - fallAbove(GW.low - GW.gateY, gateD));
-  for (const sp of edge.spans) {
-    const d = s < sp.a ? sp.a - s : s > sp.b ? s - sp.b : 0;
-    if (d >= sp.rise) continue;
-    const v = GW.low + fallAbove(sp.H - GW.low, d);
-    if (v > y) y = v;
-  }
-  return y;
-}
-
-/** The speed the track asks at s: 200 km/h, from 80 at a gatehouse and back down to 80 before one. */
-export function speedAt(edge, s) {
-  if (edge.kind === 'off') {
-    if (s <= 260) return GW.v;
-    return Math.sqrt(Math.max(GW.vGate * GW.vGate, GW.v * GW.v - 2 * GW.acc * (s - 260)));
-  }
-  if (edge.k === 0) return Math.min(GW.v, Math.sqrt(GW.vGate * GW.vGate + 2 * GW.acc * Math.max(0, s - 20)));
-  return GW.v;
-}
-
-export function bankAt(edge, s) {
-  const v = speedAt(edge, s), k = edge.line.sample(s, {}).k;
-  const max = (GW.bankMax * Math.PI) / 180;
-  let b = clamp(Math.atan((v * v * k) / 9.81), -max, max);
-  if (edge.from) b *= smooth01((s - noseS(edge.from)) / 150);
-  return b;
-}
-
-/** The pose d metres before a join, facing the way you go; null without a join. */
-export function joinPose(edge, d) {
-  const j = edge.join;
-  if (!j) return null;
-  const p = j.line.sample(d, {});
-  return { x: p.x, z: p.z, h: wrapAngle(p.h + Math.PI), k: -p.k };
+function rampJoin(g) {
+  g.join ||= (() => {
+    const line = new WayLine(turned(cut(g.on.line, 0, g.on.line.L)));
+    const vs = Float32Array.from(g.on.vs).reverse(), w = new Float32Array(vs.length);
+    for (let i = 1; i < w.length; i++) w[i] = w[i - 1] + (4 * GW.v) / (vs[i - 1] + vs[i]);
+    return { line, L: line.L, vs, w, row: w[w.length - 1], gate: g };
+  })();
+  return g.join;
 }
 
 // ------------------------------------------------------------------ nodes and edges
@@ -195,15 +168,20 @@ function armSeed(parentSeed, k, arm) {
 }
 
 export class GwNode {
-  constructor({ type, k, edge, x, z, h, seed }) {
+  constructor({ type, gate, id, s, k, edge }) {
     this.type = type; // 'off' | 'split'
+    this.gate = gate; // the stop you can get off at
+    this.id = id; // the line it is on, and where
+    this.s = s;
     this.k = k;
     this.edge = edge; // the track edge that ends here
-    this.x = x;
-    this.z = z;
-    this.h = h;
-    this.seed = seed;
-    this.main = type === 'split' ? (hash01(seed, 623) < 0.5 ? 'left' : 'right') : null;
+    const p = edge.line.sample(edge.L, {});
+    this.x = p.x;
+    this.z = p.z;
+    this.h = p.h;
+    this.seed = (Math.imul(edge.seed + 0x7f4a7c15, 0x9e3779b1) ^ Math.imul(k, 0x85ebca6b)) >>> 0;
+    // (with no choice made you stay on the loop you are on)
+    this.main = type === 'split' ? (edge.loop === edge.map.dirs[edge.dir].sideLoop ? 'left' : 'right') : null;
     this._arms = null;
     this._nose = null;
   }
@@ -213,68 +191,52 @@ export class GwNode {
   }
 }
 
-function makeTrack({ seed, from, k, arm, x, z, h, first = false }) {
-  const seedN = seed >>> 0;
-  const plan = planTrack(seedN, arm);
-  const line = new GwLine(x, z, h, plan.queue);
-  line.ensure(plan.L + 20);
+function makeTrack({ map, dir, id, s, seed, from, k, arm, loop, gate = null }) {
+  const way = stretch(map, dir, id, s, gate);
   const edge = {
-    id: NEXT++, seed: seedN, kind: 'track', line, L: plan.L, k,
-    from, end: null, join: null, crossings: plan.crossings, turnEnd: plan.turnEnd,
-    arm, sJoin: plan.sJoin, spans: spansOf(plan.crossings),
+    id: NEXT++, seed: seed >>> 0, kind: 'track', map, dir, line: way.line, L: way.L, k, vs: way.vs,
+    from, end: null, joins: way.joins, arm, loop, gate,
   };
-  const e = line.sample(plan.L, {});
-  const nk = k + 1;
-  const nodeSeed = (Math.imul(seedN + 0x7f4a7c15, 0x9e3779b1) ^ Math.imul(nk, 0x85ebca6b)) >>> 0;
-  edge.end = new GwNode({ type: nk % 2 ? 'off' : 'split', k: nk, edge, x: e.x, z: e.z, h: e.h, seed: nodeSeed });
-  // joins: half the track edges, and always the first one
-  if (first || hash01(seedN, 621) < 0.5) {
-    // the arm's own side, away from its sibling (an `on` arm's sibling went right, at an off node);
-    // the first edge has no sibling, so its side comes from its seed
-    const side = arm === 'left' || arm === 'on' ? -1 : arm === 'right' ? 1 : hash01(seedN, 622) < 0.5 ? -1 : 1;
-    const q = [];
-    const bend = addBend(q, side, GATE_R, OFF_TURN); // made backwards from the join
-    q.push({ len: JOIN_L - bend, k0: 0, k1: 0 });
-    const p = line.sample(plan.sJoin, {});
-    const jline = new GwLine(p.x, p.z, wrapAngle(p.h + Math.PI), q);
-    jline.ensure(JOIN_L + 20);
-    edge.join = { s: plan.sJoin, side, line: jline, L: JOIN_L };
-  }
+  edge.end = new GwNode({ ...way.end, k: k + 1, edge });
   return edge;
 }
 
-function makeOff({ seed, from, k, x, z, h }) {
-  const q = [];
-  const bend = addBend(q, -1, GATE_R, OFF_TURN); // right 0.35 rad, then straight
-  q.push({ len: OFF_L - bend, k0: 0, k1: 0 });
-  const line = new GwLine(x, z, h, q);
-  line.ensure(OFF_L + 20);
-  return {
-    id: NEXT++, seed: seed >>> 0, kind: 'off', line, L: OFF_L, k,
-    from, end: null, join: null, crossings: [], turnEnd: bend,
-    arm: 'off', spans: [],
-  };
-}
-
 function buildArms(node) {
-  const { x, z, h, k } = node;
-  const ps = node.edge.seed;
+  const { edge, k, gate } = node, { map, dir, loop } = edge, seed = (arm) => armSeed(edge.seed, k, arm);
   if (node.type === 'off') {
     return {
-      on: makeTrack({ seed: armSeed(ps, k, 'on'), from: node, k, arm: 'on', x, z, h }),
-      off: makeOff({ seed: armSeed(ps, k, 'off'), from: node, k, x, z, h }),
+      on: makeTrack({ map, dir, id: node.id, s: node.s, seed: seed('on'), from: node, k, arm: 'on', loop }),
+      off: { id: NEXT++, seed: seed('off'), kind: 'off', map, dir, line: gate.off.line, L: gate.off.line.L, k, vs: gate.off.vs, from: node, end: null, joins: [], arm: 'off', loop, gate },
     };
   }
+  const D = map.dirs[dir];
   return {
-    left: makeTrack({ seed: armSeed(ps, k, 'left'), from: node, k, arm: 'left', x, z, h }),
-    right: makeTrack({ seed: armSeed(ps, k, 'right'), from: node, k, arm: 'right', x, z, h }),
+    left: makeTrack({ map, dir, id: 'side', s: 0, seed: seed('left'), from: node, k, arm: 'left', loop: D.sideLoop }),
+    right: makeTrack({ map, dir, id: 'main', s: node.s, seed: seed('right'), from: node, k, arm: 'right', loop: D.mainLoop }),
   };
 }
 
-/** The arm you take with no choice made: `on` at a way off, `main` at a split. */
+/** The arm you take with no choice made: `on` at a way off, at a split the loop you are on. */
 export function defaultArm(node) {
   return node.type === 'off' ? node.arms.on : node.arms[node.main];
 }
+
+/** The next stop's name down a line from s on: what a sign calls the way there. */
+function nextStop(map, dir, id, s) {
+  const { end } = stretch(map, dir, id, s);
+  if (end.type === 'off') return end.gate.name;
+  // (a split first: the main loop's)
+  return nextStop(map, dir, 'main', end.s);
+}
+/** The names of the ways on from a node: { on } at a stop, { left, right } at a split. */
+export function namesAt(map, dir, node) {
+  if (node.type === 'off') {
+    const { end } = stretch(map, dir, node.id, node.s);
+    return { on: end.type === 'off' ? end.gate.name : `${nextStop(map, dir, 'side', 0)} / ${nextStop(map, dir, 'main', end.s)}` };
+  }
+  return { left: nextStop(map, dir, 'side', 0), right: nextStop(map, dir, 'main', node.s) };
+}
+export const nodeNames = (node) => namesAt(node.edge.map, node.edge.dir, node);
 
 /** The first s on the arms, in steps of 2 m, where the two lines are `noseGap` apart. */
 export function noseS(node) {
@@ -293,27 +255,17 @@ export function noseS(node) {
   return found;
 }
 
-/** The second track at a gatehouse (drawn, never ridden): from the N-road's left lane, bending away from yours. */
-export const SECOND_L = 1000;
-export function secondLine(gateEdge) {
-  const end = gateEdge.gateAt(1) ? 1 : 0;
-  const q = gateEdge.line.sample(end ? gateEdge.L : 0, {}), off = gateEdge.C.off;
-  const h = end ? q.h : wrapAngle(q.h + Math.PI);
-  // which side of it, looking out from the gate, is our own track?
-  const sign = q.nx * -Math.cos(h) + q.nz * Math.sin(h) > 0 ? 1 : -1;
-  const trans = 200, turn = 0.35, R = 2200, k = sign / R;
-  const arc = Math.max(20, Math.round((turn * R - trans) / ROAD_STEP) * ROAD_STEP);
-  const queue = [{ len: trans, k0: 0, k1: k }, { len: arc, k0: k, k1: k }, { len: trans, k0: k, k1: 0 }, { len: SECOND_L - (2 * trans + arc), k0: 0, k1: 0 }];
-  const line = new GwLine(q.x - q.nx * off, q.z - q.nz * off, h, queue);
-  line.ensure(SECOND_L + 20);
-  return line;
-}
-
 // ------------------------------------------------------------------ the track
 export class Guideway {
-  constructor({ x, z, h, seed }) {
+  /** map: a GuideMap; gate: the stop you get on at; seed: whose ride it is (its cars). */
+  constructor({ map, gate, seed }) {
     this.seed = seed >>> 0;
-    this.first = makeTrack({ seed: this.seed, from: null, k: 0, arm: 'first', x, z, h, first: true });
+    this.map = map;
+    const g = map.gates[gate], D = map.dirs[g.dir], own = g.on.on === 'side' ? D.sideLoop : g.on.s > D.split ? D.mainLoop : null;
+    this.first = makeTrack({
+      map, dir: g.dir, id: g.on.on, s: g.on.s, seed: this.seed, from: null, k: 0, arm: 'first', gate: g,
+      loop: own || (hash01(this.seed, 623) < 0.5 ? 'left' : 'right'), // (from the shared stretch: either)
+    });
     this.cur = this.first;
   }
 
@@ -328,40 +280,6 @@ export class Guideway {
       prev.from = null;
       prev.end = null;
     }
-  }
-
-  /** Move every line and node still held by (dx, dz). */
-  shift(dx, dz) {
-    const seenE = new Set(), seenN = new Set(), seenL = new Set();
-    const doLine = (ln) => {
-      if (!ln || seenL.has(ln)) return;
-      seenL.add(ln);
-      for (let i = 0; i < ln.px.length; i++) {
-        ln.px[i] += dx;
-        ln.pz[i] += dz;
-      }
-      ln.cx += dx;
-      ln.cz += dz;
-    };
-    const doNode = (n) => {
-      if (!n || seenN.has(n)) return;
-      seenN.add(n);
-      n.x += dx;
-      n.z += dz;
-      doEdge(n.edge);
-      if (n._arms) for (const a of Object.values(n._arms)) doEdge(a);
-    };
-    const doEdge = (e) => {
-      if (!e || seenE.has(e)) return;
-      seenE.add(e);
-      doLine(e.line);
-      if (e.join) doLine(e.join.line);
-      doNode(e.from);
-      doNode(e.end);
-    };
-    // the Guideway still holds its first edge, so shift moves it too
-    doEdge(this.first);
-    doEdge(this.cur);
   }
 }
 

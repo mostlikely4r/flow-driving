@@ -515,7 +515,7 @@ export class TreeField {
     this.dirty = false;
     this.lift = null; // F-48: (x, z) -> how far the far land's hills stand above the flat there
     this.list = [];
-    this.woods = null; // F-48, the high land: { x, z, lists }: plants whose pictures farWoods.js draws, and where its world lies
+    this.woods = null; // F-48, the high land: lists of plants whose pictures farWoods.js draws
     this.map = leafTexture();
     this.shapes = growShapes();
     this.pics = bakePictures(renderer, this.shapes, this.map);
@@ -614,8 +614,8 @@ export class TreeField {
     const ox = this.group.position.x, oz = this.group.position.z;
     const n = this.near.map(() => 0);
     const R2 = NEAR_OUT * NEAR_OUT;
-    const one = (p, sx, sz) => {
-      const dx = p.x + sx - cam.x, dz = p.z + sz - cam.z;
+    const one = (p) => {
+      const dx = p.x - cam.x, dz = p.z - cam.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > (p.scale < SMALL ? R2 / 4 : R2)) return;
       // behind you only what can still throw a shadow into view
@@ -626,12 +626,12 @@ export class TreeField {
       m[o] = c; m[o + 1] = 0; m[o + 2] = -s; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = p.scale * p.tall; m[o + 6] = 0; m[o + 7] = 0;
       m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0;
-      m[o + 12] = p.x + sx - ox; m[o + 13] = p.y + p.up; m[o + 14] = p.z + sz - oz; m[o + 15] = 1;
+      m[o + 12] = p.x - ox; m[o + 13] = p.y + p.up; m[o + 14] = p.z - oz; m[o + 15] = 1;
       im.instanceColor.array.set(p.tint, i * 3);
       n[p.shape]++;
     };
-    for (const p of this.list) one(p, 0, 0);
-    if (this.woods) for (const l of this.woods.lists) for (const p of l) one(p, this.woods.x, this.woods.z);
+    for (const p of this.list) one(p);
+    if (this.woods) for (const l of this.woods) for (const p of l) one(p);
     this.near.forEach((im, k) => {
       im.count = n[k];
       im.visible = n[k] > 0;

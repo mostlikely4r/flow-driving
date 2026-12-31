@@ -1048,6 +1048,8 @@ ditches where it is level, and land you can drive on; from every roundabout the 
 Built 2026-12-31, the high land, build D (Q-96): the high land to look at. You see 12 km from a top, over meadows, crops and hedges, woods on the slopes, farms and villages, and the other roads far off; the haze lifts as you climb. Trees stay
 clear of the best views, and six lay-bys with a low wall and a bench look out over them. Signs for steep stretches and hairpins, and guardrails that hold you. A menu row, "High land (try-out)", turns it on. To try: P-44.
 
+Built 2026-12-31, the high land, build E (Q-97): the guideway round the hills, on the map for good. The two loops of 50 and 57 km are ridden as they were planned: over the viaducts at 200 km/h with the hills round you, a gatehouse at seven stops, the chain of cars with you and the whole line in sight to 6 km. The world no longer moves under you, and the high land is on for good: the try-out switch and the old far land's code are gone. `npm run guidetest` and `npm run guideshots` check it. To try: P-45.
+
 ## F-49 · Rail line beside the motorway
 - status: built
 - priority: P1

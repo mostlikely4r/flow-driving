@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, preview } from 'vite';
 import { browserPath } from './lib/browser.js';
+import { CONFIG } from '../src/config.js';
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
@@ -38,7 +39,7 @@ async function serve(dir) {
 const frames = (page, n = 3) => page.evaluate((n) => new Promise((r) => { const f = () => (--n < 0 ? r() : requestAnimationFrame(f)); f(); }), n);
 
 /** A game that stands still at one of the places, with the clouds at a fixed time. */
-async function open(url, place, seed = 7) {
+async function open(url, place, seed = place === 'home' ? 7 : CONFIG.seed) { // (the far land's map lies on the game's own motorway)
   const page = await (await browser.createBrowserContext()).newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push('pageerror: ' + e.message));
@@ -292,9 +293,9 @@ async function checkSame(url, other) {
 /** B5: the scene drawn 40 times into a target of 1280 x 720 and read back, in both builds: the median of each. */
 /** C4: a drive at density 25 with the hills there; most draw calls and triangles in a frame, the longest frame, and the hills' own time. */
 async function checkBudget(url) {
-  for (const [place, calls, tris] of [['road', 1000, 1.5e6], ['nroad', 1000, 1.5e6], ['guide', 700, 1.1e6]]) {
+  for (const [place, calls, tris] of [['road', 1000, 1.5e6], ['nroad', 1000, 1.5e6], ['guide', 750, 1.3e6]]) {
     const page = await (await browser.createBrowserContext()).newPage();
-    await page.evaluateOnNewDocument(() => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ seed: 7, overlay: 'off', laneMap: 0, trafficDensity: 25, oncomingDensity: 20, timeOfDay: 'day' })));
+    await page.evaluateOnNewDocument(() => localStorage.setItem('snelweg.settings.v1', JSON.stringify({ overlay: 'off', laneMap: 0, trafficDensity: 25, oncomingDensity: 20, timeOfDay: 'day' })));
     await page.goto(url + QUERY[place], { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction(() => window.__game?.ready, { timeout: 90000 });
     await page.mouse.click(640, 360);

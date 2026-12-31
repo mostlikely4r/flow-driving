@@ -30,6 +30,10 @@ export function pillarGeo(h, rx = 1.5, rz = 0.62, r = 0.4) {
     const t = i / 5, k = 1 - Math.cos((t * Math.PI) / 2); // (slow at first, then out)
     rows.push([h - flare + flare * t, r + (rx - r) * k, r + (rz - r) * k]);
   }
+  return shaft(rows, N);
+}
+/** A round shape from [height, half its width across, along] rows. */
+function shaft(rows, N) {
   const p = [], uv = [], ix = [];
   rows.forEach(([y, a, b], j) => {
     for (let i = 0; i <= N; i++) {
@@ -50,58 +54,25 @@ export function pillarGeo(h, rx = 1.5, rz = 0.62, r = 0.4) {
   return g;
 }
 
-/** The low portal at a node: two round legs and a beam with bevelled ends; the board hangs from it. */
+/** A heavy pier `h` high: an oval shaft, wider at the foot, that opens out under the girder it carries. */
+export function pierGeo(h) {
+  const r = 0.85 + 0.0035 * h, foot = r + 0.012 * h + 0.25;
+  return shaft([[0, foot * 1.25, foot], [Math.min(3, h * 0.2), foot * 1.1, foot * 0.88], [h * 0.45, (r + foot) / 2, (r + foot) * 0.38], [Math.max(h * 0.5, h - 3.5), r, r * 0.72], [h - 1.2, r * 1.2, r * 0.78], [h, 1.6, r * 0.95]], 18);
+}
+
+/** The low portal at a node, on the track's own deck (its top at `top`): two round legs and a beam with bevelled ends; the board hangs from it. */
 export function buildPortal(b, x, z, h, top) {
   const at = (lat) => [x - Math.cos(h) * lat, z + Math.sin(h) * lat];
-  const under = top + 3.3, H = under - N_FIELD_Y;
+  const under = top + 3.3, foot = top - 0.85, H = under - foot;
+  b.addGeo(new THREE.BoxGeometry(7.4, 0.4, 0.7), mat(x, foot + 0.15, z, h), [0.95, 0.93, 0.88]);
   for (const sg of [1, -1]) {
     const [px, pz] = at(sg * 3.35);
-    b.addGeo(pillarGeo(H, 0.56, 0.42, 0.27), mat(px, N_FIELD_Y, pz, h), [0.95, 0.93, 0.88]);
+    b.addGeo(pillarGeo(H, 0.56, 0.42, 0.27), mat(px, foot, pz, h), [0.95, 0.93, 0.88]);
   }
   const beam = new THREE.Shape([[-3.95, 0], [3.95, 0], [4.15, 0.22], [3.8, 0.62], [-3.8, 0.62], [-4.15, 0.22]].map(([u, v]) => new THREE.Vector2(u, v)));
   const g = new THREE.ExtrudeGeometry(beam, { depth: 0.6, bevelEnabled: false }).translate(0, 0, -0.3), uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.3 + uv.getX(i) * 0.03, 0.2 + uv.getY(i) * 0.1);
   b.addGeo(g, mat(x, under, z, h), [1, 0.98, 0.92]);
-}
-
-/**
- * The planted verge of a stretch: a low bed either side, bushes on it and flowers in clumps. `at(s)` is the
- * track there ({ x, z, nx, nz }, in the chunk), `free(x, z)` whether something may grow there.
- */
-export function buildVerge(part, seed, s0, s1, at, free) {
-  const b = part.bucket('nFlora', true), fb = part.bucket('nBloom', true), y0 = N_FIELD_Y - 0.25, STEP = 8;
-  for (const sg of [1, -1]) {
-    const P = (q, l, y) => [q.x + q.nx * sg * l, y, q.z + q.nz * sg * l];
-    // (every section from its own number, so two chunks meet without a step)
-    const sec = (i) => {
-      const q = at(Math.min(s1, Math.max(s0, i * STEP))), k = (n) => hash01(seed + i * 13 + (sg > 0 ? 0 : 7), 430 + n), [x, , z] = P(q, 7.5, 0);
-      return { q, p: [[5.2 + k(0) * 0.7, y0], [6.4 + k(1) * 0.5, y0 + 0.4 + k(2) * 0.2], [8.6 + k(3) * 0.5, y0 + 0.42 + k(4) * 0.2], [10 + k(5) * 0.8, y0]], ok: free(x, z) };
-    };
-    const i0 = Math.floor(s0 / STEP), i1 = Math.ceil(s1 / STEP);
-    let A = sec(i0);
-    for (let i = i0; i < i1; i++) {
-      const B = sec(i + 1), r = mulberry32((seed ^ Math.imul(i * 2 + (sg > 0 ? 0 : 1) + 11, 0x5bd1e995)) >>> 0);
-      if (A.ok && B.ok) {
-        const on = (t, l, y) => P({ x: A.q.x + (B.q.x - A.q.x) * t, z: A.q.z + (B.q.z - A.q.z) * t, nx: A.q.nx, nz: A.q.nz }, l, y);
-        for (let k = 0; k < 3; k++) groundQuad(b, P(A.q, ...A.p[k]), P(A.q, ...A.p[k + 1]), P(B.q, ...B.p[k + 1]), P(B.q, ...B.p[k]), Z4, shade(LEAVES[1], 0.88 + 0.12 * r()));
-        // (one plant in clumps for some 90 m, then another)
-        const pair = FLOWERS[Math.floor(hash01(seed + Math.floor(i / 11), 441) * FLOWERS.length)];
-        if (r() < 0.75) for (let c = 0; c < 2; c++) {
-          const t0 = r(), l0 = 6 + r() * 3;
-          for (let n = 0; n < 18; n++) {
-            const t = Math.min(1, Math.max(0, t0 + (r() - 0.5) * 0.35)), l = l0 + (r() - 0.5) * 1.5, y = y0 + 0.5 + r() * 0.28, a = r() * 6.28, w = 0.045 + r() * 0.04;
-            const [x, , z] = on(t, l, 0), ux = Math.cos(a) * w, uz = Math.sin(a) * w;
-            fb.quad([x - ux, y - w * 0.5, z - uz], [x + uz, y, z - ux], [x + ux, y + w * 0.5, z + uz], [x - uz, y, z + ux], ...Z4, pair[r() < 0.75 ? 0 : 1]);
-          }
-        }
-        if (r() < 0.62) {
-          const [x, , z] = on(r(), 6 + r() * 3.4, 0);
-          part.trees.push({ x: x + part.ox, y: y0 + 0.1, z: z + part.oz, kind: 'bush', scale: 0.4 + r() * 0.35, shade: 0.9 + r() * 0.2, rot: r() * 6.28 });
-        }
-      }
-      A = B;
-    }
-  }
 }
 
 // ------------------------------------------------------------------ the gatehouse
@@ -261,12 +232,15 @@ function yacht() {
 }
 
 /** A sight's shapes, in `part` (its middle is the part's origin): part.sail(t) moves its boats, part.rotors names its turbines. */
-export function buildSight(part, sc, sight, edge) {
+export function buildSight(part, sc, sight) {
   const { kind, seed } = sight, rng = mulberry32(seed ^ 0x77);
   if (kind === 'terraces') {
-    buildLandmark({ kind: 'terraces', look: seed, s: sight.s, lat: sight.lat, sg: Math.sign(sight.lat) }, { road: edge.line, ox: part.ox, oz: part.oz, bucket: part.bucket, mat, group: part.group, M: sc.M });
+    // (a landmark stands beside a road: here a short one, laid so that it is where the map has it)
+    const lat = sight.side * 600, road = { sample: (s, o) => Object.assign(o || {}, lie(s)), toWorld: (s, l, o = {}) => Object.assign(o, { ...lie(s), x: lie(s).x + l * lie(s).nx, z: lie(s).z + l * lie(s).nz }) };
+    const lie = (s) => ({ x: sight.x - lat * -Math.cos(sight.h) + s * Math.sin(sight.h), z: sight.z - lat * Math.sin(sight.h) + s * Math.cos(sight.h), h: sight.h, k: 0, nx: -Math.cos(sight.h), nz: Math.sin(sight.h), tx: Math.sin(sight.h), tz: Math.cos(sight.h) });
+    buildLandmark({ kind: 'terraces', look: seed, s: 0, lat, sg: sight.side }, { road, ox: part.ox, oz: part.oz, bucket: part.bucket, mat, group: part.group, M: sc.M });
   } else if (kind === 'turbines') {
-    for (const [x, z] of sight.at.slice(0, TURBINES.n)) sc.turbine([x - part.ox, FAR_Y, z - part.oz], part.bucket, part.group, part.key);
+    for (const [x, y, z] of sight.at) sc.turbine([x - part.ox, y - part.oy, z - part.oz], part.bucket, part.group, part.key);
   } else if (kind === 'sails') {
     // a lake behind a low bank, a little higher than the fields, as they are here
     const water = part.bucket('sightWater'), land = part.bucket('land', true), N = 40, c = Math.cos(sight.h), s = Math.sin(sight.h);
@@ -281,7 +255,7 @@ export function buildSight(part, sc, sight, edge) {
       for (const [m0, h0, m1, h1, k] of [[-0.5, LAKE.y - 0.1, 2, LAKE.y + 0.35, 0.9], [2, LAKE.y + 0.35, 5, LAKE.y + 0.35, 1], [5, LAKE.y + 0.35, 14, FAR_Y - 0.1, 0.92]]) groundQuad(land, p(i, m0, h0), p(i, m1, h1), p(i + 1, m1, h1), p(i + 1, m0, h0), Z4, [k, k, 0.86 * k]);
       if (rng() < 0.55) { // trees round it, most on the far shore
         const [u, v] = rim(i + rng(), 17 + rng() * 16), [x, , z] = at(u, v, 0);
-        if (u * Math.sign(sight.lat) < 40 || rng() < 0.25) part.trees.push({ x: x + part.ox, y: FAR_Y, z: z + part.oz, kind: rng() < 0.5 ? 'ash' : 'oak', scale: 0.8 + rng() * 0.4, shade: 1, rot: rng() * 6.28 });
+        if (u * sight.side < 40 || rng() < 0.25) part.trees.push({ x: x + part.ox, y: FAR_Y, z: z + part.oz, kind: rng() < 0.5 ? 'ash' : 'oak', scale: 0.8 + rng() * 0.4, shade: 1, rot: rng() * 6.28 });
       }
     }
     const m = new THREE.InstancedMesh(yacht(), sc.M.hillPlain, BOATS), way = rng() < 0.5 ? 1 : -1, off = rng() * 6.28, one = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), scale = new THREE.Vector3();

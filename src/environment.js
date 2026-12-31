@@ -199,7 +199,6 @@ export class Environment {
     this.farSky = new FarSky(CONFIG.seed, renderer.getPixelRatio());
     scene.add(this.farSky.group);
     this.clouds = new CloudShade(CONFIG.seed); // F-48 build C: their shade on the far land
-    this.shift = { x: 0, z: 0 }; // (main.js's: the shade lies on the land)
     this.lastTime = 0;
 
     // F-67: the clouded sky
@@ -389,7 +388,7 @@ export class Environment {
     this.dome.mesh.position.set(focus.x, 0, focus.z);
     this.dome.tick(time);
     const far = this.farSky.group.visible, on = far && this.farSky.day;
-    this.farSky.u.uVeil.value = this.clouds.update(on, Math.max(0, time - this.lastTime), time, this.shift, focus, far !== this.wasFar);
+    this.farSky.u.uVeil.value = this.clouds.update(on, Math.max(0, time - this.lastTime), time, focus, far !== this.wasFar);
     this.wasFar = far;
     this.lastTime = time;
     this.farSky.update(focus, time);

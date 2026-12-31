@@ -37,19 +37,18 @@ vec3 farField(vec2 at, float slope, float up, float wood, float open, float dist
 `;
 
 /** The strips beside the N-roads. Their vertex colour is no colour: [how light, how much of the field, the slope there]. */
-export function farLandMaterial(grass, shift) {
+export function farLandMaterial(grass) {
   const m = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uGrassShift = { value: shift };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec2 uGrassShift; varying vec3 vPlace;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         // (its outer part lies on the land itself: drawn a hand nearer, in the same place on the screen, so the
         // land's own larger triangles never show through it)
         { float far = -mvPosition.z; vec4 near = mvPosition;
           near.xyz *= 1. - smoothstep(0., .3, color.g) * min(.02, .35 / max(far, 1.) + .003);
           vec4 q = projectionMatrix * near; gl_Position.z = q.z / q.w * gl_Position.w; }
-        vPlace = (modelMatrix * vec4(transformed, 1.)).xyz - vec3(uGrassShift.x, 0., uGrassShift.y);
+        vPlace = (modelMatrix * vec4(transformed, 1.)).xyz;
         vMapUv = (vPlace.xz + vPlace.y * vec2(.8, .6)) / 7.;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vPlace;\n${FIELD_GLSL}`)

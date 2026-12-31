@@ -4,12 +4,15 @@
 //   --salt     another country (default: SALT below, the one that was chosen)
 //   --out      write there instead of over src/farMap.json (to try a salt)
 //   --views    plan nothing: only find the viewpoints of the map there is again (seconds)
+//   --ways     plan nothing: only find the guideway's hops, ramps and gatehouses of the map there is again (a minute)
 //   --same     write nothing: plan it again and say whether src/farMap.json is what comes out (A8)
 //   --tell     say what moved, and why
 //   --until=guideway  stop after the guideway and write nothing (to try numbers)
 //   --picture  plan nothing: only draw the map there is
 // The picture goes into runs/landmap/. After a new map: npm run maptest.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { Worker } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
 import { CONFIG } from '../src/config.js';
 import { Road } from '../src/road.js';
@@ -21,7 +24,7 @@ import { makeLand, toLine } from '../src/farLand.js';
 import { hash01, mulberry32, clamp } from '../src/util.js';
 import { BAY_HALF } from '../src/ride.js';
 import { viewpoints } from './lib/viewpoints.js';
-import { DIRS, DIR_H, DIR_LEN, lengthOf, nearestDir, profile, resample, route, smoothLine, turnTo } from './lib/roadPlanner.js';
+import { DIRS, DIR_H, DIR_LEN, lengthOf, nearestDir, profile, resample, route, smoothLine, turnTo, sharpBends } from './lib/roadPlanner.js';
 
 const arg = (k) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || '').split('=')[1];
 const SALT = 7;
@@ -850,18 +853,11 @@ async function write(m, file) {
   const rows = (row, y) => pack(row.map(([x, z], i) => [x, y[i], z]));
   const links = m.links.map((l, id) => {
     l.no = id;
-    const p = rows(l.row, l.y), line = new MapLine(unpack(p)), k = line.L / l.L, bends = [];
-    // bends under 230 m: what a car can take at 2.2 m/s2 of sideways push, in tens
-    let run = null;
-    for (let s = 0; s <= line.L; s += 2) {
-      const q = line.pk[(s - line.sStart) / 2], sharp = Math.abs(q) > 1 / 230;
-      if (sharp && run && Math.sign(q) === run.sign && s - run.s1 <= 40) { run.s1 = s; run.k = Math.max(run.k, Math.abs(q)); }
-      else if (sharp) bends.push((run = { s0: s, s1: s, sign: Math.sign(q), k: Math.abs(q) }));
-    }
+    const p = rows(l.row, l.y), line = new MapLine(unpack(p)), k = line.L / l.L;
     const out = { id, a: nameOf.get(l.a), b: nameOf.get(l.b), cls: l.cls, ...(l.pass && { pass: true }) };
     const t = l.held.find((h) => h.v.terrace);
     if (t) out.terrace = [r1(t.s0 * k + 25), r1(t.s1 * k - 25)] // (the bends begin a place earlier);
-    out.bends = bends.map((b) => ({ s0: b.s0, s1: b.s1, kmh: Math.max(30, Math.floor((Math.sqrt(2.2 / b.k) * 3.6) / 10) * 10), sign: b.sign }));
+    out.bends = sharpBends(line);
     out.p = p;
     return out;
   });
@@ -883,7 +879,35 @@ async function write(m, file) {
   };
   map.viewpoints = viewpoints(map, makeLand({ salt: map.salt, rare: map.rare, valley: map.motorways[0].pts }), map.links.map((l) => new MapLine(unpack(l.p))), { half: BAY_HALF });
   say(`${map.viewpoints.length} viewpoints, a lay-by at ${map.viewpoints.filter((v) => v.bay).map((v) => `link ${v.link}, ${v.s} m`).join('; ')}`);
+  Object.assign(map, await ways(map));
+  await sights(map);
   return save(map, file);
+}
+
+/** { hops, gates }: tools/lib/guideWays.js, each part on a thread of its own (none changes another). */
+async function ways(map) {
+  const jobs = [{ stops: [] }, ...map.stops.map((s) => ({ hops: false, stops: [s.id] }))], out = [];
+  let next = 0;
+  const one = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      out[i] = await new Promise((ok, no) => {
+        const w = new Worker(new URL('./lib/guideWaysWorker.js', import.meta.url), { workerData: { map, only: jobs[i] } });
+        w.once('message', ok);
+        w.once('error', no);
+      });
+      out[i].said.forEach((t) => say(t));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, Math.max(1, availableParallelism() - 2)) }, one));
+  return { hops: out[0].hops, gates: out.slice(1).flatMap((o) => o.gates) };
+}
+
+/** The lakes, turbines and terraces along the guideway: tools/lib/guideSights.js. */
+async function sights(map) {
+  map.sights = (await import('./lib/guideSights.js')).guideSights(map);
+  const n = (k) => map.sights.filter((v) => v.kind === k).length;
+  say(`${map.sights.length} sights along the guideway: ${n('sails')} lakes, ${n('turbines')} rows of turbines, ${n('terraces')} terraces`);
 }
 
 function save(map, file) {
@@ -898,6 +922,11 @@ if (process.argv.includes('--views')) {
   const map = JSON.parse(readFileSync(FILE, 'utf8')), { unpack, MapLine } = await import('../src/farMap.js');
   map.viewpoints = viewpoints(map, makeLand({ salt: map.salt, rare: map.rare, valley: map.motorways[0].pts }), map.links.map((l) => new MapLine(unpack(l.p))), { half: BAY_HALF });
   console.log(`${map.viewpoints.length} viewpoints, a lay-by at ${map.viewpoints.filter((v) => v.bay).map((v) => `link ${v.link}, ${v.s} m`).join('; ')}`);
+  save(map, FILE);
+} else if (process.argv.includes('--ways')) {
+  const map = JSON.parse(readFileSync(FILE, 'utf8'));
+  Object.assign(map, await ways(map));
+  await sights(map);
   save(map, FILE);
 } else if (process.argv.includes('--same')) {
   const text = await write(plan(JSON.parse(readFileSync('src/farMap.json', 'utf8')).salt), null);

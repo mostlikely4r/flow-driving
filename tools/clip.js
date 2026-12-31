@@ -70,13 +70,13 @@ try {
   const settings = {
     ...(overlay === 'map' ? { overlay: 'off', laneMap: 2, laneMapSpan: 1000 } : { overlay }),
     adaptiveCruise: true, // so your car follows instead of rear-ending
-    ...((name === 'drive' || flags.far) && !flags.high && { seed: 7 }),
+    ...((name === 'drive' || flags.far) && !flags.high && !flags.guide && { seed: 7 }),
     ...(flags.tod && { timeOfDay: flags.tod }),
     ...(flags.rain && { rain: true }),
     ...(flags.density && { trafficDensity: +flags.density }),
   };
   await page.evaluateOnNewDocument((s) => localStorage.setItem('snelweg.settings.v1', JSON.stringify(s)), settings);
-  await page.goto(`${url}?dev${flags.high ? '&tunnel=far&high=1' : flags.guide ? '&guide=1' : flags.far ? '&tunnel=exit' : name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(`${url}?dev${flags.high ? '&tunnel=far' : flags.guide ? '&guide=1' : flags.far ? '&tunnel=exit' : name === 'drive' ? '' : `&scenario=${encodeURIComponent(name)}`}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.__game, { timeout: 30000 });
   await sleep(2000);
   await page.waitForFunction(() => window.__game?.ready, { timeout: 60000 });
