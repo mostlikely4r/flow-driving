@@ -18,7 +18,7 @@ import { CrashView } from './crashView.js';
 import { TrafficView } from './trafficView.js';
 import { drawRings } from './roundaboutView.js';
 import { NroadScenery } from './nroadScenery.js';
-import { GuidewayView } from './guidewayView.js';
+import { GuidewayView, drawChains } from './guidewayView.js';
 import { rideHud } from './ride.js';
 import { topAt, bankAt } from './guideway.js';
 import { Rails, RailTraffic, bindRails, heard as trainHeard, plannedKind } from './rail.js';
@@ -1457,6 +1457,8 @@ function shiftViews(sh) {
   const { dx, dz } = sh;
   if (guidewayView) guidewayView.shift(dx, dz);
   if (nroads) nroads.shift(dx, dz);
+  // (F-89 D: the cars on the guideway sit in s along the track's lines, which the shift moved with
+  // your car; `drawChains` poses them afresh each frame, so they need nothing here)
   // wheels: keep their last place with the car, so no leap is read as a roll
   const moveWheels = (vis) => {
     if (!vis) return;
@@ -1658,6 +1660,8 @@ function frame(now) {
   const sMain = motorwayS(sim); // (F-31: on an N-road, the junction you left by)
   view.update(allTraffic, sMain, camWorld, night, time, (v) => {
     scenery.drawConvoys(v, night, camWorld, TrafficView.pose, TrafficView.glowPart, inMirrorRange);
+    // F-89 D.7: the cars on the guideway's track, in the same batches
+    drawChains(v, sim.net, night, camWorld, time, TrafficView.pose, TrafficView.glowPart, inMirrorRange);
     // F-31 5.4: the roundabouts' cars, in the same batches
     drawRings(v, sim.rings, sim.net, player, camWorld, night, time);
   });

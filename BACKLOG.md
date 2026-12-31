@@ -1928,7 +1928,10 @@ N-road (one in three to the motorway), the lay-by and the bot riding along; `gui
 Built 2026-12-31, build C (Q-82): the view of the guideway and the far land around it (`src/guidewayView.js`), the `#ride` bar
 with states a–h and beeps, a shift moving the view in one frame, the lay-by's asphalt and P sign, the "Start on the guideway"
 button, and `npm run guideshots` checking C1–C6. Stopped for the user to try (P-39).
-Builds D and E remain.
+Built 2026-12-31, build D (Q-83): the cars on the guideway in chains of at most six (`src/chains.js`), the following
+rule, joins and who comes and leaves, drawn in the traffic's far bodies, `· N cars` on the ride bar and `guidetest`
+part D over 60 minutes a seed; D4's count per 10 minutes is short in some windows (a plan decision is pending).
+Stopped for the user to try (P-40). Build E remains.
 
 ## F-90 · The real A12 as a yardstick
 - status: idea

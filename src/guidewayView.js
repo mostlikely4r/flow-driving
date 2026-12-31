@@ -11,6 +11,7 @@ import { N_FIELD_Y, N_FIELD_OUT, NY } from './nroad.js';
 import { directionTex } from './nroadScenery.js';
 import { hash01, mulberry32, clamp, wrapAngle, smooth01 } from './util.js';
 import { ROAD_STEP } from './road.js';
+import { carPose, carIndicator, CHAIN_BODIES } from './chains.js';
 
 const CHUNK = 200;
 const AHEAD = 1700, BEHIND = 500;
@@ -966,3 +967,46 @@ export class GuidewayView {
   }
 }
 
+
+// ------------------------------------------------------------------ F-89 D.7: the chain cars
+// Drawn as `Convoys.draw` does it: into the traffic's own instanced batches, in the far body, with
+// the bank and slope your car has. One scratch visual per body, reused for every car of that body.
+const chainVis = new Map();
+function chainVisFor(view, variant) {
+  let vis = chainVis.get(variant);
+  if (!vis) {
+    vis = view.inst.add({ variant }, { color: 0xffffff, low: false, tint: false, lights: 'std' }, () => 0.5);
+    view.inst.wear(vis, true); // (the guideway is the promised world's, and so are its cars)
+    chainVis.set(variant, vis);
+  }
+  return vis;
+}
+
+/** F-89 D.7: the cars of the ride's chain, before the batches close (the extra pass of TrafficView.update). */
+export function drawChains(view, net, night, cam, time, poseFn, glowFn, mirrorFn) {
+  const ride = net && net.ride && !net.ride.done ? net.ride : null;
+  const ch = ride && ride.chains;
+  if (!ch || !view.inst) return;
+  const cars = ch.cars;
+  let drawn = 0;
+  for (const car of cars) {
+    const q = carPose(car);
+    const far = Math.hypot(q.x - ride.p.x, q.z - ride.p.z);
+    const ds = ch.offsetOf(car); // (ahead positive; a car on another arm counts as ahead)
+    if (far > 1700 || ds < -600) continue; // (the track is drawn 1,700 m ahead and 500 m behind)
+    const vis = chainVisFor(view, car.variant);
+    vis.colors.paint.setHex(car.color);
+    poseFn(vis, q.x, q.z, q.yaw, q.pitch, q.roll, q.y);
+    vis.wheels.roll.set(((car.odo % 4096) + 4096) % 4096, 0, car.v / 60);
+    const ind = carIndicator(car);
+    const on = (time + (car.id % 7) * 0.09) % 0.72 < 0.38; // (blinks as the other cars do)
+    const indL = ind === -1 && on, indR = ind === 1 && on;
+    const brake = car.a < -0.8;
+    view.inst.write(vis, night, brake, indL, indR, mirrorFn(ds));
+    if (Math.abs(ds) < 1500) {
+      glowFn(view.glow, vis.front, vis.emFront, cam, { night, brake, indL, indR, head: true, lights: 'std' }, 1, q.y);
+    }
+    drawn++;
+  }
+  view.chainsDrawn = drawn; // for a check or a profile
+}

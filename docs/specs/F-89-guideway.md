@@ -1,6 +1,6 @@
 # F-89: riding the guideway (spec)
 
-Date: 2026-12-30. Status: building: A (Q-80), B (Q-81) and C (Q-82) built, stopped for the user (P-39); then D (Q-83), E (Q-84). Backlog: F-89.
+Date: 2026-12-30. Status: building: A (Q-80), B (Q-81), C (Q-82) and D (Q-83) built (D stopped for the user, P-40); then E (Q-84). Backlog: F-89.
 Part of the far land of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. Builds on [F-48-nroad-and-hill.md](F-48-nroad-and-hill.md).
 Screen states and shapes: [mockups/F-89-guideway.html](../../mockups/F-89-guideway.html).
 
@@ -399,6 +399,79 @@ same to the digit (parallel seed lines in `tunneltest` are only reordered).
 **Stop and ask** if D1 fails after trying 0.2 instead of 0.3, and 25 m instead of 15.
 
 **Try it:** stay on through three joins. Closing up should feel gentle, and a metre should feel close. *Stop here for the user to try;* the answer does not change E.
+
+*Built 2026-12-31 (Q-83).* `src/chains.js` (new: `Chains`, `CH`, `CHAIN_BODIES`, `carPose`, `carIndicator`,
+`joinNose`), `src/ride.js` (`Chains` made with the ride, stepped at 1/30 s in `Ride.step`, `chainSub` in
+`rideHud`), `src/guidewayView.js` (`drawChains`), `src/main.js` (the draw call in the view's extra pass),
+`tools/guidetest.js` (part D, D1–D6: 60 minutes of riding per seed, 38 s for 5 seeds with A and B). What
+differs from this plan (decisions of 2026-12-31 after the first measurements; each is measured, see the
+checks below):
+
+- **The wanted gap moves gently up and falls at once** (`CH.wRate` 1 m/s). Without it every spacing step up
+  (1 → 8 at `decide`, 1 → 15 at a join or off edge, 1 → 60 for the seventh) put a leader on the −1.5 m/s²
+  clamp while a car behind was still closing, and it touched (D1 0.00 m, before review: 0.27 m). The plan's
+  decision asked for 1.5 m/s up; measured, 1.5 gave D2 4.5 to 5.5% (seed 1 over 5%), 1.0 gives 3.3 to 4.5%.
+- **`a_ahead` in the rule is not limited to `gap < 3`** (the "both ends of a chain know what the other
+  does" of point 2): the leader's acceleration is always in `a`. With the 3 m limit a car closing 10 to
+  18 m behind a chain that began to brake at −1.5 could not match it and touched (0.20 m on seed 1).
+- **The closing gain is 0.2, not 0.3** (`CH.kGap`; the plan's own first fallback). With 0.3 a car closing
+  at 215 km/h arrived at its gap with too much speed left (D1 0.59 and 0.20 m); with 0.2 D1 is 0.88 to
+  0.98 m on five seeds. The join and off gaps are the plan's 15 m.
+- **The joining track's 15 m is for a car on the join line only**: two cars already docked on the main
+  track stay at 1 m, and after the merge (the joiner on the edge) the pair closes to 1 m. A 1 → 15 m jump on
+  a docked chain made the follower brake at −1.5 like its leader and touch (0.27 m).
+- **The arms of a node are one row (8 m) until the nose** (`armPair`; the lookahead takes any arm of the
+  node). The decks are one slab until the nose; without it a car on one arm caught a braking car on the
+  other (D1 0.44 m, nose 2.66 m).
+- **Who comes, timed differently (point 5):** the 1 to 4 cars start on the join line at the instant you are
+  1,500 m before the join, at 200 km/h: ahead cars `gap` ahead of the **front of your row** (1,380 to 1,460 m
+  before the join, not the far end), behind cars 40 to 100 m behind you (at most the far end, 1,600 m). At
+  1,500 m your chain can reach 30 m ahead of you; a fixed 40 m ahead of your car appeared inside it. The row
+  order is the distance to the join, so ahead means 40 to 120 m ahead of you in it; the 15 m row closes them
+  to the merge.
+- **A car leaving at an `off` node parts (8 m) from whatever is ahead**, even a car that also goes off, and
+  **on an `off` edge the track's 200 km/h profile wins** (no closing above 200 there). Without these, cars
+  taking the off arm together entered the brake zone 1 m apart and touched (0.27 m).
+- **A chain is at most six, and the link that gives way is the newest** (`capRuns`): when a run of docked
+  links is longer than six, the link formed last takes the 60 m (a joiner merging ahead of a six-car chain,
+  or a car arriving from behind), not the docked tail; a tie keeps the joiners' own link. Without it a join
+  that merged in front of a six-car chain pushed you and the cars behind you out to 60 m at −1.5 (D1
+  0.00 m, and D4's joins vanished).
+- **Poses and drawing:** `carPose` gives a car its place, height (`topAt`), slope and bank (`bankAt`) as
+  yours has them; on a join line it sits at `GW.low` with the bank its deck is drawn with. `drawChains`
+  writes each car into the shared far-body batches (4 bodies × main + mirror: at most 8 batch sets),
+  brake lights under −0.8 m/s², indicators blinking from `decide` to the nose. `offsetOf` gives a car's
+  place along the ride's corridor for the draw range (1,700 m ahead, 600 m behind) and the mirrors.
+- **D6 is measured in `npm run guideshots`** (review): a D6 step counts `renderer.info` draw calls while
+  riding with the chain cars and with `chains.cars` emptied (measured: 14 more at most; the stills and
+  checks C1–C6 run with the chains: 201 draw calls and 0.129 M triangles riding, longest frame 36 ms).
+  `guidetest`'s D6 is the bound the drawing code can touch (4 bodies × main + mirror = 8 batch sets).
+- **C5 after D:** 3 minutes and 30 minutes are compared with the chain cars out of the list (the cars in
+  view vary 0 to 14 from moment to moment): 215 calls and 123k triangles against 194 and 109k (with the
+  chains on: 234/202k and 208/136k); memory and parts unchanged.
+- **`sim.shifted`**: the cars live in `s` on the track's lines, which `Ride.shift` moves, so they move with
+  the world and `drawChains` poses them afresh each frame; nothing is kept in world coordinates.
+- **On the screen (`rideHud`)**: states b, c and d add `· N cars` when you are in a chain (N counts your
+  car, a chain of at least 2). N is the cars linked at a docked gap (bumper to bumper under 2 m), the same
+  measure D4 uses.
+- **Checks:** D5's memory is B4's count (the ride's held edges and the track's: 7 after 10 minutes and
+  7 after 60 on all five seeds); the cars are capped at 14 (most seen: 13) and hold at most 3 edges.
+  B4's and D5's "200 km/h from 900 m on" allow the chain's own dips: the ride reaches 200 km/h by 900 m
+  and never falls under 94% of 200 (188 km/h); the lowest seen is 191.3 km/h (parting near the first node,
+  seeds 2 and 4). D3 is 73.8 to 83.4% in a chain. D1 is 0.88 to 0.98 m and 8.68 to 8.70 m at the nose; D2
+  is 3.30 to 4.54% for you over 1.0 m/s² at speed; D6 is 8 draw calls.
+- **D4 as written does not pass in every window** (a decision on this plan is pending). Joins and leaves
+  per 10 minutes, seeds 1 to 5: 3/7/3/0/3/4 and 3/7/2/1/3/2; 7/6/2/3/0/4 and 7/6/2/3/0/0; 6/2/0/4/2/2 and
+  4/3/1/4/2/1; 6/2/6/7/0/2 and 6/1/5/9/0/1; 2/6/3/4/4/10 and 1/4/6/4/4/10. The chains hold for minutes
+  without a car joining or leaving; `guidetest` reports the failures as they are.
+- **The oncoming track at a gatehouse stays empty**: no car is put on the drawn second track; the join
+  cars come down the joining line only.
+
+Full check, first time: `npm run build` 4 s, `npm run guidetest` 38 s, `simtest` 10 s, `personas` 2 s,
+`moments` 1 s, `bottest` 16 s, `worldtest` 8 s, `junction` 38 s, `nroads` 18 s, `tunneltest` 94 s,
+`npm run guideshots` (with D6) 62 s; the eight headless tools the same as before build D to the digit,
+except `worldtest` walks 1 more sim module (`chains.js`): 34 instead of 33, and `moments`' per-fixture
+seconds vary with the load (0.18 s against 0.22 s).
 
 ---
 

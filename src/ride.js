@@ -6,6 +6,7 @@ import { steerCurvature, pedalsFor } from './player.js';
 import { idmAcc, brakeTo } from './roundabout.js';
 import { roadAt } from './futureRoad.js';
 import { clamp, smooth01, wrapAngle } from './util.js';
+import { Chains } from './chains.js';
 
 /** F-89 B.5: the lay-by of an N-road from a gatehouse: its asphalt and where the car stands. */
 export const BAY = { a0: 90, a1: 310, t0: 130, t1: 270, move: 180, stop: 235, out: 5.3, hi: 7.0, taper: 40 };
@@ -139,7 +140,9 @@ export class Ride {
     this.homed = false;
     this.moved = false; // (put at the park once already)
     this.done = false;
+    this.acc = 0; // m/s²: what the chains' rule gave your car last
     this.prepare(this.edge);
+    this.chains = new Chains(this, edge, end); // F-89 D: the cars on the track, and your car with them
     net.events.push({ kind: 'guideway-on', seed: this.seed, k: this.edge.k });
   }
 
@@ -203,10 +206,9 @@ export class Ride {
     if (this.done) return;
     this.t += dt;
     const E = this.edge;
-    // speed toward speedAt, at most GW.acc
-    const dv = clamp(speedAt(E, this.s) - this.v, -GW.acc * dt, GW.acc * dt);
-    this.v = Math.max(0, this.v + dv);
-    const acc = dv / dt;
+    // F-89 D: the cars on the track and the rule at 1/30 s; it sets this.v and this.acc
+    this.chains.advance(dt);
+    const acc = this.acc;
     const ds = this.v * dt;
     this.s += ds;
     this.ridden += ds;
@@ -294,6 +296,12 @@ export class Ride {
   }
 }
 
+/** F-89 D.9: "· 4 cars" when you are in a chain (your car counted), or nothing alone. */
+function chainSub(ch) {
+  const n = ch ? ch.meChain : 1;
+  return n >= 2 ? ` · ${n} cars` : '';
+}
+
 /**
  * F-89 C.8: what the #ride bar shows now, from the sim alone and nothing else (no DOM, no world).
  * States a to h are the mockup's; null is no bar. `frac` fills the circle (0..1; f empties it with the count).
@@ -329,17 +337,18 @@ export function rideHud(net, p) {
     // still open: the circle fills up to the point where the choice is fixed
     const frac = clamp(r.s / (E.L - GW.decide), 0, 1);
     const km = `${(d / 1000).toFixed(1)} km`;
+    const cars = chainSub(r.chains);
     if (node.type === 'off') {
       const w = net.wayOff(node.arms.off), off = r.choice === 'off';
       return {
-        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${w.village}`, sub: `${w.num} · ${km}`,
+        state: off ? 'c' : 'b', frac, num: '', title: `Way off to ${w.village}`, sub: `${w.num} · ${km}${cars}`,
         ways: [{ label: 'Stay on', on: !off }, { label: 'Off ▶', on: off }],
       };
     }
     const lit = r.choice || node.main;
     const [pl, pr] = splitPlaces(node.seed);
     return {
-      state: 'd', frac, num: '', title: 'Track splits', sub: km,
+      state: 'd', frac, num: '', title: 'Track splits', sub: `${km}${cars}`,
       ways: [{ label: `◀ ${pl}`, on: lit === 'left' }, { label: `${pr} ▶`, on: lit === 'right' }],
     };
   }

@@ -12,16 +12,6 @@
 
 Strong: judged by eye and ear.
 
-## Q-83 · Riding the guideway, build D: the chains · build
-- state: in progress
-- who: cheap
-- after: Q-82
-- backlog: F-89
-- plan: docs/specs/F-89-guideway.md
-- added: 2026-12-30
-
-Cheap: the following rule is written out and was tried in a script; `guidetest` measures gaps and calm.
-
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
 - who: strong
@@ -263,6 +253,21 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-83 · Riding the guideway, build D: the chains · build
+- state: done
+- done: 2026-12-31
+- who: cheap
+- after: Q-82
+- backlog: F-89
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-30
+
+Built: the cars on the guideway and their chains of at most six (`src/chains.js`): the following rule at 1/30 s, joins,
+who comes and who leaves, the sixth-car limit, drawn in the traffic's far bodies, and `· N cars` on the ride bar;
+`npm run guidetest` part D measures D1–D6 over 60 minutes a seed (D1, D2, D3, D5, D6 pass on five seeds; D4's count per
+10 minutes is below 3 in some windows, a decision on the plan is pending) ([plan](docs/specs/F-89-guideway.md), build D).
+To try: P-40.
 
 ## Q-82 · Riding the guideway, build C: seeing it · build
 - state: done

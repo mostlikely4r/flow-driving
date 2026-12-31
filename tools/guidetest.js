@@ -15,6 +15,13 @@
 //  B6 you get it back: input at the count: yours; without: parked in the bay 5 minutes, one tap takes it;
 //  B7 home: 5 seeds, both sides: the way home meets the roundabout, then the bot drives onto the motorway;
 //  B8 on and off again: the bot with rides 'off', 20 minutes, 3 seeds: at least 2 rides, 0 collisions.
+// F-89 build D, the chains (60 minutes of riding per seed):
+//  D1 nobody touches: the smallest bumper gap is 0.6 m or more, also at joins; 5 m or more at the nose between cars that part;
+//  D2 it is calm: nobody over 1.51 m/s²; your own over 1.0 for less than 5% of the time at speed;
+//  D3 you really ride in chains: 40 to 85% of the ride within 1.5 m of another car;
+//  D4 they come and go: per 10 minutes at least 3 cars join and 3 leave your chain;
+//  D5 endless: B4 again with the chains (never off, 200 from 900 m on, flat memory, shifts);
+//  D6 budget: at most 20 draw calls more than C (the four far bodies, main and mirror sets).
 // Usage: node tools/guidetest.js [--seeds=1,2,3,4,5]
 import { spawn } from 'node:child_process';
 import { Guideway, GW, walk, noseS, topAt, speedAt, bankAt, joinPose, defaultArm } from '../src/guideway.js';
@@ -30,6 +37,8 @@ import { Perception } from '../src/perception.js';
 import { BotDriver } from '../src/botDriver.js';
 import { inFarLand } from '../src/tunnel.js';
 import { bayOuter, BAY } from '../src/ride.js';
+import { CH, CHAIN_BODIES, carPose } from '../src/chains.js';
+import { VARIANTS } from '../src/variants.js';
 
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `=${d}`).split('=')[1];
 const SEEDS = arg('seeds', '1,2,3,4,5').split(',').map(Number);
@@ -79,6 +88,12 @@ const check = (ok, what) => {
 };
 
 const EPS = 1e-6;
+// F-89 D: with the cars on the track the ride reaches 200 km/h by 900 m and stays there, except
+// while you follow a car or part from one: your car then dips a little under 200 (measured: 0.5 km/h
+// holding a gap, up to 9 km/h while parting to 8 m at 1 m/s). B4 and D5 check both: it reached 200
+// km/h by 900 m, and never fell more than 6% under it (B4_FLOOR).
+const B4_SLOW = 0.2;
+const B4_FLOOR = 0.94;
 
 /** Every GwEdge reachable from an edge (what Guideway.shift walks, and A6 counts). */
 function reachableFrom(root) {
@@ -487,7 +502,7 @@ for (const kmh of [40, 80, 120]) {
   placeAtGate(sim, { sg: 1 });
   const park = net.park();
   check(!!park, at('B4: no park'));
-  let maxD = 0, slow = 0, off = 0, shifted = 0, first = null, rode = 0, mem10 = null, mem2 = null;
+  let maxD = 0, slow = 0, off = 0, shifted = 0, first = null, rode = 0, mem10 = null, mem2 = null, got200 = false;
   const mem = () => {
     const r = net.ride;
     return reachableFrom(r.gw.first).length + reachableFrom(r.gw.cur).length + net.live.size + net.nodes.size + net.quiet.vehicles.length + r.ways.length;
@@ -507,14 +522,17 @@ for (const kmh of [40, 80, 120]) {
     if (sim.shifted) shifted++;
     const d = Math.hypot(p.x - park.x, p.z - park.z);
     if (d > maxD) maxD = d;
-    if (net.ride.edge.k === 0 && net.ride.s > 900 && p.v < GW.v - 0.05) slow++;
+    if (net.ride.edge.k === 0 && net.ride.s > 900) {
+      if (p.v >= GW.v - B4_SLOW) got200 = true;
+      if (p.v < GW.v * B4_FLOOR) slow++;
+    }
     // (what is held at the same point of the ride: the most over four minutes, at 10 min and at 2 h)
     const m = mem();
     if (i >= 60 * 480 && i < 60 * 720) mem10 = Math.max(mem10 ?? 0, m);
     if (i >= N2 - 60 * 240) mem2 = Math.max(mem2 ?? 0, m);
   }
   check(off === 0 && rode >= N2 - 60 * 40, at(`B4: off after ${rode} of ${N2} frames (${off})`));
-  check(slow === 0, at(`B4: ${slow} frames under 200 km/h after 900 m`));
+  check(got200 && slow === 0, at(`B4: 200 km/h by 900 m ${got200}, ${slow} frames under 94% of it`));
   check(maxD <= 26000, at(`B4: ${(maxD / 1000).toFixed(1)} km from the park`));
   check(shifted >= 10, at(`B4: only ${shifted} shifts in 2 hours`));
   check(mem10 != null && mem2 != null && mem2 <= mem10 * 1.1 + 0.5, at(`B4: memory ${mem10} after 10 min, ${mem2} after 2 hours`));
@@ -757,6 +775,140 @@ if (seed <= 3) {
   p.emit = emit;
   check(crashes === 0, at(`B8: ${crashes} collisions with the bot on and off the track`));
   json.b8 = { rides: net.rides, crashes };
+}
+
+// ================================================================== D: the chains (F-89 build D)
+{
+  const sim = makeSim();
+  const p = sim.player, net = sim.net;
+  placeAtGate(sim, { sg: 1 });
+  const dt = 1 / 60;
+  let started = false;
+  for (let i = 0; i < 60 * 60 && !started; i++) {
+    stepSim(sim, dt, NO);
+    started = !!net.ride;
+  }
+  check(started, at('D: no ride after the gatehouse'));
+  const ride = net.ride;
+  check(!!ride && !!ride.chains, at('D: the ride has no chains'));
+  const ch = ride && ride.chains;
+  const N = 60 * 60 * 60; // 60 minutes
+  const rectGap = (ax, az, ayaw, alen, awid, bx, bz, byaw, blen, bwid) => {
+    // (nearly parallel cars: the other's box in this car's frame)
+    const fx = Math.sin(ayaw), fz = Math.cos(ayaw), rx = -Math.cos(ayaw), rz = Math.sin(ayaw);
+    const dx = bx - ax, dz = bz - az;
+    const along = Math.abs(dx * fx + dz * fz), side = Math.abs(dx * rx + dz * rz);
+    return Math.hypot(Math.max(0, along - (alen + blen) / 2), Math.max(0, side - (awid + bwid) / 2));
+  };
+  const W = 6, joins = new Array(W).fill(0), leaves = new Array(W).fill(0);
+  let minGap = Infinity, minGapAt = '', minNose = Infinity, minNoseAt = '';
+  let maxA = 0, maxAat = '';
+  let myHigh = 0, myAtSpeed = 0, onFrames = 0, nearFrames = 0;
+  let mem10 = 0, mem60 = 0, gone = false, k0slow = 0, minK0 = Infinity, shifts = 0, maxD = 0, got200 = false;
+  const park = net.park();
+  let prevSet = new Set();
+  // D5: B4's count (what the ride and the track hold; the cars are capped at 14, checked below)
+  const mem = () => reachableFrom(ride.gw.first).length + reachableFrom(ride.gw.cur).length + net.live.size + net.nodes.size + net.quiet.vehicles.length + ride.ways.length;
+  let maxCars = 0;
+  for (let i = 0; i < N; i++) {
+    stepSim(sim, dt, NO);
+    if (!net.ride || net.ride !== ride || ride.done) {
+      gone = true;
+      break;
+    }
+    onFrames++;
+    if (sim.shifted) shifts++;
+    // every vehicle on the track: you and the cars
+    const ents = [{ x: p.x, z: p.z, yaw: p.yaw, len: p.len, wid: p.width, s: ride.s, edge: ride.edge, a: ch.me.a, me: true }];
+    for (const c of ch.cars) {
+      const q = carPose(c);
+      ents.push({ x: q.x, z: q.z, yaw: q.yaw, len: c.len, wid: VARIANTS[c.variant].width, s: c.s, edge: c.edge, join: c.join, a: c.a, car: c });
+    }
+    // D1: bumper gaps between every two vehicles that are near each other
+    for (let a = 0; a < ents.length; a++) {
+      for (let b = a + 1; b < ents.length; b++) {
+        const A = ents[a], B = ents[b];
+        if (Math.hypot(A.x - B.x, A.z - B.z) > 40) continue;
+        const g = rectGap(A.x, A.z, A.yaw, A.len, A.wid, B.x, B.z, B.yaw, B.len, B.wid);
+        if (g < minGap) {
+          minGap = g;
+          minGapAt = `frame ${i}, ${A.me ? 'you' : 'car ' + A.car.id} and ${B.me ? 'you' : 'car ' + B.car.id}`;
+        }
+        // ... and at the nose of a node between two cars that took different arms of it
+        if (A.edge && B.edge && A.edge !== B.edge && A.edge.from && A.edge.from === B.edge.from) {
+          const node = A.edge.from;
+          const nose = noseS(node);
+          if (Math.abs(A.s - nose) <= 1.5 || Math.abs(B.s - nose) <= 1.5) {
+            if (g < minNose) {
+              minNose = g;
+              minNoseAt = `frame ${i}, node k ${node.k}, ${A.me ? 'you' : 'car ' + A.car.id} and ${B.me ? 'you' : 'car ' + B.car.id}`;
+            }
+          }
+        }
+      }
+    }
+    // D2: no acceleration over 1.51 m/s²; your own over 1.0 while at speed
+    for (const e of ents) {
+      const m = Math.abs(e.a);
+      if (m > maxA) {
+        maxA = m;
+        maxAat = `frame ${i}, ${e.me ? 'you' : 'car ' + e.car.id}`;
+      }
+    }
+    maxCars = Math.max(maxCars, ch.cars.length);
+    if (p.v > 0.9 * GW.v) {
+      myAtSpeed++;
+      if (Math.abs(ch.me.a) > 1.0) myHigh++;
+    }
+    // D3: within 1.5 m of another car
+    if (ch.myGap <= 1.5) nearFrames++;
+    // D4: cars joining and leaving your chain, per 10 minutes
+    const cur = new Set();
+    for (const c of ch.cars) if (c.linked) cur.add(c.id);
+    const w = Math.min(W - 1, Math.floor(i / (60 * 60 * 10)));
+    for (const id of cur) if (!prevSet.has(id)) joins[w]++;
+    for (const id of prevSet) if (!cur.has(id)) leaves[w]++;
+    prevSet = cur;
+    // D5: endless as B4
+    const r = ride;
+    if (r.edge.k === 0 && r.s > 900) {
+      if (p.v < minK0) minK0 = p.v;
+      if (p.v >= GW.v - B4_SLOW) got200 = true;
+      if (p.v < GW.v * B4_FLOOR) k0slow++;
+    }
+    if (park) maxD = Math.max(maxD, Math.hypot(p.x - park.x, p.z - park.z));
+    if (i % 30 === 0) {
+      const m = mem();
+      if (i >= 60 * 60 * 10 && i < 60 * 60 * 14) mem10 = Math.max(mem10, m);
+      if (i >= N - 60 * 60 * 4) mem60 = Math.max(mem60, m);
+    }
+  }
+  check(!gone && onFrames >= N - 60 * 30, at(`D5: the ride ended after ${onFrames} of ${N} frames`));
+  // D1
+  check(minGap >= 0.6, at(`D1: the smallest bumper gap was ${minGap.toFixed(2)} m (${minGapAt})`));
+  check(minNose >= 5, at(`D1: only ${minNose.toFixed(2)} m at the nose between cars that part (${minNoseAt})`));
+  // D2
+  check(maxA <= 1.51, at(`D2: an acceleration of ${maxA.toFixed(3)} m/s² (${maxAat})`));
+  const highShare = myAtSpeed ? myHigh / myAtSpeed : 0;
+  check(myAtSpeed > 0 && highShare < 0.05, at(`D2: your own over 1.0 m/s² for ${(highShare * 100).toFixed(1)}% of the time at speed`));
+  // D3
+  const share = nearFrames / onFrames;
+  check(share >= 0.4 && share <= 0.85, at(`D3: in a chain ${(share * 100).toFixed(1)}% of the ride (40 to 85%)`));
+  // D4
+  for (let w = 0; w < W; w++) check(joins[w] >= 3 && leaves[w] >= 3, at(`D4: in the ${w + 1}0 minutes ${joins[w]} joined and ${leaves[w]} left your chain`));
+  // D5
+  check(got200 && k0slow === 0, at(`D5: 200 km/h by 900 m ${got200}, ${k0slow} frames under 94% of it (lowest ${(minK0 * 3.6).toFixed(2)} km/h)`));
+  check(shifts >= 10, at(`D5: only ${shifts} shifts in an hour`));
+  check(!park || maxD <= 26000, at(`D5: ${(maxD / 1000).toFixed(1)} km from the park`));
+  check(mem60 <= mem10 * 1.1 + 0.5, at(`D5: memory ${mem10} at 10 min, ${mem60} at 60 min`));
+  check(maxCars <= 14, at(`D5: ${maxCars} cars were on the track at once`));
+  // D6: the renderer's draw calls are measured in `guideshots` (D6: with the chain cars and without
+  // them); here the most the chain drawing can touch: the four far bodies, each into the main set
+  // and the mirror set
+  const calls = CHAIN_BODIES.length * 2;
+  check(calls <= 20, at(`D6: the chains can touch ${calls} batch sets (at most 20)`));
+  json.d = { minGap, minNose, maxA, highShare, share, joins, leaves, k0slow, mem10, mem60, shifts, calls, maxCars };
+  console.log(`seed ${seed}: D min gap ${minGap.toFixed(2)} m (nose ${minNose.toFixed(2)} m), max a ${maxA.toFixed(2)} m/s², yours over 1.0 at speed ${(highShare * 100).toFixed(2)}%, in a chain ${(share * 100).toFixed(1)}%, joins ${joins.join('/')} leaves ${leaves.join('/')}, lowest ${(minK0 * 3.6).toFixed(2)} km/h, memory ${mem10} -> ${mem60} (cars <= ${maxCars}), ${shifts} shifts, ${calls} draw calls`);
 }
 
 console.log(`JSON ${JSON.stringify(json)}`);

@@ -3,6 +3,13 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-40 · The chains on the guideway
+- from: Q-83
+- plan: docs/specs/F-89-guideway.md
+- added: 2026-12-31
+
+`npm run dev`, menu, "Start on the guideway" (or `npm run dev -- --open "/?guide=1"` in dev). Let go and stay on through three joins. Closing up should feel gentle, and a metre should feel close.
+
 ## Passed
 
 ## P-38 · The hill you drive through

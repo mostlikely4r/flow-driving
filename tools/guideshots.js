@@ -6,6 +6,7 @@
 //  C4 a shift cannot be seen: two stills of one frame, at most 1% of pixels differ by more than 8;
 //  C5 budget: draw calls and triangles, flat memory after 3 and 30 minutes, no frame over 100 ms;
 //  C6 F9: the ride goes on, nothing falls away.
+//  D6 (F-89 build D): the draw calls the chain cars add while riding in a chain (at most 20).
 // Builds the working tree in a temp folder first. Needs Edge or Chrome.
 import puppeteer from 'puppeteer-core';
 import { mkdirSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -420,7 +421,7 @@ try {
   }
 
   // ================================================================ C5: budget
-  if (want('C5') || want('C6')) {
+  if (want('C5') || want('C6') || want('D6')) {
     if (want('C5')) console.log('C5 budget (riding: draw calls, triangles, frame time; flat after 3 and 30 minutes)');
     const page = await openGame();
     await rideTo(page, '!!r && r.s > 600', 6000);
@@ -456,31 +457,76 @@ try {
     check(perf.maxMs <= 100, `C5 longest frame while riding: ${perf.maxMs} ms (at most 100)`);
     // 3 minutes, then 30 minutes
     const measure = async () => page.evaluate(async () => {
-      const g = window.__game, info = g.renderer.info;
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      info.autoReset = false;
-      info.reset();
-      await new Promise((r) => requestAnimationFrame(r));
-      const calls = info.render.calls, tris = info.render.triangles;
-      info.autoReset = true;
-      info.reset();
-      const r = g.sim.net.ride;
-      return { calls, tris, geo: info.memory.geometries, tex: info.memory.textures, parts: g.guidewayView.parts.size, s: r ? Math.round(r.ridden) : -1, k: r ? r.edge.k : -1, far: g.tunnelView.far, asleep: g.sim.net.asleep, gates: g.guidewayView.gateInfoCache.size, pending: g.guidewayView.pending.size };
+      const g = window.__game, info = g.renderer.info, r = g.sim.net.ride, ch = r && r.chains;
+      await new Promise((r2) => requestAnimationFrame(() => requestAnimationFrame(r2)));
+      const one = async () => {
+        info.autoReset = false;
+        info.reset();
+        await new Promise((res) => requestAnimationFrame(res));
+        const out = { calls: info.render.calls, tris: info.render.triangles };
+        info.autoReset = true;
+        info.reset();
+        return out;
+      };
+      const all = await one();
+      // F-89 D: the chain's cars in view vary (0 to 14) from moment to moment: the world's own
+      // triangles and calls are measured with them out of the list, so 3 and 30 minutes compare
+      const saved = ch ? ch.cars.slice() : [];
+      if (ch) ch.cars.length = 0;
+      await new Promise((r2) => requestAnimationFrame(() => requestAnimationFrame(r2)));
+      const world = await one();
+      if (ch) ch.cars.push(...saved);
+      return { calls: all.calls, tris: all.tris, wcalls: world.calls, wtris: world.tris, cars: saved.length, geo: info.memory.geometries, tex: info.memory.textures, parts: g.guidewayView.parts.size, s: r ? Math.round(r.ridden) : -1, k: r ? r.edge.k : -1, far: g.tunnelView.far, asleep: g.sim.net.asleep, gates: g.guidewayView.gateInfoCache.size, pending: g.guidewayView.pending.size };
     });
     await page.evaluate(() => window.__game.fastRide(180));
     const m3 = await measure();
     await page.evaluate(() => window.__game.fastRide(1620));
     const m30 = await measure();
-    console.log(`    3 min: ${m3.calls} calls, ${(m3.tris / 1e3).toFixed(0)}k tris, ${m3.geo} geo, ${m3.tex} tex, ${m3.parts} parts, gates ${m3.gates}/${m3.pending} (s ${m3.s}, k ${m3.k}); 30 min: ${m30.calls} calls, ${(m30.tris / 1e3).toFixed(0)}k tris, ${m30.geo} geo, ${m30.tex} tex, ${m30.parts} parts, gates ${m30.gates}/${m30.pending} (s ${m30.s}, k ${m30.k})`);
+    console.log(`    3 min: ${m3.calls} calls, ${(m3.tris / 1e3).toFixed(0)}k tris (world ${m3.wcalls}/${(m3.wtris / 1e3).toFixed(0)}k, ${m3.cars} chain cars), ${m3.geo} geo, ${m3.tex} tex, ${m3.parts} parts, gates ${m3.gates}/${m3.pending} (s ${m3.s}, k ${m3.k}); 30 min: ${m30.calls} calls, ${(m30.tris / 1e3).toFixed(0)}k tris (world ${m30.wcalls}/${(m30.wtris / 1e3).toFixed(0)}k, ${m30.cars} chain cars), ${m30.geo} geo, ${m30.tex} tex, ${m30.parts} parts, gates ${m30.gates}/${m30.pending} (s ${m30.s}, k ${m30.k})`);
     const near = (a, b, tol) => Math.abs(a - b) <= Math.max(tol, Math.abs(b) * tol);
-    check(near(m30.calls, m3.calls, 0.15), `C5 draw calls after 30 min (${m30.calls}) like after 3 (${m3.calls})`);
-    check(near(m30.tris, m3.tris, 0.15), `C5 triangles after 30 min like after 3`);
+    check(near(m30.wcalls, m3.wcalls, 0.15), `C5 draw calls after 30 min (${m30.wcalls}, chain cars out) like after 3 (${m3.wcalls})`);
+    check(near(m30.wtris, m3.wtris, 0.15), `C5 triangles after 30 min (${(m30.wtris / 1e3).toFixed(0)}k, chain cars out) like after 3 (${(m3.wtris / 1e3).toFixed(0)}k)`);
     check(near(m30.geo, m3.geo, 0.1), `C5 geometries after 30 min (${m30.geo}) like after 3 (${m3.geo})`);
     check(near(m30.tex, m3.tex, 0.1), `C5 textures after 30 min (${m30.tex}) like after 3 (${m3.tex})`);
     check(m3.far && m30.far, `C10 the far land's light stays on while riding: far ${m3.far}/${m30.far}`);
     check(m3.asleep && m30.asleep, `C10 the motorway stays asleep while riding: ${m3.asleep}/${m30.asleep}`);
     check(m3.gates <= 4 && m30.gates <= 4 && m3.pending <= 4 && m30.pending <= 4, `C5 old gateways are let go: ${m3.gates}/${m30.gates} gate infos, ${m3.pending}/${m30.pending} pending`);
     if (page.errors.length) check(false, `C5 page errors: ${page.errors.slice(0, 3).join(' | ')}`);
+    }
+
+    // ================================================================ D6: the chains' draw calls (F-89 build D)
+    if (want('D6')) {
+      console.log('D6 budget (draw calls the chain cars add, while riding in a chain)');
+      const d6 = await page.evaluate(async () => {
+        const g = window.__game, info = g.renderer.info;
+        let r = g.sim.net.ride, ch = r && r.chains;
+        // (ride on until there is a car right behind or ahead of you)
+        for (let i = 0; i < 600 && (!ch || ch.meChain < 2 || !ch.cars.some((c) => { const d = ch.offsetOf(c); return d > -300 && d < 20; })); i++) {
+          g.fastRide(0.5);
+          r = g.sim.net.ride;
+          ch = r && r.chains;
+        }
+        const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        info.autoReset = false;
+        await frame();
+        info.reset();
+        await new Promise((res) => requestAnimationFrame(res));
+        const withCars = info.render.calls;
+        const saved = ch ? ch.cars.slice() : [];
+        if (ch) ch.cars.length = 0; // (drawChains draws no car without the list)
+        await frame();
+        info.reset();
+        await new Promise((res) => requestAnimationFrame(res));
+        const without = info.render.calls;
+        if (ch) ch.cars.push(...saved);
+        info.autoReset = true;
+        info.reset();
+        return { withCars, without, cars: saved.length, drawn: saved.filter((c) => { const d = ch.offsetOf(c); return d > -600 && d < 1700; }).length, variants: [...new Set(saved.map((c) => c.variant))], chain: ch ? ch.meChain : 0 };
+      });
+      const delta = d6.withCars - d6.without;
+      console.log(`    chain of ${d6.chain}, ${d6.cars} cars on the track (${d6.drawn} in draw range, bodies ${d6.variants.join(', ')}): ${d6.withCars} draw calls with them, ${d6.without} without`);
+      check(delta <= 20, `D6 draw calls the chains add: ${delta} (at most 20)`);
+      if (page.errors.length) check(false, `D6 page errors: ${page.errors.slice(0, 3).join(' | ')}`);
     }
 
     // ================================================================ C6: F9
