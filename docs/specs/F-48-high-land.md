@@ -1,6 +1,6 @@
 # F-48: the high land, one map for the far land (spec)
 
-Date: 2026-12-31. Status: building; A, B and C built (Q-93 to Q-95), D to F to come (Q-96 to Q-98), all `strong` (the user's choice). Backlog: F-48.
+Date: 2026-12-31. Status: A to E built (Q-93 to Q-97); F (Q-98) is replaced by [F-48-large-buildings.md](F-48-large-buildings.md). Backlog: F-48.
 Part of [F-48-tunnel.md](F-48-tunnel.md); its "Rules for all slices" hold here too. It replaces build D (Q-92) of
 [F-48-far-skies-and-hills.md](F-48-far-skies-and-hills.md) and these decisions in it: "roads stay on level ground", "hills of 30 to 60 m" and look-outs of 5 to 8 m.
 Later items on the same map: F-92 (guideway stations) and F-93 (the guideway along the motorway).
@@ -288,32 +288,10 @@ the bends tight enough? Is the pass a treat or a chore? Demo clip: `high-road`.
 
 ---
 
-## Build F: large buildings and valley life (Q-98)
+## Build F: large buildings and valley life (Q-98) · *replaced 2027-01-01*
 
-New: `src/farGiants.js` (view), shapes shared with `src/futureHill.js` and `src/landmarkScenery.js`. The sites are in the map since A.
-
-1. **Sites** (made in A, before the roads): 14 to 18 on the map, each with a place, a turn, a kind, a size and how a road meets it.
-   - **Kinds:** a *box* (factory, 120 to 240 m long, 25 to 45 m high), a *pyramid* (rough overgrown terraces with a glass spine, 90 to 150 m), a *half cone* leaning on a slope (terraces on its round side), a *cylinder tower* (30 to 45 m wide, 90 to 160 m high).
-     Our own shapes, in the spirit of the pictures the user shared earlier, never copies.
-   - **Where:** a third in valleys, a third on slopes, a third on tops or shoulders. At least one in sight from every viewpoint.
-   - **Roads:** at five of them a road goes **under**: an N-road or guideway through an opening kept free by a joining piece (N-road 14 m wide and 6 m high, guideway 9 by 6). At six a road bends **round** at 60 to 150 m; for the kilometre before, it heads for the building. The rest only stand far off.
-2. **Near ones in detail** (those a road meets): terraces with plants, awnings and people's things as in the terrace hill; factories with loading doors, a name and lit bays, after `distributionCentre` in `src/scenery.js`. Within 900 m; beyond that their simple shape.
-3. **Far ones simply:** at most 400 triangles, right in outline and colour to 12 km through the haze.
-4. **At night:** lamps along walls and doors as at the distribution centres, windows in warm rows that differ per floor, a red light on what stands over 100 m. From afar the lights stay as points in the glow system. At dusk they come on one after another over a few minutes.
-5. **Going through one** closes in light and sound as in the terrace hill (`insideHill`).
-6. **Valley mist** (*extra*) on grey mornings, thin at night: a layer below about 25 m over the valley floor, thick in the valleys, by height and distance in the haze of land, trees, pillars and buildings. Never within 80 m of you, never over a car. From a top the hills stand out of it like islands.
-7. **Lit windows** (*extra*) in farms and villages from dusk on: one to three warm lights a house, at most 150 points in sight; a third go out late.
-
-| # | Requirement | Check |
-|---|---|---|
-| F1 | Roads and buildings keep clear | `maptest`: openings free, nothing else within 20 m of a road |
-| F2 | They stand on the land | no corner in the air or more than 6 m in the slope but where the kind asks for it |
-| F3 | They look right | stills of each kind at 200 m, 1 km and 5 km, by day, at dusk, at night and in the grey |
-| F4 | No jump from simple to detailed | a clip approaching each kind |
-| F5 | Budget | D3 and E6 still hold, with the nearest building in view |
-| F6 | Readable | a braking car at 60 and 120 m in the mist |
-
-**Try it** (play item, does not block): one lap at night, then an N-road under a building at dusk, then the viewpoint on a grey morning. Do the buildings give the roads somewhere to go? Demo clip: `high-giants`.
+Not built as written here. The user wanted to know first what would stand where, and showed pictures of what they meant. The new plan is [F-48-large-buildings.md](F-48-large-buildings.md): 31 places, in four builds (Q-100 to Q-103).
+The sites that build A put in the map stay as what the roads were planned round.
 
 ---
 

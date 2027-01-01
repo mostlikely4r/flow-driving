@@ -11,15 +11,44 @@
 
 Strong: the map planner. At gates 1 and 6 the `on` and `off` ramps of the gateway cross each other at grade (about 830 m and 130 m from the gatehouse): `tools/lib/guideWays.js` lets the two ramps run beside each other near the gatehouse (`meet`, exempt for `flat + 300` m) but does not forbid one crossing to the other's side. `guideshots` E3 ("nothing in the way") flags it at gate 6. Reject a crossing over the whole pair, make the map again with `landmap`, and run `maptest`, `guidetest`, `guideshots`, `hillstest`, `tunneltest` again.
 
-## Q-98 · The high land, build F: large buildings and valley life · build
-- state: in progress
+## Q-100 · Large buildings, build A: everything in its place, simply · build
+- state: queued
 - who: strong
-- after: Q-97
 - backlog: F-48
-- plan: docs/specs/F-48-high-land.md
-- added: 2026-12-31
+- plan: docs/specs/F-48-large-buildings.md
+- added: 2027-01-01
 
-Strong: judged by eye. Pyramids, half cones, towers and factories that roads head for, mist and lit windows.
+Strong: judged by eye, and whether the places work is still to find out. 31 places with simple shapes and lights at night, four of them with a road through. Its play item gets `blocks: yes`: the user's answer changes the next builds.
+
+## Q-101 · Large buildings, build B: towers, pyramids and homes up close · build
+- state: queued
+- who: strong
+- after: Q-100
+- backlog: F-48
+- plan: docs/specs/F-48-large-buildings.md
+- added: 2027-01-01
+
+Strong: judged by eye. Detail where a road or the guideway comes near, and the ride through two pyramids.
+
+## Q-102 · Large buildings, build C: factories and dome lakes up close · build
+- state: queued
+- who: strong
+- after: Q-101
+- backlog: F-48
+- plan: docs/specs/F-48-large-buildings.md
+- added: 2027-01-01
+
+Strong: judged by eye. The drive through a factory yard, the open fronts that glow, the domes on their lakes.
+
+## Q-103 · Large buildings, build D: valley mist and lit windows · build
+- state: queued
+- who: strong
+- after: Q-100
+- backlog: F-48
+- plan: docs/specs/F-48-large-buildings.md
+- added: 2027-01-01
+
+Strong: judged by eye, and the mist goes into every shader of the far land.
 
 ## Q-73 · The tunnel to the future, slice 2B, build B: the two caravan pairs · build
 - state: queued
@@ -251,6 +280,17 @@ New weights in `CAR_COLORS` (`src/vehicles.js`) from the RDW's open data. The co
 Cheap: one table, and the numbers come from a public count.
 
 ## Done
+
+## Q-98 · The high land, build F: large buildings and valley life · build
+- state: done
+- done: 2027-01-01
+- who: strong
+- after: Q-97
+- backlog: F-48
+- plan: docs/specs/F-48-large-buildings.md
+- added: 2026-12-31
+
+Not built: the user wanted a spec first of what stands where. It is a plan of its own now, [large buildings](docs/specs/F-48-large-buildings.md), Q-100 to Q-103.
 
 ## Q-97 · The high land, build E: the guideway round the hills · build
 - state: done

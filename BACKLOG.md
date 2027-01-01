@@ -877,7 +877,7 @@ hogging a lane, instead of a score. (From the old parking lot.)
 - status: building
 - priority: P3
 - effort: XL
-- plan: docs/specs/F-48-high-land.md
+- plan: docs/specs/F-48-large-buildings.md
 
 A separate mode on the same engine: the same A12 and the same drivers, but the world and car shapes
 as people in 1990 imagined "now" would look, in the spirit of Robbert and Rudolf Das
@@ -1049,6 +1049,10 @@ Built 2026-12-31, the high land, build D (Q-96): the high land to look at. You s
 clear of the best views, and six lay-bys with a low wall and a bench look out over them. Signs for steep stretches and hairpins, and guardrails that hold you. A menu row, "High land (try-out)", turns it on. To try: P-44.
 
 Built 2026-12-31, the high land, build E (Q-97): the guideway round the hills, on the map for good. The two loops of 50 and 57 km are ridden as they were planned: over the viaducts at 200 km/h with the hills round you, a gatehouse at seven stops, the chain of cars with you and the whole line in sight to 6 km. The world no longer moves under you, and the high land is on for good: the try-out switch and the old far land's code are gone. `npm run guidetest` and `npm run guideshots` check it. To try: P-45.
+
+Specced 2027-01-01 ([docs/specs/F-48-large-buildings.md](docs/specs/F-48-large-buildings.md)), from drawings and a map the user said yes to, after seven pictures of theirs: 31 places with large buildings. Pyramids, tree towers, bundle towers and factories stand alone, homes in groups, glass domes
+together on a lake, and two cities far off in valleys without a road. First all of them simply, then the user tries it (Q-100), then towers, pyramids and homes up close (Q-101), factories and dome lakes (Q-102), and valley mist with lit windows (Q-103). Drawings: mockups/F-48-large-buildings.html.
+It replaces Q-98. Driving into a city comes later (F-94).
 
 ## F-49 · Rail line beside the motorway
 - status: built
@@ -2027,3 +2031,15 @@ Replaces the gatehouse. Builds on the map of [the high land](docs/specs/F-48-hig
 From the user on 2026-12-31. In the high land the motorway curves between the hills, may rise a little, and goes through steep ones in tunnels. The guideway comes down and follows it over the middle. The tunnels are
 a bit taller, so the guideway ducks in along with the motorway. At some hills it splits: keep with the motorway, or go your own way, up the side and curling round a lower hill, to meet a different motorway later.
 And a way from the motorway onto the guideway, still to be designed. Builds on the map of [the high land](docs/specs/F-48-high-land.md) (its joining points and list of motorways); needs Q-97, and goes well with F-92.
+
+## F-94 · Driving into a city of the far land
+- status: idea
+- priority: P3
+- value: 4
+- effort: XL
+- risk: High
+- pillar: Present
+- milestone: M5
+
+From the user on 2027-01-01: the two cities of [the large buildings](docs/specs/F-48-large-buildings.md) stand far off in valleys without a road; later they can be refined so that you drive closer, or through them. From their pictures: a road in under the city's deck, with other roads and parked cars on levels beside you, out between blocks
+with slanted glass tops and orange bridges, tall ones in the middle, green between. Needs Q-102, a road on the map to city X or Y, and a sketch first.

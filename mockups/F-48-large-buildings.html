@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>F-48 large buildings in the high land</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9e2d0;color:#23211c;font:16px/1.5 Figtree,system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:28px 16px 48px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}h2{font-size:24px;line-height:1.2;margin:0}
+p{margin:4px 0 0;max-width:76ch}
+section{margin-top:44px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.row.one{grid-template-columns:1fr}
+@media(max-width:760px){.row{grid-template-columns:1fr}.one .pic{overflow-x:auto}.one svg{min-width:900px}}
+svg{display:block;width:100%;height:auto;border-radius:6px}
+text{font-family:Figtree,system-ui,sans-serif;font-weight:600}
+</style></head><body><main>
+<h1>Large buildings in the high land</h1>
+<p>Drawn to scale in metres, straight from the front, without haze. Numbers and letters are those on the map. Shapes and sizes are proposals, our own designs in the spirit of the books.</p>
+<div id="all"></div></main>
+<script>{
+let S=5,N=false,seed=7;
+const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},pick=l=>l[Math.floor(rnd()*l.length)];
+const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+const mix=(a,b,t)=>{const p=rgb(a),q=rgb(b);return '#'+p.map((v,i)=>Math.round(v+(q[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const C=c=>N?mix(c,'#141c2c',.74):c;
+const CON=['#d8cdb6','#cfc3aa','#ddd2bd','#c8bba1'],GRN=['#5f7f3c','#74934a','#4d6d35','#86a055'],GL=['#7fb0c9','#4f86a5','#5f7f90'],WARM=['#ffd48a','#ffc46b','#ffe2ad'];
+const f=v=>(v*S).toFixed(1);
+const poly=(p,c,o='')=>`<path d="M${p.map(([x,y])=>f(x)+' '+f(-y)).join('L')}Z" fill="${c}" ${o}/>`;
+const box=(x0,y0,x1,y1,c,o='')=>`<rect x="${f(Math.min(x0,x1))}" y="${f(-Math.max(y0,y1))}" width="${f(Math.abs(x1-x0))}" height="${f(Math.abs(y1-y0))}" fill="${c}" ${o}/>`;
+const ln=(p,c,w=1.2)=>`<path d="M${p.map(([x,y])=>f(x)+' '+f(-y)).join('L')}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+const tx=(x,y,t,a='middle',z=17)=>`<text x="${f(x)}" y="${f(-y)}" text-anchor="${a}" font-size="${z}" fill="${N?'#d9d3c2':'#4a4538'}">${t}</text>`;
+const blob=(x,y,rx,ry)=>`<ellipse cx="${f(x)}" cy="${f(-y)}" rx="${f(rx)}" ry="${f(ry)}" fill="${C(pick(GRN))}"/>`;
+const tree=(x,y,h)=>ln([[x,y],[x,y+h*.4]],C('#5b4630'),2)+blob(x,y+h*.65,h*.3,h*.38)+blob(x+h*.12,y+h*.5,h*.24,h*.24);
+const lamp=(x,y,c='#ffd08a',r=2.6)=>N?`<circle cx="${f(x)}" cy="${f(-y)}" r="${f(r)}" fill="${c}" opacity=".28"/><circle cx="${f(x)}" cy="${f(-y)}" r="${f(r*.25)}" fill="${c}"/>`:'';
+const red=(x,y)=>N?lamp(x,y,'#ff4a3a',3.4):'';
+/* a window: dark glass by day; at night some are lit, a row more or less by its floor */
+const win=(x0,y0,x1,y1,lit)=>box(x0,y0,x1,y1,N&&rnd()<lit?pick(WARM):C(pick(GL)));
+const car=(x,y,c)=>box(x-.9,y+.2,x+.9,y+.85,C(c))+box(x-.65,y+.85,x+.65,y+1.4,C('#3f5a66'))+(N?lamp(x-.6,y+.6,'#fff3cf',1.6)+lamp(x+.6,y+.6,'#fff3cf',1.6):'');
+const dimV=(x,y0,y1,t)=>{const c=N?'#d9d3c2':'#4a4538';return ln([[x,y0],[x,y1]],c)+ln([[x-1.5,y0],[x+1.5,y0]],c)+ln([[x-1.5,y1],[x+1.5,y1]],c)+tx(x+2.5,(y0+y1)/2,t,'start',16)};
+const dimH=(x0,x1,y,t)=>{const c=N?'#d9d3c2':'#4a4538';return ln([[x0,y],[x1,y]],c)+ln([[x0,y-1.5],[x0,y+1.5]],c)+ln([[x1,y-1.5],[x1,y+1.5]],c)+tx((x0+x1)/2,y-5.5,t,'middle',16)};
+let gid=0;
+const svg=(s,[x0,y0,x1,y1],night,label,fn,land)=>{S=s;N=night;seed=7;const id='g'+gid++;
+ const g=land||(x=>0),pts=[];for(let i=0;i<=24;i++){const x=x0+(x1-x0)*i/24;pts.push([x,g(x)])}
+ return `<svg viewBox="${f(x0)} ${f(-y1)} ${f(x1-x0)} ${f(y1-y0)}" role="img" aria-label="${label}, ${night?'by night':'by day'}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${night?'#0d1526':'#b9d3e2'}"/><stop offset="1" stop-color="${night?'#2b3650':'#eef0e4'}"/></linearGradient><linearGradient id="${id}r"><stop offset="0" stop-color="#1c2230" stop-opacity=".5"/><stop offset=".3" stop-color="#1c2230" stop-opacity="0"/><stop offset=".62" stop-color="#1c2230" stop-opacity="0"/><stop offset="1" stop-color="#1c2230" stop-opacity=".62"/></linearGradient></defs><rect x="${f(x0)}" y="${f(-y1)}" width="${f(x1-x0)}" height="${f(y1-y0)}" fill="url(#${id})"/>${poly([...pts,[x1,y0],[x0,y0]],C('#a9b56c'))}${fn(id)}</svg>`};
+const both=(s,vb,label,fn,land)=>`<div class="row">${[false,true].map(n=>`<div class="pic">${svg(s,vb,n,label,fn,land)}</div>`).join('')}</div>`;
+/* an opening for a road: y its floor */
+const hole=(x,y,w,h)=>box(x-w/2-1.6,y-.6,x+w/2+1.6,y+h+1.8,C('#e6dcc6'))+box(x-w/2,y,x+w/2,y+h,N?'#6b5130':'#2f2d2b')+(N?box(x-w/2,y+h-1,x+w/2,y+h-.5,'#ffe2ad'):box(x-w/2+.8,y+h-.9,x+w/2-.8,y+h-.5,'#f3ecd2'));
+const FL=3.6;
+
+/* ---------- the pyramid */
+function pyramid(W,H,{open=null,small=false}={}){let o='';const n=Math.round(H/FL),half=k=>W/2*(1-k/n)**.94;
+ for(let k=0;k<n-2;k++){const y=k*FL,a=half(Math.floor(k/2)*2)+(rnd()-.5)*3.4,b=half(Math.floor(k/2)*2)+(rnd()-.5)*3.4,sp=2.6+W*.045*(1-k/n),lit=.1+.45*rnd();
+  for(const [s,e] of [[-1,a],[1,b]]){if(e<sp+1)continue;
+   o+=box(s*sp,y,s*e,y+FL,C(CON[(k>>1)%4]));o+=box(s*sp,y+FL-.5,s*(e+.5),y+FL,C('#ebe2cf'));
+   for(let x=sp+1;x<e-3.4;x+=4.6)o+=win(s*x,y+.5,s*(x+3.3),y+2.7,lit);
+   for(let x=sp;x<e;x+=small?5:2.7)if(rnd()<(k%2?.85:.4))o+=blob(s*(x+rnd()*2),y+FL+.1-rnd()*.9,1.5+rnd(),.5+rnd()*.7);
+   if(k%2&&rnd()<.75)o+=tree(s*(e-1.5),y+FL,3+rnd()*3.5)}}
+ const t=(n-2)*FL,w=y=>2.6+W*.045*(1-y/H);
+ o+=poly([[-w(0),0],[-w(t),t],[0,H+5],[w(t),t],[w(0),0]],N?'#8a6f42':'#cfe3ea');
+ for(let y=FL;y<t;y+=FL)o+=ln([[-w(y),y],[w(y),y]],C('#6f8d99'),.8);o+=ln([[0,0],[0,H+5]],C('#6f8d99'),.8);
+ if(open)o+=hole(0,open.y,open.w,open.h);
+ return o+red(0,H+5)}
+const pond=(x0,x1)=>box(x0,-3.4,x1,-.4,C('#7fa9bd'))+(N?[.2,.4,.6,.8].map(t=>box(x0+(x1-x0)*t,-3,x0+(x1-x0)*t+2.5,-1,'#ffc46b','opacity=".35"')).join(''):'');
+
+/* ---------- the tree tower: trays of homes on a slim stem, a garden bowl on top */
+const TERRA=['#d9a283','#cf9372','#e0b394','#c98a68'];
+const hang=(x0,x1,y,n=1)=>{let o='';for(let x=x0;x<x1;x+=1.6)if(rnd()<.8*n)o+=blob(x,y-rnd()*1.2,1.3,.6+rnd()*1.5);return o};
+function tray(x0,x1,y,fl,stem,lit){let o='';const h=fl*FL;
+ o+=poly([[x0,y],[x0+4,y-3],[Math.max(x0+5,-stem),y-6.5],[Math.min(x1-5,stem),y-6.5],[x1-4,y-3],[x1,y]],C('#a89a80'));
+ for(let k=0;k<fl;k++){const a=x0+k*1.8,b=x1-k*2.6;o+=box(a,y+k*FL,b,y+(k+1)*FL,C(CON[(k+1)%4]));for(let x=a+1;x<b-3.6;x+=4.4)o+=win(x,y+k*FL+.6,x+3.5,y+k*FL+2.8,lit);o+=box(a-.5,y+(k+1)*FL-.6,b+.5,y+(k+1)*FL,C('#ebe2cf'))+hang(a-.5,b,y+(k+1)*FL)}
+ if(rnd()<.8)o+=tree(x0+5+rnd()*6,y+h,4+rnd()*3);if(rnd()<.6)o+=tree(x1-9,y+h,4+rnd()*2);
+ return o}
+function treeTower(H,sd=7){let o='';seed=sd;const st=5.2,B=H*.25;
+ o+=box(-st,-3,-.9,H-8,C('#cfc3aa'))+box(.9,-3,st,H-8,C('#b8ab90'))+box(-.9,0,.9,H-8,N?'#e0a95a':'#7fb0c9');
+ let y=14,side=rnd()<.5?-1:1;while(y<H-34){const w=19+rnd()*13,back=8+rnd()*4,fl=rnd()<.45?3:2,x0=side<0?-w:-back,x1=side<0?back:w;o+=tray(x0,x1,y,fl,st,.35+.3*rnd());y+=fl*FL+6.5+rnd()*5;side=-side}
+ const t=H-10;
+ o+=poly([[-B,t],[-B*.86,t-7],[-st-1,t-17],[st+1,t-17],[B*.86,t-7],[B,t]],C('#a89a80'))+[-.5,0,.5].map(k=>ln([[k*B*1.75,t-6.5],[k*st*1.8,t-17]],C('#85785f'),1)).join('');
+ o+=box(-B,t,B,t+4.4,C('#e2d8c4'));for(let x=-B+1.5;x<B-4;x+=4.6)o+=win(x,t+.8,x+3.7,t+3.4,.85);
+ o+=hang(-B,B,t+4.6)+poly([[B*.3,t+4.4],[B*.55,t+12],[B*.8,t+4.4]],N?'#ffd48a':'#9cc4d6');for(let i=0;i<5;i++)o+=tree(-B*.85+i*B*.24,t+4.4,4+rnd()*4);
+ return o+red(0,t+15)}
+
+/* ---------- the bundle tower: thin slabs with homes hung between them, and sky in the gaps */
+function bundle(H,sd=7){let o='';seed=sd;
+ const hb=(x0,x1,y,fl,c)=>{let q=box(x0,y,x1,y+fl*FL,C(c));const lit=.2+.5*rnd();for(let k=0;k<fl;k++){for(let x=x0+.8;x<x1-2.6;x+=3.5)q+=win(x,y+k*FL+.7,x+2.7,y+k*FL+2.7,lit);q+=box(x0-.4,y+k*FL+FL-.5,x1+.4,y+k*FL+FL,C('#ebe2cf'))}return q+hang(x0,x1,y+fl*FL)};
+ const gaps=[[-17,-9,.62],[-4,5,.93],[10,18,.7]];
+ for(const [x0,x1,t] of gaps){let y=13;while(y<H*t-12){const fl=2+Math.floor(rnd()*4),j=(rnd()-.5)*5;o+=hb(x0+j-1.5,x1+j+1.5,y,fl,pick(CON));y+=fl*FL+(rnd()<.45?9:3.2)}}
+ for(const [x,w,t] of [[-20.5,4,.64],[-9,5,.8],[5,5,1],[18,4,.72]]){const h=H*t;o+=box(x,0,x+w*.55,h,C('#d8cdb6'))+box(x+w*.55,0,x+w,h-3,C('#a89a80'))+(h>H*.75?red(x+w/2,h+2):'')}
+ o+=box(-25,9.4,25,12.4,C('#cfc3aa'))+[[-34,0,34,1.6],[-28,1.6,28,3.2]].map(q=>box(...q,C('#ddd2bd'))).join('');
+ return o}
+const disc=(x,c,w=15)=>box(x-w*.7,0,x+w*.7,3.4,N?'#ffd48a':C('#7fb0c9'))+`<ellipse cx="${f(x)}" cy="${f(-4.6)}" rx="${f(w)}" ry="${f(2.6)}" fill="${C(c)}"/>`+box(x-2.5,6.6,x+2.5,8,C('#ebe2cf'));
+
+/* ---------- the factory: a half cone with an open front, in a ring of low halls */
+function factory(W,H,ringW,kind='racks'){let o='';const a=W/2,t=W*.15,fr='#3f7a72';
+ o+=poly([[-a,0],[-t,H],[t,H],[a,0]],C('#c6d3cb'));
+ for(let k=1;k<8;k++){const y=H*k/8,x=a-(a-t)*k/8;o+=ln([[-x,y],[x,y]],C(fr),1)}
+ for(let k=-5;k<=5;k++)o+=ln([[a*k/5,0],[t*k/5,H]],C(fr),k%5?1:3);
+ const op=W*.25,ot=W*.1,oh=H*.86;
+ o+=poly([[-op-2.4,0],[-ot-1.6,oh+2.4],[ot+1.6,oh+2.4],[op+2.4,0]],C('#3b66ad'))+poly([[-op,0],[-ot,oh],[ot,oh],[op,0]],N?'#7a4a22':'#4b3a33');
+ for(let y=3;y<oh-3;y+=4){const x=op-(op-ot)*(y+3)/oh-1.2;if(kind==='racks'){o+=box(-x,y,x,y+.7,C('#b0382c'));for(let u=-x+.6;u<x-2;u+=2.8)if(rnd()<.8)o+=box(u,y+.7,u+2,y+2.8,N?pick(['#ffcf87','#e88f5a','#ffe2ad']):pick(['#e8e4da','#a9c8e6','#d9742c','#d8a83c']))}}
+ if(kind==='tanks'){for(const [x,w,h] of [[-op*.52,op*.4,oh*.5],[op*.1,op*.5,oh*.72],[op*.66,op*.26,oh*.4]])o+=box(x-w/2,3,x+w/2,h,N?'#e9c48c':'#dfe5e6')+`<ellipse cx="${f(x)}" cy="${f(-h)}" rx="${f(w/2)}" ry="${f(w*.2)}" fill="${N?'#ffe2ad':'#f2f4f2'}"/>`;for(const y of[oh*.28,oh*.55]){const x=op-(op-ot)*y/oh;o+=box(-x,y,x,y+1.2,C('#d9742c'))}}
+ o+=box(-t-2,H,t+2,H+2.6,C('#cfc3aa'))+box(-.8,H+2.6,.8,H+13,C('#e8e4da'))+box(-.8,H+6,.8,H+9,C('#c63b2f'))+red(0,H+14);
+ const r=ringW/2;for(const s of[-1,1]){const x0=s*(W*.3),x1=s*r,lo=Math.min(x0,x1),hi=Math.max(x0,x1);
+  o+=box(lo,0,hi,8,C('#cfc3aa'))+poly([[lo,8],[lo+2,11],[hi-2,11],[hi,8]],C('#e4e6df'))+box(lo,7.4,hi,8.2,C('#3b66ad'));
+  for(let x=lo+2;x<hi-5;x+=6){const on=rnd()<.55;o+=box(x,0,x+4,4.6,N?(on?'#ffdf9f':'#2a2f38'):on?'#4a4a45':'#efe8d6')+(on&&rnd()<.7?box(x+.6,.5,x+3.4,4.1,C(pick(['#a9a6cf','#e8e4da','#d9742c','#6f9a4e']))):'')+(rnd()<.3?lamp(x+2,6):'')}
+  const g=s*W*.3-s*2;o+=box(g-3.5,0,g+3.5,13,C('#3b66ad'))+`<text x="${f(g)}" y="${f(-8.6)}" font-size="${f(4.4)}" text-anchor="middle" fill="${N?'#ffe2ad':'#fff'}">${s<0?3:4}</text>`}
+ return o}
+
+/* ---------- homes together: a few middle-sized buildings, each another shape */
+function gateBlock(w,h,sl){let o='';const hi=h,lo=h*.66,L=sl>0?hi:lo,R=sl>0?lo:hi;
+ o+=poly([[-w/2,-4],[-w/2,L],[w/2,R],[w/2,-4]],C(TERRA[0]));for(let y=1;y<lo-4;y+=FL)for(let x=-w/2+1.4;x<w/2-3;x+=4.2)o+=win(x,y,x+2.8,y+2,.45);
+ o+=poly([[-w/2+2,L-sl*.9-2.4],[w/2-2,R+sl*.9-2.4],[w/2-2,lo-2.2],[-w/2+2,lo-2.2]].map(([x,y])=>[x,Math.max(y,lo-2.2)]),N?'#e8b96a':'#4f86a5');return o+poly([[-w/2-1,L],[-w/2-1,L+1.4],[w/2+1,R+1.4],[w/2+1,R]],C('#ebe2cf'))}
+function steps(w,n,dir){let o='';for(let k=0;k<n;k++){const a=-w/2+(dir>0?0:k*w/(n+1.5)),b=w/2-(dir>0?k*w/(n+1.5):0);o+=box(a,k?k*FL:-4,b,(k+1)*FL,C(TERRA[k%4]));for(let x=a+1;x<b-3.4;x+=4.5)o+=win(x,k*FL+.6,x+3.4,k*FL+2.7,.5);o+=box(a-.4,(k+1)*FL-.5,b+.4,(k+1)*FL,C('#ebe2cf'))+hang(dir>0?b-w/(n+1.5):a,dir>0?b:a+w/(n+1.5),(k+1)*FL);if(rnd()<.5)o+=tree(dir>0?b-3:a+3,(k+1)*FL,3+rnd()*2)}return o}
+const at=(x,y,g)=>`<g transform="translate(${f(x)} ${f(-y)})">${g}</g>`;
+function homes(g){return at(-82,g(-82),steps(44,6,-1))+at(-50,g(-50),gateBlock(20,38,1))+at(-26,g(-26),gateBlock(20,32,-1))+at(28,g(28),steps(36,8,1))+at(60,g(60),gateBlock(22,40,1))+at(88,g(88),steps(30,5,1))}
+
+/* ---------- the domes: layered glasshouses on round decks that float */
+function dome(w,kind){let o='';const r=w/2*.86,G=N?'#efc06f':'#d5e6ea',L=C('#7c98a0');let H;
+ o+=box(-w/2,-.8,w/2,1.4,C('#d8cdb6'))+box(-r,1.4,r,5,N?'#ffd48a':'#7fa9bd');for(let x=-r;x<=r;x+=3)o+=ln([[x,1.4],[x,5]],L,.8);
+ const rings=(fn,h)=>{for(let k=1;k<5;k++){const y=h*k/5,x=fn(y/h)*r;o+=ln([[-x,5+y],[x,5+y]],L,1)}for(let k=-4;k<=4;k++){const p=[];for(let q=0;q<=10;q++)p.push([fn(q/10)*r*k/4.5,5+h*q/10]);o+=ln(p,L,1)}};
+ const shape=(fn,h)=>{const p=[];for(let q=0;q<=14;q++)p.push([-fn(q/14)*r,5+h*q/14]);o+=poly([...p,...p.map(([x,y])=>[-x,y]).reverse()],G);for(let k=1;k<4;k++){const y=5+h*k/4.4,x=fn(k/4.4)*r*.9;for(let u=-x;u<x;u+=3)if(rnd()<.7)o+=`<g opacity=".6">${blob(u,y+.5,1.4,.9)}</g>`}rings(fn,h);H=5+h};
+ if(kind===0)shape(t=>Math.sqrt(Math.max(.02,1-t*t*.97)),w*.34);
+ else if(kind===1)shape(t=>1-.8*t,w*.48);
+ else{shape(t=>1-.35*t,w*.2);const y=H;o+=poly([[-r*.58,y],[-r*.5,y+w*.1],[-r*.15,y+w*.2],[r*.15,y+w*.2],[r*.5,y+w*.1],[r*.58,y]],G)+ln([[-r*.5,y+w*.1],[r*.5,y+w*.1]],L,1)+[-.3,0,.3].map(k=>ln([[k*r*1.7,y],[k*r*.5,y+w*.2]],L,1)).join('');H=y+w*.2}
+ o+=ln([[0,H],[0,H+10]],C('#e8e4da'),3);
+ if(kind===1)o+=`<ellipse cx="0" cy="${f(-H-9)}" rx="${f(2.6)}" ry="${f(6)}" fill="none" stroke="${C('#f4f1e8')}" stroke-width="2.4"/>`;else{const a=rnd()*2;o+=[0,1,2].map(k=>ln([[0,H+10],[Math.sin(a+k*2.094)*9,H+10+Math.cos(a+k*2.094)*9]],C('#f4f1e8'),3)).join('')}
+ return o}
+function domes(){return [[-118,42,1],[-42,46,0],[36,42,2],[112,44,1]].map(([x,w,k])=>`<g opacity=".8">${at(x,3.5,dome(w,k))}</g>`).join('')+box(-150,-10,150,3.4,C('#6f9bb0'))+[[-82,58,0],[-6,60,2],[72,56,1]].map(([x,w,k])=>at(x,-2,dome(w,k))).join('')+[[-52,-36],[24,44]].map(([a,b])=>box(a,-1.6,b,-.4,C('#ebe2cf'))).join('')}
+
+/* for scale */
+const terrace=()=>{let o='';for(let k=0;k<13;k++){const e=60*(1-k/13.5)**.55;o+=box(-e,k*3.4,e,k*3.4+3.4,C(CON[k%4]));for(let x=-e+1;x<e-4;x+=6)o+=win(x,k*3.4+.5,x+4,k*3.4+2.5,.3);for(let x=-e;x<e;x+=5)o+=blob(x+2,k*3.4+3.3,2,.8)}return o+poly([[-5,0],[-2.6,45],[0,52],[2.6,45],[5,0]],C('#cfe3ea'))+hole(-10.5,0,8.4,5.2)+hole(10.5,0,8.4,5.2)};
+const dom=()=>{const c=C('#a9826a');return box(-9,0,9,39,c)+box(-7.5,39,7.5,70,c)+box(-5,70,5,96,C('#cbb9a0'))+poly([[-5,96],[0,112],[5,96]],C('#6c7480'))+[-4,0,4].map(x=>box(x-1,44,x+1,64,C('#4a3a34'))).join('')+[-2.5,2.5].map(x=>box(x-1,74,x+1,92,C('#4a3a34'))).join('')};
+const put=(x,y,g)=>`<g transform="translate(${f(x)} ${f(-y)})">${g}</g>`;
+const grove=(a,b,n,y=()=>0)=>Array.from({length:n},()=>{const x=a+(b-a)*rnd();return tree(x,y(x),6+rnd()*6)}).join('');
+
+const plan=(s,vb,label,fn)=>{S=s;N=false;seed=11;const [x0,y0,x1,y1]=vb;return `<div class="pic"><svg viewBox="${f(x0)} ${f(-y1)} ${f(x1-x0)} ${f(y1-y0)}" role="img" aria-label="${label}"><rect x="${f(x0)}" y="${f(-y1)}" width="${f(x1-x0)}" height="${f(y1-y0)}" fill="#a9b56c"/>${fn()}</svg></div>`};
+const circ=(x,y,r,c,o='')=>`<circle cx="${f(x)}" cy="${f(-y)}" r="${f(r)}" fill="${c}" ${o}/>`;
+const wood=(list)=>list.map(([x,y,n])=>Array.from({length:n},()=>blob(x+(rnd()-.5)*40,y+(rnd()-.5)*26,5,5)).join('')).join('');
+const road=(x,y0,y1)=>box(x-4.6,y0,x+4.6,y1,'#cbc4b4')+ln([[x,y0],[x,y1]],'#6d9a55',2);
+/* an arc of hall, from a to b degrees */
+const arc=(cx,cy,r0,r1,a,b,c)=>{const p=[],q=[];for(let d=a;d<=b;d+=4){const t=d*Math.PI/180;p.push([cx+r1*Math.cos(t),cy+r1*Math.sin(t)]);q.push([cx+r0*Math.cos(t),cy+r0*Math.sin(t)])}return poly([...p,...q.reverse()],c)};
+function yard(){const cx=65,cy=0;let o=circ(cx,cy,97,'#c9bfa9')+road(0,-130,130);
+ for(const [a,b] of [[-118,-62],[-52,-6],[6,52],[62,118]]){o+=arc(cx,cy,70,90,a,b,'#e4e6df')+arc(cx,cy,79,81,a,b,'#3b66ad');for(let d=a+4;d<b-2;d+=7){const t=d*Math.PI/180;o+=`<g transform="translate(${f(cx+97*Math.cos(t))} ${f(-(cy+97*Math.sin(t)))}) rotate(${-d})"><rect x="${f(-6)}" y="${f(-1.3)}" width="${f(12)}" height="${f(2.6)}" fill="${pick(['#a9a6cf','#e8e4da','#d9742c','#6f9a4e'])}"/></g>`}}
+ o+=arc(cx,cy,0,48,-90,90,'#dfe6e2');for(let d=-90;d<=90;d+=18){const t=d*Math.PI/180;o+=ln([[cx,cy],[cx+48*Math.cos(t),cy+48*Math.sin(t)]],'#3f7a72',1.4)}
+ o+=arc(cx,cy,0,15,-90,90,'#cfc3aa')+box(cx-2.5,-26,cx+1,26,'#b0382c');
+ o+=box(-30,60,-16,-60,'#e4e6df')+box(-24,60,-22,-60,'#3b66ad')+[34,-34].map(y=>box(-18,y-3,cx,y+3,'#3b66ad')+box(-18,y-1.6,cx,y+1.6,'#9cc4d6')).join('');
+ o+=wood([[-70,60,16],[-80,-50,18],[180,80,14],[186,-70,16]]);
+ return o+tx(0,-143,'N-road','middle',16)+tx(36,-2,'open front','middle',15)+tx(cx+26,-2,'cone','middle',15)+tx(-66,0,'hall','middle',15)+tx(36,42,'bridge over the road','middle',13)+tx(125,0,'ring of halls','start',15)}
+function lake(){const P=[[0,0,30],[-72,38,29],[-62,-44,27],[66,40,26],[74,-36,28],[4,80,25],[8,-82,26]];let o='';
+ const sh=[];for(let i=0;i<48;i++){const a=i/48*6.283;sh.push([Math.cos(a)*(150+14*Math.sin(3*a+1)),Math.sin(a)*(128+10*Math.sin(2*a))])}
+ o+=poly(sh.map(([x,y])=>[x*1.05,y*1.06]),'#d9c27a')+poly(sh,'#6f9bb0');
+ for(const [a,b] of [[0,1],[0,2],[0,3],[0,4],[1,5],[3,5],[2,6],[4,6]])o+=ln([[P[a][0],P[a][1]],[P[b][0],P[b][1]]],'#ebe2cf',9);
+ o+=ln([[74,-36],[150,-60],[250,-70]],'#ebe2cf',9);
+ P.forEach(([x,y,r],i)=>{o+=circ(x,y,r,'#d8cdb6')+circ(x,y,r*.84,'#d5e6ea','stroke="#7c98a0" stroke-width="2"')+circ(x,y,r*.5,'none','stroke="#7c98a0"')+Array.from({length:i%3===1?8:12},(_,k,n=i%3===1?8:12)=>ln([[x,y],[x+r*.84*Math.cos(k/n*6.283),y+r*.84*Math.sin(k/n*6.283)]],'#7c98a0',1)).join('')+ln([[x-8,y-3],[x+8,y+3]],'#fff',3)});
+ ['#c8473c','#e6b73c','#8f4f9a','#e58fa8','#e8e4da','#d9742c'].forEach((c,i)=>o+=poly([[172+i*10,20],[181+i*10,20],[181+i*10,120],[172+i*10,120]],c));
+ o+=wood([[-190,90,16],[-196,-80,18]])+`<path d="M${f(250)} ${f(140)}V${f(-140)}" stroke="#cbc4b4" stroke-width="${f(9.2)}"/>`;
+ return o+tx(250,-136,'N-road','end',16)+tx(202,126,'bulb fields','middle',15)+tx(-150,-128,'lake, 300 m','start',16)}
+function city(id){let o='';const g=[];
+ const row=(x,y,el,op)=>g.push(`<g opacity="${op}">${at(x,y,el)}</g>`);
+ row(-250,10,steps(70,9,-1),.75);row(-170,10,bundle(118,21),.8);row(210,10,treeTower(100,5),.8);row(300,10,steps(80,7,1),.75);row(110,10,gateBlock(34,70,1),.8);row(-60,10,gateBlock(32,78,-1),.8);
+ row(20,8,pyramid(120,148,{small:true}),1);row(-118,8,treeTower(128,9),1);row(168,8,bundle(140,3),1);
+ row(-215,8,gateBlock(28,46,1),1);row(-325,4,dome(64,0),1);row(250,8,gateBlock(28,50,-1),1);row(335,4,steps(54,5,1),1);row(-385,0,steps(44,4,-1),1);row(405,0,dome(50,1),1);
+ o+=g.join('')+box(-300,-1,300,8,C('#cfc3aa'));for(let x=-294;x<290;x+=14)o+=box(x,0,x+9,5.6,N&&rnd()<.6?'#c99f5c':C('#6f6658'));o+=hang(-300,300,8.6)+grove(-470,-300,16)+grove(300,470,16);
+ o+=box(-480,-26,480,-1,C('#6f9bb0'));if(N)for(let i=0;i<40;i++){const x=-300+600*rnd();o+=box(x,-3-rnd()*10,x+1.6,-3,'#ffc46b','opacity=".35"')}
+ return o+`<rect x="${f(-480)}" y="${f(-190)}" width="${f(960)}" height="${f(216)}" fill="${N?'#25304a':'#d6e2e4'}" opacity="${N?.2:.34}"/>`}
+const slope=x=>x*.08;
+const items=[
+['Everything side by side','The Dom tower in Utrecht (112 m) and the terrace hill that is in the game now (45 m) are there for size.',()=>`<div class="row one"><div class="pic">${svg(2,[-40,-26,1190,212],false,'All buildings in a row',id=>
+ at(-15,0,dom())+tx(-15,-14,'Dom tower','middle',15)+at(75,0,terrace())+tx(75,-14,'terrace hill, now','middle',15)
+ +at(185,0,dome(60,0))+tx(185,-14,'dome','middle',15)
+ +at(255,0,gateBlock(20,38,1)+at(30,0,steps(36,8,1)))+tx(270,-14,'homes','middle',15)
+ +at(440,0,factory(120,75,230))+tx(440,-14,'factory','middle',15)
+ +at(635,0,pyramid(130,95,{small:true}))+tx(635,-14,'pyramid','middle',15)
+ +at(750,0,treeTower(120))+tx(750,-14,'tree tower','middle',15)+at(850,0,bundle(130))+tx(850,-14,'bundle tower','middle',15)
+ +at(1030,0,pyramid(200,190,{small:true,open:{y:125,w:24,h:8}}))+tx(1030,-14,'the great pyramid (0)','middle',15))}</div></div>`],
+['Tree tower: stands alone','Trays of homes on a slim stem, each to another side, with gardens that hang over the edge and a wide bowl with a café on top. This is A, 120 m, the first thing you head for from the junction. Also 8 (155 m, in a pond) and J.',()=>both(5,[-72,-10,72,140],'Tree tower',()=>treeTower(120)+grove(-70,-26,8)+grove(26,70,8)+dimV(44,0,120,'120 m'))],
+['Bundle tower: stands alone','Thin slabs of different heights with homes hung between them. You see the sky through the gaps, so it stands on slopes and tops: 5, 12 and 14. It has a stepped square at its foot and low round halls beside it.',()=>both(5,[-82,-10,82,146],'Bundle tower',()=>bundle(130)+disc(-56,'#d8a83c')+disc(60,'#d9742c',13)+grove(-80,-72,2)+grove(74,82,2)+dimV(38,0,130,'130 m'))],
+['Factory: stands alone','A half cone in a ring of low halls, with lorries at the doors, numbered gates and a mast. The front is open: red racks in a parcel centre, tanks in a dairy. At night you see it glow from the road. C, H and 9 are 120 m wide and 75 m high.',()=>both(5,[-122,-10,122,98],'Parcel centre',()=>factory(120,75,230)+dimV(66,0,75,'75 m'))+both(5,[-122,-10,122,98],'Dairy',()=>factory(120,75,230,'tanks'))],
+['The road through the yard','At 1 and 4 the N-road runs through the factory: in through a gap in the ring, under two glass bridges, past the open front of the cone, so you look in at the racks, and out again. The cone is a little smaller here, 96 m wide. Seen from above.',()=>`<div class="row one">${plan(4,[-130,-130,230,130],'Plan of a factory with the N-road through its yard',yard)}</div>`],
+['Homes: a few close together','Five to seven middle-sized buildings of 20 to 45 m on a slope, in warm colours: blocks with slanted glass tops and stairs of gardens. At 3 they stand on both sides of the N-road, with an orange bridge over it. Others: 7, 10, 13, 15, D and G.',()=>both(5,[-112,-20,112,62],'A group of homes',()=>homes(slope)+box(-16,8,10,10.6,C('#d9742c'))+box(-14,8.8,8,10,N?'#ffd48a':'#f1dcae')+poly([[-9,slope(0)-3],[-9,slope(0)+.1],[3,slope(0)+.1],[3,slope(0)-3]],C('#cbc4b4'))+car(-5.2,slope(0),'#d9742c')+car(-.8,slope(0),'#6f9a4e')+grove(-112,-106,2,slope)+grove(104,112,2,slope),slope)],
+['Dome lake: always a group','Layered glasshouses of 40 to 60 m on round decks that float, with a windmill on each. They turn slowly with the sun. This is K, beside the motorway by the junction, so it is the first thing you see of the future land. Two more: E, below the guideway, and L in the north.',()=>both(4,[-150,-12,150,64],'Dome lake',()=>domes())+`<div class="row one">${plan(3.4,[-240,-145,270,145],'Plan of a dome lake',lake)}</div>`],
+['City: only far off for now','Two cities, X and Y, each in a valley without a road. The nearest road stays about 900 m away, so they can be simple now. Everything above comes together in them, tall in the middle and low at the edges, on a deck with room for roads inside. That deck is where you could drive in later.',()=>`<div class="row one">${[false,true].map(n=>`<div class="pic">${svg(2.5,[-480,-26,480,190],n,'A city across the water',city)}</div>`).join('')}</div>`],
+['Pyramid: as it was','Rough terraces with trees and a glass spine. This is 6, 130 m wide and 95 m high. Others: 2, 11, 16, B, F and I.',()=>both(5,[-95,-14,95,112],'Pyramid',()=>pond(-95,95)+pyramid(130,95)+grove(-94,-70,5)+grove(70,94,5)+dimV(80,0,95,'95 m'))],
+['The great pyramid: the guideway goes through its top','Number 0, 200 m wide and 190 m high. The guideway crosses this valley 125 m up, both directions side by side.',()=>both(3,[-170,-22,170,212],'The great pyramid with the guideway',()=>pond(-170,170)+pyramid(200,190,{small:true,open:{y:125,w:24,h:8}})+grove(-168,-104,9)+grove(104,168,9)+dimV(112,0,125,'track at 125 m')+tx(0,-16,'seen along the guideway','middle',20))],
+];
+document.getElementById('all').innerHTML=items.map(([n,t,d])=>`<section><h2>${n}</h2><p>${t}</p>${d()}</section>`).join('');
+}</script></body></html>
