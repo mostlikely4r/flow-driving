@@ -12,7 +12,7 @@
 Strong: the map planner. At gates 1 and 6 the `on` and `off` ramps of the gateway cross each other at grade (about 830 m and 130 m from the gatehouse): `tools/lib/guideWays.js` lets the two ramps run beside each other near the gatehouse (`meet`, exempt for `flat + 300` m) but does not forbid one crossing to the other's side. `guideshots` E3 ("nothing in the way") flags it at gate 6. Reject a crossing over the whole pair, make the map again with `landmap`, and run `maptest`, `guidetest`, `guideshots`, `hillstest`, `tunneltest` again.
 
 ## Q-98 · The high land, build F: large buildings and valley life · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-97
 - backlog: F-48
